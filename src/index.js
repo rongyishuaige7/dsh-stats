@@ -66,7 +66,7 @@ function finalizeWarnings(warnings) {
 	return { warnings: output, unique: actionableFinal };
 }
 import { BALANCE_CACHE_MS, balanceErrorCode, balanceState, fetchDeepSeekBalance, normalizeBalanceInfo, staleBalancePayload, unavailableBalancePayload } from "./host-balance.js";
-import { STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoFromEvents, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, touchOfficialRead } from "./host-sessions.js";
+import { STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, touchOfficialRead } from "./host-sessions.js";
 import { addRaw, emptyRaw, modelUsages, projectionSlotUsage, repriceSnapshot, slotDurations, slotUsages } from "./host-usage.js";
 // ES decorators 运行时（与官方编译产物一致）
 var __runInitializers = function (thisArg, initializers, value) {
@@ -417,7 +417,9 @@ let StatsService = (() => {
 					} else try {
 						officialSource = await officialSessionSource(hostCtx, sessionId);
 						if (officialSource) {
-							info = deriveSessionInfoFromEvents(officialSource.events, officialSource.header, { inheritedEventCount: officialSource.inheritedEventCount });
+							// In-memory official events carry no legacy log budget (null limits),
+							// but a long session still yields to the host between batches.
+							info = await deriveSessionInfoAsync(officialSource.events, officialSource.header, { inheritedEventCount: officialSource.inheritedEventCount }, null);
 							if (!officialValues) officialValues = await officialProjectionValues(hostCtx, officialSource, entry, warnings, sessionId, projectionDomainVersion);
 							if (objectRecord(officialValues?.sessionStats)) statsRow = officialValues.sessionStats;
 							const officialUsage = normalizeProjectionUsage(officialValues?.tokenUsage);

@@ -145,6 +145,23 @@ test('JSONL parsing and packed-event replay both yield repeatedly to the event l
 	} finally { running = false; }
 });
 
+test('official in-memory events derive without the legacy budget but still yield', async () => {
+	const header = { id: 'live', cwd: '/tmp/fixture', createdAt: 1000, version: 4, isSeeded: false };
+	const events = Array.from({ length: 3000 }, (_, seq) => seq % 3 === 0
+		? { type: 'step/start', seq, time: 1000 + seq, data: { turn: seq, step: 0 } }
+		: seq % 3 === 1
+			? { type: 'assistant/message', seq, time: 1000 + seq, data: { turn: seq - 1, step: 0, usage: { inputTokens: 10, outputTokens: 2 } } }
+			: { type: 'step/end', seq, time: 1000 + seq, data: { turn: seq - 2, step: 0 } });
+	await expect(deriveSessionInfoAsync(events, header, { inheritedEventCount: 0 }, limits({ records: 1 }))).rejects.toMatchObject(budgetError);
+	let ran = false;
+	const pending = deriveSessionInfoAsync(events, header, { inheritedEventCount: 0 }, null);
+	setImmediate(() => { ran = true; });
+	const result = await pending;
+	expect(ran).toBe(true);
+	expect(result.usages).toHaveLength(1000);
+	expect(result).toEqual(deriveSessionInfoFromEvents(events, header, { inheritedEventCount: 0 }));
+});
+
 test('frame scanning yields even for streams made entirely of skippable frames', async () => {
 	const skip = Buffer.alloc(8);
 	skip.writeUInt32LE(0x184D2A50);

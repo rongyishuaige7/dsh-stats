@@ -30,6 +30,7 @@ vi.mock('../../src/host-sessions.js', () => ({
 	officialSessionSource: async () => null,
 	officialProjectionValues: async () => null,
 	deriveSessionInfoFromEvents: () => { throw new Error('deriveSessionInfoFromEvents must not be called in this fixture'); },
+	deriveSessionInfoAsync: async () => { throw new Error('deriveSessionInfoAsync must not be called in this fixture'); },
 	infoFromProjectionValues: () => state.config.routeInfo,
 	normalizeProjectionUsage: () => null,
 	isLegacyDescriptorError: () => false,

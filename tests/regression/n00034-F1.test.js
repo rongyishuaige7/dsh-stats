@@ -75,6 +75,7 @@ vi.mock('../../src/host-sessions.js', () => ({
 	beginSessionScans: () => {},
 	contextService: (ctx, name) => ctx?.[name],
 	deriveSessionInfoFromEvents: () => null,
+	deriveSessionInfoAsync: async () => null,
 	forgetOfficialRead: () => {},
 	infoFromProjectionValues: () => null,
 	isLegacyDescriptorError: () => false,

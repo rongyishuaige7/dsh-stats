@@ -41,6 +41,10 @@ vi.mock('../../src/host-sessions.js', async (importOriginal) => {
 		deriveSessionInfoFromEvents: () => {
 			throw new Error('malformed event payload');
 		},
+		// The official path derives asynchronously so long sessions yield.
+		deriveSessionInfoAsync: async () => {
+			throw new Error('malformed event payload');
+		},
 	};
 });
 

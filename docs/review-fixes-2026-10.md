@@ -145,6 +145,9 @@ in six independently verified delivery slices:
 - Legacy decoding now uses bounded asynchronous file reads and Zstd decoding.
   Parsing, frame scanning, packed expansion and event replay yield in batches;
   the official in-memory synchronous API uses the same derivation logic.
+  (2026-12-10: `aggregate` now derives official events through the same
+  yielding path without the legacy budget, so one long session no longer
+  blocks the host.)
 
 Legacy budgets apply per session: 64 MiB file input, 64 MiB per decoded frame,
 128 MiB cumulative decoded content, 8 MiB per committed JSONL record, 250,000

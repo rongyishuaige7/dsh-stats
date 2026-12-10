@@ -43,6 +43,7 @@ vi.mock('../../src/host-sessions.js', async (importOriginal) => {
 		officialReadRevision: (...args) => h.revision(...args),
 		officialSessionSource: (...args) => h.source(...args),
 		deriveSessionInfoFromEvents: (...args) => h.derive(...args),
+		deriveSessionInfoAsync: async (...args) => h.derive(...args),
 		officialProjectionValues: (...args) => h.projection(...args),
 		normalizeProjectionUsage: () => null,
 		projectionCheckpoint: () => ({}),

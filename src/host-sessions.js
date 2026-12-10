@@ -753,7 +753,10 @@ async function officialSessionSource(ctx, sessionId) {
 		// 0.2.3 deprecates the synchronous `snapshotEvents` in favour of the
 		// awaitable `readEvents`, which captures the same range at call start.
 		const events = typeof live.readEvents === "function" ? await live.readEvents()
-			: typeof live.snapshotEvents === "function" ? live.snapshotEvents() : live.events;
+			: typeof live.snapshotEvents === "function" ? live.snapshotEvents()
+				// Older hosts expose the live log itself; copy it so later appends
+				// cannot reach a derivation that yields between batches.
+				: Array.isArray(live.events) ? live.events.slice() : live.events;
 		if (Array.isArray(events)) return normalize({ header: live.header, inheritedEventCount: live.inheritedEventCount, events }, "live", live);
 	}
 	const query = contextService(ctx, "sessionQuery");
