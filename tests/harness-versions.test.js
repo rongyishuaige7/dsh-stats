@@ -72,3 +72,26 @@ test('CI builds its Harness contract matrix from the verified list', () => {
 	expect(ci).toContain('scripts/harness-versions.json');
 	expect(ci).not.toMatch(/version: \[['"]0\.1\./);
 });
+
+// DSH 0.2.2+ refuses to install or activate a plugin whose engines.dsh misses the
+// running version, ignoring peers when engines.dsh exists, and evaluates it with
+// includePrerelease. Under that rule `<0.3.0` would admit unverified 0.3.0
+// prereleases, so the upper bound is `<0.3.0-0`.
+function enginesAccepts(range, version) {
+	return range.trim().split(/\s+/).every(comparator => {
+		const m = /^(>=|<)(\S+)$/.exec(comparator);
+		if (!m) throw new Error('unsupported engines comparator: ' + comparator);
+		const order = compare(version, m[2]);
+		return m[1] === '>=' ? order >= 0 : order < 0;
+	});
+}
+
+test('engines.dsh admits verified releases and rejects the next minor, prereleases included', () => {
+	const range = pkg.engines.dsh;
+	for (const version of verified) expect(enginesAccepts(range, version), range + ' misses ' + version).toBe(true);
+	const latest = parse(verified.at(-1)).tuple;
+	const nextMinor = [latest[0], latest[1] + 1, 0].join('.');
+	for (const version of [nextMinor + '-alpha.1', nextMinor + '-rc.1', nextMinor]) {
+		expect(enginesAccepts(range, version), range + ' accepts ' + version).toBe(false);
+	}
+});

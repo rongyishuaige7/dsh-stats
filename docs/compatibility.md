@@ -137,6 +137,26 @@ called. Live reads now prefer `readEvents` and fall back to `snapshotEvents` on
 real Session used: `readEvents` on `0.2.3-alpha.4`, `snapshotEvents` on
 `0.2.2-rc.5`, `0.2.1-rc.4` and `0.1.3-alpha.2`. All passed.
 
+## December 10, 2026 DSH install gate (`engines.dsh`)
+
+From `0.2.2-rc.5` (unchanged in `0.2.3-alpha.4`), `dsh-app-boot` and the plugin
+manager refuse to install or activate a plugin whose DSH requirement misses the
+running version, unless the user grants an exact-version exemption
+(`dsh plugin allow-version`). An own `engines.dsh` decides alone, and the DSH
+peers are then ignored. The range is evaluated with
+`semver.satisfies(..., { includePrerelease: true })`.
+
+- The explicit peer list therefore does not gate installation on `0.2.2`/`0.2.3`;
+  it remains the verified-release record, while `engines.dsh` is the runtime gate.
+- With prereleases included, `<0.3.0` admitted `0.3.0-alpha.*` (npm's default
+  semantics excluded them). The bound is now `>=0.1.0-rc.6 <0.3.0-0`: every
+  `0.2.x` build loads, and any `0.3.0` prerelease is refused like `0.3.0`. A test
+  evaluates the range the way DSH does.
+- When a `0.3.0` prerelease appears, run the contract smoke and a full Web
+  verification first, then raise the bound to `<0.4.0-0` with the peers and
+  `scripts/harness-versions.json`. Until then users on that build can grant the
+  exact-version exemption.
+
 ## December 10, 2026 runtime coverage (React 19, Node 24)
 
 The `0.2.2-rc.5` Web bundle still ships React 18.3.1, but `0.2.3-alpha.4` is
