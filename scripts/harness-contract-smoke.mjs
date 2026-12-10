@@ -10,6 +10,11 @@ const harnessRoot = process.env.DSH_HARNESS_ROOT;
 assert(harnessRoot, 'DSH_HARNESS_ROOT must name an isolated Harness installation');
 const requireHarness = createRequire(join(resolve(harnessRoot), 'package.json'));
 const upstream = name => import(requireHarness.resolve('@deepseek-ai/' + name));
+// Packages that only exist in some releases resolve to null elsewhere.
+const optionalUpstream = async name => {
+  try { return await upstream(name); }
+  catch (error) { if (error?.code === 'MODULE_NOT_FOUND') return null; throw error; }
+};
 const version = requireHarness('@deepseek-ai/dsh-session/package.json').version;
 // harness-versions.json lists fully verified releases; the scheduled Harness
 // watch sets DSH_CONTRACT_ALLOW_UNLISTED=1 to probe new npm dist-tags.
@@ -26,6 +31,10 @@ const { StatsService } = await import(pathToFileURL(join(scratch, 'stats.mjs')))
 const { TYPERT } = await import(pathToFileURL(join(scratch, 'typert.mjs')));
 const { Context } = await upstream('cordis');
 const sessionModule = await upstream('dsh-session');
+// 0.2.3 split dsh-session: dsh-session-store owns ctx.sessions and the Session
+// class, dsh-session-data-persisted owns ctx.sessionData over persistence.
+const sessionStoreModule = await optionalUpstream('dsh-session-store');
+const sessionDataModule = await optionalUpstream('dsh-session-data-persisted');
 const ctx = new Context();
 const handles = [];
 const report = { version, format: sessionModule.SESSION_FORMAT_VERSION, checks: [] };
@@ -83,7 +92,7 @@ try {
   await ctx.plugin(await pluginOf('dsh-storage'));
   await ctx.plugin(await pluginOf('dsh-storage-json'), { root: join(scratch, 'storage') });
   await ctx.plugin(await pluginOf('dsh-storage-domain'), { backend: 'json' });
-  await ctx.plugin(sessionModule.default);
+  await ctx.plugin((sessionStoreModule || sessionModule).default);
   await ctx.plugin(await pluginOf('dsh-session-projection'));
   await ctx.plugin(await pluginOf('dsh-token-meter'));
   await ctx.plugin(await pluginOf('dsh-session-stats'));
@@ -91,6 +100,7 @@ try {
   mkdirSync(sessionRoot, { recursive: true });
   await ctx.plugin(await pluginOf('dsh-session-persistence-jsonl'), { root: sessionRoot, compression: 'none' });
   await ctx.plugin(await pluginOf('dsh-session-projection-cache'), { writeEveryEvents: 100, writeIntervalMs: 60_000 });
+  if (sessionDataModule) await ctx.plugin(sessionDataModule.default || sessionDataModule);
   await ctx.plugin(StatsService);
 
   const inherited = eventLog(9999, 1);
@@ -156,8 +166,18 @@ try {
     report.repeatedReads = { firstReadOpens, secondReadOpens: persistenceReads };
     report.checks.push('unchanged backend revisions reuse normalized statistics without reopening logs');
   }
-  const detached = JSON.parse(JSON.stringify(observation));
-  const live = sessionModule.Session.fromRestore(header.id, detached.events, detached.meta, detached.inheritedEventCount, 'detached');
+  let live;
+  if (typeof sessionModule.Session?.fromRestore === 'function') {
+    const detached = JSON.parse(JSON.stringify(observation));
+    live = sessionModule.Session.fromRestore(header.id, detached.events, detached.meta, detached.inheritedEventCount, 'detached');
+  } else {
+    // Restoring appends an end-seed marker, so the session data must be writable;
+    // release the fixture's own writer and readers first.
+    for (const handle of handles.splice(0).reverse()) await handle.close();
+    const data = await ctx.sessionData.open(header.id, { mode: 'write' });
+    handles.push(data);
+    live = sessionStoreModule.Session.fromData(data, { mode: 'restore' });
+  }
   const liveResult = await StatsService.prototype.aggregate.call({ ctx: { ...service.ctx, sessions: { get: id => id === header.id ? live : undefined } } });
   const liveSession = liveResult.projects.flatMap(project => project.sessions).find(row => row.id === header.id);
   assert.deepEqual(liveSession.cost, session.cost);

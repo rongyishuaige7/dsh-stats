@@ -99,6 +99,25 @@ Full Web runs for `0.1.5-rc.2` and `0.1.6-alpha.1` remain unverified; their modu
 contract and independent UI fixture coverage is unchanged. See
 [0.3.1 release verification](release-0.3.1.md).
 
+## December 10, 2026 contract harness update (0.2.3 session split)
+
+npm reports `latest`/`next` as `0.2.2-rc.5` and `alpha` as `0.2.3-alpha.4`.
+The alpha splits `dsh-session`: `dsh-session-store` now provides `ctx.sessions`
+and the `Session` class, `dsh-session-data-persisted` provides `ctx.sessionData`,
+and `Session.fromRestore` is gone. The plugin was unaffected; only the contract
+script failed, which kept the daily Harness watch red.
+
+- `install-harness-fixture.mjs` probes the two new packages and skips them when a
+  release does not publish them. It installs with `--ignore-scripts` and only
+  rebuilds `fs-ext`, the native addon 0.1.x releases load.
+- `harness-contract-smoke.mjs` mounts the session store and persisted session
+  data when present. Without `fromRestore`, the live-session check opens the
+  session data for writing (restore appends an end-seed marker) and uses
+  `Session.fromData(data, { mode: 'restore' })`.
+
+All six checks passed on Node 22.22.0 against clean installs of every listed
+release plus `0.2.2-rc.5` and `0.2.3-alpha.4`.
+
 ## October 29, 2026 real Web verification (Harness 0.2.1-rc.4 + plugin 0.5.2)
 
 Harness `0.2.1-rc.4` is the npm `next` tag; the daily Harness watch ran the

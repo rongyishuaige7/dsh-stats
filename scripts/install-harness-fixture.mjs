@@ -11,21 +11,31 @@ assert(directory, 'provide an isolated fixture directory');
 const root = resolve(directory);
 assert(!existsSync(join(root, 'package.json')) && !existsSync(join(root, 'node_modules')), 'fixture directory already contains an installation');
 const dependencies = {}, exact = {};
-let pending = ['dsh-session-projection', 'dsh-session-projection-cache', 'dsh-session-persistence-jsonl',
-  'dsh-token-meter', 'dsh-session-stats', 'dsh-storage-json', 'dsh-typert-protocol', 'dsh-typert-loader'].map(name => '@deepseek-ai/' + name);
+const scoped = names => names.map(name => '@deepseek-ai/' + name);
+// 0.2.3 split dsh-session: the session store (ctx.sessions) and the persisted
+// session data service (ctx.sessionData) are separate packages. Older releases
+// do not publish them, so they are probed rather than required.
+const optional = new Set(scoped(['dsh-session-store', 'dsh-session-data-persisted']));
+let pending = [...scoped(['dsh-session-projection', 'dsh-session-projection-cache', 'dsh-session-persistence-jsonl',
+  'dsh-token-meter', 'dsh-session-stats', 'dsh-storage-json', 'dsh-typert-protocol', 'dsh-typert-loader']), ...optional];
+const skipped = new Set();
 while (pending.length) {
-  const batch = [...new Set(pending)].filter(name => !dependencies[name]);
+  const batch = [...new Set(pending)].filter(name => !dependencies[name] && !skipped.has(name));
   pending = [];
   for (let i = 0; i < batch.length; i += 8) {
     const manifests = await Promise.all(batch.slice(i, i + 8).map(async name => {
       const response = await fetch('https://registry.npmjs.org/' + encodeURIComponent(name) + '/' + version, { signal: AbortSignal.timeout(30000) });
+      if (response.status === 404 && optional.has(name)) {
+        skipped.add(name);
+        return null;
+      }
       assert(response.ok, `${name}@${version}: registry HTTP ${response.status}`);
       const manifest = await response.json();
       assert.equal(manifest.version, version);
       dependencies[name] = version;
       return manifest;
     }));
-    for (const manifest of manifests) {
+    for (const manifest of manifests.filter(Boolean)) {
       const specs = { ...manifest.dependencies, ...manifest.peerDependencies };
       pending.push(...Object.keys(specs).filter(name => name.startsWith('@deepseek-ai/dsh-') && !dependencies[name]));
       // Releases may pin their Cordis runtime exactly (0.1.5-rc.3: cordis 4.0.2,
@@ -40,7 +50,14 @@ while (pending.length) {
 }
 mkdirSync(root, { recursive: true });
 writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'dsh-stats-harness-fixture', private: true, dependencies: { ...dependencies, ...exact } }, null, 2) + '\n');
-const result = spawnSync('npm', ['install', '--no-fund', '--no-audit'], { cwd: root, stdio: 'inherit' });
-if (result.error) throw result.error;
-assert.equal(result.status, 0, 'fixture npm installation failed');
+// Do not run arbitrary install scripts from the fixture closure. Only the known
+// native addon that older releases load (fs-ext, 0.1.x file locking) is built.
+const npm = (args, label) => {
+  const result = spawnSync('npm', args, { cwd: root, stdio: 'inherit' });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, label);
+};
+npm(['install', '--no-fund', '--no-audit', '--ignore-scripts'], 'fixture npm installation failed');
+const native = ['fs-ext'].filter(name => existsSync(join(root, 'node_modules', name, 'package.json')));
+if (native.length) npm(['rebuild', ...native], 'fixture native addon build failed');
 console.log(`Installed ${Object.keys(dependencies).length} pinned Harness modules at ${root}`);
