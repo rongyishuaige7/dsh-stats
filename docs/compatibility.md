@@ -12,7 +12,7 @@
 | `0.1.7-rc.2` | tested on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real cache/restore/v4 handles/live Session | full Web verified |
 | `0.2.0-rc.2` | tested on `22.22.0` | module boot verified | not rerun | service + schema verified | real cache/restore/v4 handles/per-record/live Session | fixture verified |
 | `0.2.1-rc.2` | tested on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real cache/restore/v4 handles/per-record/live Session | full Web verified |
-| `0.2.1-rc.4` | tested on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | not rerun | full Web verified |
+| `0.2.1-rc.4` | tested on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real cache/restore/v4 handles/per-record/live Session | full Web verified |
 
 `0.1.2-rc.1` is intentionally excluded from the verified matrix: it contains a known projection defect. Use `0.1.3-alpha.2` or later as the minimum verified baseline. Older rows are retained as historical context.
 
