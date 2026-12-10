@@ -129,6 +129,14 @@ wherever `summaryKeys()` exists. `register()` now returns an awaitable disposer
 that rejects asynchronously, so the plugin observes that rejection as well as
 synchronous throws from older hosts.
 
+`0.2.3-alpha.4` also deprecates the synchronous `Session.snapshotEvents`,
+`eventAt` and `ownEvents` ("new calls are prohibited") in favour of the
+awaitable `readEvents(from?, to?)`, which captures the same half-open range when
+called. Live reads now prefer `readEvents` and fall back to `snapshotEvents` on
+`0.2.2` and older, which do not ship it. The contract smoke names the method the
+real Session used: `readEvents` on `0.2.3-alpha.4`, `snapshotEvents` on
+`0.2.2-rc.5`, `0.2.1-rc.4` and `0.1.3-alpha.2`. All passed.
+
 ## December 10, 2026 runtime coverage (React 19, Node 24)
 
 The `0.2.2-rc.5` Web bundle still ships React 18.3.1, but `0.2.3-alpha.4` is

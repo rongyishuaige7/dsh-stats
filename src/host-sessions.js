@@ -750,7 +750,10 @@ async function officialSessionSource(ctx, sessionId) {
 	};
 	const live = contextService(ctx, "sessions")?.get?.(sessionId);
 	if (live) {
-		const events = typeof live.snapshotEvents === "function" ? live.snapshotEvents() : live.events;
+		// 0.2.3 deprecates the synchronous `snapshotEvents` in favour of the
+		// awaitable `readEvents`, which captures the same range at call start.
+		const events = typeof live.readEvents === "function" ? await live.readEvents()
+			: typeof live.snapshotEvents === "function" ? live.snapshotEvents() : live.events;
 		if (Array.isArray(events)) return normalize({ header: live.header, inheritedEventCount: live.inheritedEventCount, events }, "live", live);
 	}
 	const query = contextService(ctx, "sessionQuery");

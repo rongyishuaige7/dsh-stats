@@ -190,7 +190,7 @@ try {
   assert.deepEqual(liveSession.cost, session.cost);
   assert.equal(liveSession.calls, session.calls);
   assert.deepEqual(liveSession.stats, session.stats);
-  report.checks.push('real Session snapshotEvents agrees with cold aggregate');
+  report.checks.push(`real Session ${typeof live.readEvents === 'function' ? 'readEvents' : 'snapshotEvents'} agrees with cold aggregate`);
   report.status = 'passed';
   console.log(JSON.stringify(report, null, 2));
 } finally {

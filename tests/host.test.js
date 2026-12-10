@@ -273,7 +273,7 @@ test('unchanged disk logs skip body reads and replacement files invalidate the c
 	} finally { read.mockRestore(); syncBuiltinESMExports(); }
 });
 
-test.each([2, 3].flatMap(version => ['query', 'live', 'handle', 'disk', 'disk-zstd'].map(mode => [version, mode])))('v%s streams and retries exclude the inherited prefix through %s', async (version, mode) => {
+test.each([2, 3].flatMap(version => ['query', 'live', 'live-async', 'handle', 'disk', 'disk-zstd'].map(mode => [version, mode])))('v%s streams and retries exclude the inherited prefix through %s', async (version, mode) => {
 	const now = Date.parse('2026-09-08T10:00:00+08:00');
 	const home = fixture({ child: projection(now) });
 	const header = { type: 'session', id: 'child', cwd: '/tmp/fixture', createdAt: now, version, parentSession: 'parent', isSeeded: true };
@@ -294,6 +294,9 @@ test.each([2, 3].flatMap(version => ['query', 'live', 'handle', 'disk', 'disk-zs
 	const ctx = { workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['child'] }] } };
 	if (mode === 'query') ctx.sessionQuery = { readSession: async () => ({ session: header, inheritedEventCount: 1, events }) };
 	if (mode === 'live') ctx.sessions = { get: () => ({ header, inheritedEventCount: 1, snapshotEvents: () => events }) };
+	// 0.2.3 deprecates snapshotEvents; the awaitable readEvents is preferred.
+	const deprecatedRead = vi.fn(() => events);
+	if (mode === 'live-async') ctx.sessions = { get: () => ({ header, inheritedEventCount: 1, readEvents: async () => events, snapshotEvents: deprecatedRead }) };
 	if (mode === 'handle') ctx.sessionPersistence = { open: async (id, access) => {
 		expect([id, access]).toEqual(['child', 'read']);
 		return { header, inheritedEventCount: 1, read: async () => ({ events }), close: closed };
@@ -310,6 +313,7 @@ test.each([2, 3].flatMap(version => ['query', 'live', 'handle', 'disk', 'disk-zs
 	expect(session.calls).toBe(2);
 	expect(result.meta.warnings.some((w) => w.code === 'SESSION_FORMAT_VERSION_UNSUPPORTED')).toBe(false);
 	if (mode === 'handle') expect(closed).toHaveBeenCalledOnce();
+	expect(deprecatedRead).not.toHaveBeenCalled();
 	const definition = captureRouteProjection();
 	const state = events.reduce(definition.apply, definition.init(header, 1));
 	expect(definition.view(state).routes.reduce((sum, row) => sum + row.uncached, 0)).toBe(25);
