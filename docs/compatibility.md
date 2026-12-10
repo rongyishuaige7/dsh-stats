@@ -118,6 +118,17 @@ script failed, which kept the daily Harness watch red.
 All six checks passed on Node 22.22.0 against clean installs of every listed
 release plus `0.2.2-rc.5` and `0.2.3-alpha.4`.
 
+`0.2.2` session list rows carry only projection units that do not declare
+`wire.summary: false`; the official heavy units (context breakdown/pressure,
+session stats) opted out. `statsRoute` grows by one row per model call and only
+the plugin's own host reads use it, so it now opts out too. Host reads use full
+`snapshot`/`coldSnapshot` values and are unaffected; on 0.2.2+ the browser-only
+fallback (shown before host data arrives or without the stats RPC) falls back
+to the official token totals. A seventh contract check asserts the exclusion
+wherever `summaryKeys()` exists. `register()` now returns an awaitable disposer
+that rejects asynchronously, so the plugin observes that rejection as well as
+synchronous throws from older hosts.
+
 ## October 29, 2026 real Web verification (Harness 0.2.1-rc.4 + plugin 0.5.2)
 
 Harness `0.2.1-rc.4` is the npm `next` tag; the daily Harness watch ran the

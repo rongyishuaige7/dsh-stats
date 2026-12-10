@@ -467,7 +467,10 @@ const STATS_ROUTE_PROJECTION = Object.freeze({
 	init: routeProjectionState,
 	apply: routeProjectionApply,
 	view: routeProjectionView,
-	wire: { viewSchema: { parse: routeProjectionSchema }, view: routeProjectionView }
+	// Session summaries (DSH 0.2.2+ session list rows) carry only units without
+	// `summary: false`. The route rows grow with every model call and only this
+	// plugin's own reads need them, so keep them out of every list row.
+	wire: { viewSchema: { parse: routeProjectionSchema }, view: routeProjectionView, summary: false }
 });
 
 function* deriveSessionInfoSteps(rawEvents, header = null, quality = {}, limits = null) {

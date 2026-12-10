@@ -127,6 +127,13 @@ try {
   const suffix = ctx.sessionProjections.restore(checkpoint, [], events.length, observation.meta, observation.inheritedEventCount);
   assert.deepEqual(suffix.snapshot.values.statsRoute, restored.snapshot.values.statsRoute);
   report.checks.push('real projection init/restore/checkpoint/coldSnapshot with fork exclusion');
+  // 0.2.2 session list rows carry only summary keys; the per-call route rows
+  // must stay out of them while full snapshots above still include them.
+  if (typeof ctx.sessionProjections.summaryKeys === 'function') {
+    const summaryKeys = ctx.sessionProjections.summaryKeys();
+    assert(summaryKeys.has('tokenUsage') && !summaryKeys.has('statsRoute'), 'statsRoute must stay out of session summaries');
+    report.checks.push('statsRoute excluded from session summary keys');
+  }
 
   await persist({ version: report.format, id: 'contract-unassigned', createdAt: header.createdAt, cwd: header.cwd, isSeeded: false }, eventLog(7, 1));
 

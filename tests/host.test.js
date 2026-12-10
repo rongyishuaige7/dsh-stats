@@ -152,6 +152,28 @@ function captureRouteProjection() {
 	return definition;
 }
 
+test('route projection stays out of session summaries', () => {
+	expect(captureRouteProjection().wire.summary).toBe(false);
+});
+
+test.each([
+	['an async rejection', () => Object.assign(() => {}, { then: (_ok, fail) => Promise.reject(new Error('stateVersion conflict')).then(undefined, fail) }), true],
+	['a synchronous throw', () => { throw new Error('stateVersion conflict'); }, true],
+	['an awaitable success', () => Object.assign(() => {}, { then: (ok) => Promise.resolve({}).then(ok) }), false],
+	['a legacy disposer', () => () => {}, false],
+])('route projection registration reports %s without failing the service', async (_name, register, warns) => {
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	try {
+		new StatsService({ reflect: { provide: () => {} }, inject: (_keys, callback) => callback({ sessionProjections: { register } }) });
+		await new Promise((resolve) => setImmediate(resolve));
+		const calls = warn.mock.calls.filter(([message]) => String(message).includes('statsRoute projection registration failed'));
+		expect(calls).toHaveLength(warns ? 1 : 0);
+		if (warns) expect(calls[0][1]).toBe('stateVersion conflict');
+	} finally {
+		warn.mockRestore();
+	}
+});
+
 test('pricing preview reads a generating session once and reprices the same usage', async () => {
  const now = Date.parse('2026-09-08T10:00:00+08:00');
  fixture({ current: projection(now) });

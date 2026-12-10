@@ -184,12 +184,18 @@ let StatsService = (() => {
 				ctx.inject(["sessionProjections"], (projectionCtx) => {
 					const registry = projectionCtx?.sessionProjections;
 					if (registry && typeof registry.register === "function") {
+						// A duplicate/foreign statsRoute registration must not
+						// disable the remaining statistics RPCs.
+						const warn = (error) => console.warn("[dsh-stats] statsRoute projection registration failed:", error?.message || error);
 						try {
-							registry.register(STATS_ROUTE_PROJECTION);
+							// DSH 0.2.2+ returns an awaitable disposer and rejects
+							// asynchronously; older hosts throw synchronously. Their
+							// effect disposers are awaitable too, and awaiting them
+							// only waits for setup, so observing either is safe.
+							const registration = registry.register(STATS_ROUTE_PROJECTION);
+							if (registration && typeof registration.then === "function") registration.then(undefined, warn);
 						} catch (error) {
-							// A duplicate/foreign statsRoute registration must not
-							// disable the remaining statistics RPCs.
-							console.warn("[dsh-stats] statsRoute projection registration failed:", error?.message || error);
+							warn(error);
 						}
 					}
 				});
