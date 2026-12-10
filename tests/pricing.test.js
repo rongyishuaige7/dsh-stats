@@ -13,7 +13,11 @@ test('V4.1 Flash uses verified prices, Beijing boundaries, holidays and weekends
  for (const time of ['09:00:00', '11:59:59', '14:00:00', '17:59:59']) expect(quote('2026-09-28T' + time)).toMatchObject({ status: 'exact', amount: 10.04 });
  for (const day of ['2026-09-26', '2026-09-27', '2026-10-01', '2026-10-05', '2026-10-07', '2026-10-10']) expect(quote(day + 'T10:00:00').amount).toBe(5.02);
  expect(quote('2026-09-25T17:59:00').amount).toBe(5.02);
- expect(quote('2027-01-04T10:00:00')).toMatchObject({ status: 'estimated', pricing: { calendarEstimate: true } });
+ // 2027 holidays follow 国办发明电〔2026〕10号; make-up workdays fall on weekends and stay off-peak.
+ for (const day of ['2027-01-01', '2027-02-08', '2027-02-12', '2027-04-05', '2027-05-04', '2027-06-09', '2027-09-15', '2027-10-07', '2027-01-31', '2027-05-08', '2027-10-09'])
+  expect(quote(day + 'T10:00:00')).toMatchObject({ status: 'exact', amount: 5.02 });
+ for (const day of ['2027-01-04', '2027-02-04', '2027-02-15', '2027-10-08']) expect(quote(day + 'T10:00:00')).toMatchObject({ status: 'exact', amount: 10.04 });
+ expect(quote('2028-01-04T10:00:00')).toMatchObject({ status: 'estimated', pricing: { calendarEstimate: true } });
  expect(quote('2026-09-14T10:00:00')).toMatchObject({ status: 'estimated', pricing: { historicalEstimate: true } });
 });
 
