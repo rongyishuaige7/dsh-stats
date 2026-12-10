@@ -129,6 +129,22 @@ wherever `summaryKeys()` exists. `register()` now returns an awaitable disposer
 that rejects asynchronously, so the plugin observes that rejection as well as
 synchronous throws from older hosts.
 
+## December 10, 2026 runtime coverage (React 19, Node 24)
+
+The `0.2.2-rc.5` Web bundle still ships React 18.3.1, but `0.2.3-alpha.4` is
+built against React 19.3.1, and DSH CLI releases from `0.2.2` declare
+`engines.node` (`>=24.9.0`, then `^24.22.3 || >=26.13.1`).
+
+- The client only uses `createElement` and hooks, and `lib/` contains no
+  React 18-only internals. A scratch copy with React/ReactDOM 19.3.1 and
+  scheduler 0.28.0 passed the full suite (154 files, 721 tests), so the
+  `react` peer is now `^18.2.0 || ^19.0.0`. `package-lock.json` was resynced; its
+  root entry had also lagged behind the `0.2.x` Harness peer ranges and
+  `engines.dsh`.
+- CI adds a `Node 24 tests` job (build, `lib/` drift check, tests). The Harness
+  contract matrix asks npm for `@deepseek-ai/dsh@<version>` `engines.node` and
+  runs on Node 24 when a release declares one, otherwise on Node 22.
+
 ## October 29, 2026 real Web verification (Harness 0.2.1-rc.4 + plugin 0.5.2)
 
 Harness `0.2.1-rc.4` is the npm `next` tag; the daily Harness watch ran the

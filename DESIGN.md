@@ -271,7 +271,7 @@ class StatsService extends Service {
 dsh-stats-plugin/
   package.json            # name: @deepseek-ai/dsh-stats（或私有 scope）
                           # dsh.client.inject + platform:web
-                          # peerDeps: @deepseek-ai/cordis ^4, react ^18.2.0,
+                          # peerDeps: @deepseek-ai/cordis ^4, react ^18.2.0 || ^19,
                           #   dsh-client-* / dsh-session-projection / dsh-token-meter ... (0.1.0-rc.6)
   lib/
     index.js              # 宿主：StatsService + typert remote（Cordis Service）

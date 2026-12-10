@@ -78,6 +78,21 @@ jobs:
           path: browser-results
           if-no-files-found: ignore
 
+  node24:
+    name: Node 24 tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Verify generated bundles match on Node 24
+        run: git diff --exit-code -- lib
+      - run: npm test
+
   versions:
     name: Verified Harness versions
     runs-on: ubuntu-24.04
@@ -98,9 +113,17 @@ jobs:
         version: ${{ fromJSON(needs.versions.outputs.list) }}
     steps:
       - uses: actions/checkout@v7
+      # DSH 0.2.2 started declaring engines.node (>=24.9.0); earlier releases
+      # declare none and keep running on the plugin's Node 22 floor.
+      - id: node
+        name: Select the Node release this Harness requires
+        run: |
+          engines="$(npm view "@deepseek-ai/dsh@${{ matrix.version }}" engines.node 2>/dev/null || true)"
+          echo "dsh@${{ matrix.version }} engines.node: ${engines:-none}"
+          if [ -n "$engines" ]; then echo "version=24" >> "$GITHUB_OUTPUT"; else echo "version=22" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: ${{ steps.node.outputs.version }}
           cache: npm
       - run: npm ci
       - run: npm run build
