@@ -53,6 +53,16 @@
 
 ## 复核记录
 
+### 2026-12-10 目录 2026101874：积压候选与临时规则复核
+
+采集修复后，自动发布了 `2026101873`（101 项）。这一轮把剩余的 46 个候选和 21 条 `[provisional]` 规则逐项对照官方页面处理完，dry-run 后只剩 7 个按惯例暂缓的 OpenRouter 候选。
+
+- Anthropic（官方价格页的模型表、Batch 表、Fast mode 表）：10 条临时规则改为 exact，并加上 `cacheWriteDurationUnknown` 和点号别名。Batch 一律 0.5；Fast mode 只有 Fable 5.2 / Mythos 5.2 / Opus 5.5 / Opus 5 支持（2 倍），沿用 Opus 5.5 的做法映射为 priority。**Haiku 5.5 改为分档计价**：提示长度超过 100,000 token（含缓存读写）时整次请求按 0.50/0.625/0.05/2.50 计费。原临时规则只有首档 0.10/0.50，长提示会被少算 5 倍。新增 Mythos 5.2/5.1/5（limited availability，价格与对应 Fable 相同），以及已退役的 Opus 4.1、Opus 4、Sonnet 4，用于计算历史用量；带日期的 ID（如 `claude-opus-4-1-20250805`）由日期索引匹配。
+- Google（AI Studio 页面各档价格）：Gemini 3.8 Flash 与 3.6 Flash 自 2027-01-01 起调为 1.50/0.15/7.50。旧规则在 `2027-01-01T00:00:00Z` 结束，新规则从同一时刻生效，边界按 UTC 处理，取代原来 `23:59:59.999Z` 留下的 1 ms 空档。3.7 Flash 已不在页面上，到期后不续。Gemini 4 Carbon/Neon/Hydrogen、3.6 Flash、3.1 Flash-Lite 改为 exact，倍率为 Batch/Flex 0.5、Priority 1.8（输入、输出、缓存三项比例一致）。3-flash-preview 与 2.5-flash-lite 的 Batch/Flex 缓存价与 Standard 相同，只写 priority 1.8；3.5-flash-lite 的缓存价不随其他价格同比变化，不写倍率。音频输入单价不单独建模。Omni 系列的视频输出另有单价，也没有缓存价，继续保留临时规则。
+- OpenAI：gpt-6.2-astra（8/0.4/10/40，长档 16/0.8/20/60）与 gpt-6.2-sol（2/0.1/2.5/10，长档 4/0.2/5/15）按模型页写明的 272K 阈值录入为 exact，倍率为 standard 1 / priority 2 / batch 0.5。没有 Flex 档；Ultrafast（2027-02-28 前 3 倍，之后 6 倍）、12h 缓存写入和区域 +10% 不建模。`observedFrom` 取首次出现在采集报告中的时间（2026-11-17 21:58 UTC）。gpt-5.6-sol 涨到 5/0.5/6.25/30（长档 10/1/12.5/45），官方没写生效日期。历史报告显示，涨价最早出现在 2026-12-01 03:19 到 21:39 UTC 之间，按惯例不追溯，取首次观测时间 `2026-12-01T21:39:58Z` 切换。
+- OpenRouter：35 个大幅变动候选逐个查询 `/models/{id}/endpoints`，28 个的新报价与某个在线 Provider 端点完全一致，按观测规则写入。暂缓 7 个：5 个 `~` 路由别名（没有端点接口），以及 `deepseek/deepseek-v4-flash-0731:batch`、`openai/gpt-oss-120b:batch`（没有直接对应的端点）。
+- 目录 `2026101873 → 2026101874`（1165 条），经 `sign_reviewed_catalog` 签名。`tests/pricing.test.js` 新增本轮的回归用例；原来的到期测试改用 3.7 Flash（3.8 Flash 现在有后续规则）。
+
 ### 2026-12-10 采集器修正：Gemini 价格页迁移
 
 目录版本不变（`2026101872`）：

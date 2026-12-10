@@ -337,7 +337,8 @@ test('every active catalog alias has an unambiguous identity before and after an
 });
 
 test('Gemini rule expiry is explicit and independent of the test runner clock', () => {
-	const rule = pricing.RULES.find(r => r.canonical === 'gemini-3.8-flash');
+	// gemini-3.7-flash ends without a successor (gemini-3.8-flash now has one).
+	const rule = pricing.RULES.find(r => r.canonical === 'gemini-3.7-flash');
 	const end = Date.parse(rule.effectiveTo);
 	const row = { providerId: 'google', model: rule.canonical, uncached: 1000000, output: 1000000 };
 	expect(priceUsage({ ...row, time: end - 1 }).amount).not.toBeNull();
@@ -627,4 +628,24 @@ test('a null totals row counts as a conversion failure instead of throwing', () 
 	});
 	expect(converted.totals).toEqual([{ currency: 'CNY', amount: 5, exactAmount: 5, estimatedAmount: 0 }]);
 	expect(converted.unknownRows).toBe(1);
+});
+
+test('2026-12-10 review: context tiers, scheduled successors and retired models', () => {
+	const M = 1000000;
+	const quote = (providerId, model, iso, tokens, serviceTier) => priceUsage({ providerId, model, time: Date.parse(iso), serviceTier, ...tokens });
+	// Claude Haiku 5.5 bills the whole request at the long tier above 100K input tokens, cache reads included.
+	expect(quote('anthropic', 'claude-haiku-5-5', '2026-12-10T00:00:00Z', { uncached: 50000, output: M })).toMatchObject({ status: 'exact', amount: 0.505 });
+	expect(quote('anthropic', 'claude-haiku-5-5', '2026-12-10T00:00:00Z', { uncached: 60000, cacheRead: 60000, output: M }).amount).toBeCloseTo(0.03 + 0.003 + 2.5, 9);
+	expect(quote('anthropic', 'claude-opus-4-1-20250805', '2026-05-01T00:00:00Z', { uncached: M, output: M })).toMatchObject({ status: 'exact', amount: 90 });
+	expect(quote('anthropic', 'claude-mythos-5-2', '2026-12-10T00:00:00Z', { uncached: M, output: M }, 'priority').amount).toBe(96);
+	expect(quote('anthropic', 'claude-fable-5.2', '2026-12-10T14:00:00Z', { uncached: M, output: M }, 'batch')).toMatchObject({ status: 'exact', amount: 24 });
+	// Gemini Flash prices double from 2027-01-01 with no gap at the boundary.
+	expect(quote('google', 'gemini-3.8-flash', '2026-12-31T23:59:59.999Z', { uncached: M, output: M }).amount).toBe(4.5);
+	expect(quote('google', 'gemini-3.8-flash', '2027-01-01T00:00:00Z', { uncached: M, output: M }).amount).toBe(9);
+	expect(quote('google', 'gemini-3.6-flash', '2027-03-01T00:00:00Z', { uncached: M, output: M }, 'priority').amount).toBeCloseTo(16.2, 9);
+	// gpt-5.6-sol repriced at its first observation; GPT-6.2 has no Flex tier.
+	expect(quote('openai', 'gpt-5.6-sol', '2026-12-01T10:00:00Z', { uncached: 100000, output: M }).amount).toBeCloseTo(20.4, 9);
+	expect(quote('openai', 'gpt-5.6-sol', '2026-12-02T10:00:00Z', { uncached: 100000, output: M }).amount).toBeCloseTo(30.5, 9);
+	expect(quote('openai', 'gpt-6.2-astra', '2026-12-10T00:00:00Z', { uncached: 300000, output: M }).amount).toBeCloseTo(64.8, 9);
+	expect(quote('openai', 'gpt-6.2-sol', '2026-12-10T00:00:00Z', { uncached: M, output: M }, 'flex').status).toBe('unsupported');
 });

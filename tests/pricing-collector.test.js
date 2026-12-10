@@ -203,7 +203,10 @@ test('Google adapter parses the Markdoc page, scheduled changes and context tier
 test('Google scheduled changes and context tiers stay in review until a reviewed rule covers them', async () => {
   const fetchSource = async url => url.includes('openrouter') ? { data: Array.from({ length: 10 }, (_, i) => model('vendor/new-' + i)) }
     : url.includes('deepseek') ? deepSeekHtml : url.includes('claude.com') ? anthropicMd : url.includes('google') ? googleMarkdoc : markdown;
-  const result = await collect({ fetchSource, at, deepSeekBaseline });
+  // Independent of the bundled catalog: start from gemini-3.8-flash without its 2027 rule.
+  const base = structuredClone(pricing.BUILTIN);
+  base.rules = base.rules.filter(r => !(r.canonical === 'gemini-3.8-flash' && r.effectiveFrom));
+  const result = await collect({ fetchSource, at, deepSeekBaseline, baseCatalog: base });
   expect(result.report.failures).toEqual([]);
   const google = result.report.candidates.filter(c => c.source === 'https://aistudio.google.com/docs/pricing');
   expect(google.map(c => [c.model, c.reason])).toEqual([
@@ -214,9 +217,10 @@ test('Google scheduled changes and context tiers stay in review until a reviewed
   expect(result.report.autoPublished.map(r => r.canonical)).toContain('gemini-next-flash');
   expect(result.report.autoPublished.map(r => r.canonical)).not.toContain('gemini-next-pro');
 
-  const reviewed = structuredClone(pricing.BUILTIN);
+  const reviewed = structuredClone(base);
   const current = reviewed.rules.find(r => r.canonical === 'gemini-3.8-flash');
-  reviewed.rules.push({ ...structuredClone(current), id: 'google/gemini-3.8-flash@2027-01-01', effectiveFrom: '2027-01-01T00:00:00Z', effectiveTo: undefined,
+  current.effectiveTo = '2027-01-01T00:00:00Z';
+  reviewed.rules.push({ ...structuredClone(current), id: 'google/gemini-3.8-flash@2027-01-01', effectiveFrom: '2027-01-01T00:00:00Z',
     rates: { uncached: 1.5, cacheWrite: 1.5, cacheRead: 0.15, output: 7.5 } });
   delete reviewed.rules.at(-1).effectiveTo;
   const covered = await collect({ fetchSource, at, deepSeekBaseline, baseCatalog: reviewed });
