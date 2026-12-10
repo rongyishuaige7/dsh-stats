@@ -47,7 +47,7 @@ var SOURCES = {
 	minimax: "https://platform.minimaxi.com/docs/guides/pricing-paygo",
 	openai: "https://developers.openai.com/api/docs/pricing",
 	anthropic: "https://docs.anthropic.com/en/docs/about-claude/pricing",
-	google: "https://ai.google.dev/gemini-api/docs/pricing",
+	google: "https://aistudio.google.com/docs/pricing",
 	moonshot: "https://platform.kimi.com/docs/pricing/chat.md",
 	zai: "https://docs.z.ai/guides/overview/pricing",
 	openrouter: "https://openrouter.ai/api/v1/models"

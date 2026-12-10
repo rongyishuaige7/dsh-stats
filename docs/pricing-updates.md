@@ -53,6 +53,16 @@
 
 ## 复核记录
 
+### 2026-12-10 采集器修正：Gemini 价格页迁移
+
+目录版本不变（`2026101872`）：
+
+- 11 月起 `ai.google.dev/gemini-api/docs/pricing` 跨域跳到 `aistudio.google.com`，`get()` 按设计拒绝（`source-redirect`）。发布条件要求 `failures` 为空，所以这一处失败挡住了全部自动发布，此后每轮都积压 OpenRouter 漂移和新模型（12-10 的报告有 97 项变更）。
+- 采集地址改为 `https://aistudio.google.com/docs/pricing?hl=en`。新地址直接返回 Markdoc 源码：标题带 `{% id="gemini-…" %}`，价格在 `{% tab title="Standard" %}` 下的 `{% table %}` 中，行用 `---` 分隔，单元格以 `* ` 开头，续行接在上一格。解析器两种格式都支持，旧 HTML 测试保留。
+- 单元格里的“自某日起”价格（`$1.50 starting January 1, 2027.`）现在会被识别，按 UTC 零点生成「Review scheduled official price change」候选；生效日对应的目录规则费率一致后，候选自动消失。按小时计的存储价不算 token 费率，不参与识别。新模型如果有分档价格（`prompts <= 200k`）或已公布调价，只进候选，不再按首档价自动发布。
+- Anthropic 表里退役说明带嵌套括号（`(retired, except on Claude Models on Google Cloud (Google managed) and Bedrock)`），旧解析把 Opus 4.1 识别成 `claude-opus-4-1-and-bedrock`，现在去掉整段括号。
+- 用 2026-12-10 的线上页面 dry-run：`failures: []`，101 项变更，46 个候选。自动接入 Fable 5.2、Gemini 4 Carbon/Neon/Hydrogen、Gemini Omni 1.2 Flash；Gemini 3.8 Flash 与 3.6 Flash 自 2027-01-01 起调为 1.50/0.15/7.50，已进入候选，等下一轮复核处理。
+
 ### 2026-12-10 目录 2026101872：DeepSeek 2027 节假日与官方页基线
 
 - DeepSeek 官方价格页自 11 月起 hash 变化（`65bcf660…` → `6ec757f2…`），采集每轮都生成「Review changed official DeepSeek rates…」候选并让工作流失败。2026-12-10 逐项核对：Flash 峰/谷 2/1 元（缓存命中 0.04/0.02、输出 8/4），Pro 9/4.5 元（0.30/0.15、27/13.5），峰时规则与模型名单均未变。变化来自模型版本（`deepseek-flash` 改由 DeepSeek-V4.1-Flash-1017 提供，旧名 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 仍按 Flash 计费，目录已有这两个别名）、服务端联网搜索自 2026-11-18 12:00 起不再按次计费，以及搜索/抓取、文件解析、语音的按次价格；这些不按 token 计价，不进入目录。`deepseek-observation.json` 更新为新基线，费率不变。

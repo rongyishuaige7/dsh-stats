@@ -152,6 +152,77 @@ test('auto provisional policy skips retired and non-text models', async () => {
   expect(parseAnthropic(retiredAnthropic)[0]).toMatchObject({ model: 'claude-retired-1', restricted: true });
 });
 
+test('Anthropic display names drop availability notes with nested parentheses', () => {
+  const nested = anthropicMd.replace('| Claude Opus 5 |', '| Claude Opus 4.1 ([retired, except on Claude Models on Google Cloud (Google managed) and Bedrock](https://example.test/deprecations)) |');
+  expect(parseAnthropic(nested)[0]).toMatchObject({ model: 'claude-opus-4-1', display: 'Claude Opus 4.1', restricted: true });
+});
+
+const markdocCell = lines => lines.map((line, i) => (i ? '  ' : '  * ') + line).join('\n');
+const markdocSection = (id, title, cells, { tabs = true } = {}) => {
+  const rows = [['Feature', 'Free Tier', 'Paid Tier, per 1M tokens in USD'], ...cells]
+    .map(row => row.map(cell => markdocCell([].concat(cell))).join('\n')).join('\n\n  ---\n\n');
+  const table = `  {% table %}\n${rows}\n  {% /table %}`;
+  const batch = `  {% table %}\n  * Feature\n  * Free Tier\n  * Paid Tier\n\n  ---\n\n  * Input price\n  * Not available\n  * $0.01\n  {% /table %}`;
+  return `## ${title}  {% id="${id}" %}\n\n*[\`${id}\`](/docs/models/${id})*\n\n`
+    + (tabs ? `{% tabs %}\n  {% tab title="Standard" %}\n${table}\n  {% /tab %}\n\n  {% tab title="Batch" %}\n${batch}\n  {% /tab %}\n{% /tabs %}\n` : table + '\n');
+};
+const googleMarkdoc = [
+  '# Gemini Developer API pricing\n',
+  markdocSection('gemini-3.8-flash', 'Gemini 3.8 Flash', [
+    ['Input price', 'Free of charge', ['$0.75 through December 31, 2026.', '$1.50 starting January 1, 2027.']],
+    ['Output price (including thinking tokens)', 'Free of charge', ['$3.75 through December 31, 2026.', '$7.50 starting January 1, 2027.']],
+    ['Context caching price', 'Free of charge', ['$0.075 through December 31, 2026.', '$0.15 starting January 1, 2027.',
+      '$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.', '$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027.']],
+    ['Grounding with Google Search{% sup %}*{% /sup %}', 'Not available', 'then $14 per 1,000 requests']
+  ]),
+  '## Genie 4  {% id="genie-4" %}\n\n{% table %}\n* Input price\n* Free\n* $9\n{% /table %}\n',
+  markdocSection('gemini-next-pro', 'Gemini Next Pro', [
+    ['Input price', 'Not available', ['$2.00, prompts <= 200k tokens', '$4.00, prompts > 200k tokens']],
+    ['Output price (including thinking tokens)', 'Not available', ['$12.00, prompts <= 200k tokens', '$18.00, prompts > 200k']]
+  ]),
+  markdocSection('gemini-next-flash', 'Gemini Next Flash', [
+    ['Input price', 'Free of charge', '$1.00'],
+    ['Output price (including thinking tokens)', 'Free of charge', '$5.00'],
+    ['Context caching price', 'Free of charge', ['$0.10', 'Implicit caching only (explicit caching is not supported).']]
+  ], { tabs: false }),
+  '## Pricing for tools  {% id="pricing-for-tools" %}\n'
+].join('\n');
+
+test('Google adapter parses the Markdoc page, scheduled changes and context tiers', () => {
+  expect(parseGoogle(googleMarkdoc)).toEqual([
+    { model: 'gemini-3.8-flash', display: 'Gemini 3.8 Flash', rates: { uncached: 0.75, cacheWrite: 0.75, cacheRead: 0.075, output: 3.75 },
+      scheduled: [{ effectiveFrom: '2027-01-01T00:00:00.000Z', rates: { uncached: 1.5, cacheWrite: 1.5, cacheRead: 0.15, output: 7.5 } }] },
+    { model: 'gemini-next-pro', display: 'Gemini Next Pro', rates: { uncached: 2, cacheWrite: 2, cacheRead: null, output: 12 }, tiered: true },
+    { model: 'gemini-next-flash', display: 'Gemini Next Flash', rates: { uncached: 1, cacheWrite: 1, cacheRead: 0.1, output: 5 } }
+  ]);
+  const scheduledHtml = googleHtml.replace('<td>$0.75</td>', '<td>$0.75 through December 31, 2026.<br>$1.50 starting January 1, 2027.</td>');
+  expect(parseGoogle(scheduledHtml)[0].scheduled).toEqual([{ effectiveFrom: '2027-01-01T00:00:00.000Z', rates: { uncached: 1.5, cacheWrite: 1.5, cacheRead: 0.075, output: 3.75 } }]);
+  expect(() => parseGoogle('## Gemini X  {% id="gemini-x" %}\n\nNo table yet.')).toThrow('Google pricing table incomplete');
+});
+
+test('Google scheduled changes and context tiers stay in review until a reviewed rule covers them', async () => {
+  const fetchSource = async url => url.includes('openrouter') ? { data: Array.from({ length: 10 }, (_, i) => model('vendor/new-' + i)) }
+    : url.includes('deepseek') ? deepSeekHtml : url.includes('claude.com') ? anthropicMd : url.includes('google') ? googleMarkdoc : markdown;
+  const result = await collect({ fetchSource, at, deepSeekBaseline });
+  expect(result.report.failures).toEqual([]);
+  const google = result.report.candidates.filter(c => c.source === 'https://aistudio.google.com/docs/pricing');
+  expect(google.map(c => [c.model, c.reason])).toEqual([
+    ['gemini-3.8-flash', 'Review scheduled official price change'],
+    ['gemini-next-pro', 'Review context tiers before auto-publishing']
+  ]);
+  expect(google[0]).toMatchObject({ effectiveFrom: '2027-01-01T00:00:00.000Z', rates: { uncached: 1.5, cacheRead: 0.15, output: 7.5 } });
+  expect(result.report.autoPublished.map(r => r.canonical)).toContain('gemini-next-flash');
+  expect(result.report.autoPublished.map(r => r.canonical)).not.toContain('gemini-next-pro');
+
+  const reviewed = structuredClone(pricing.BUILTIN);
+  const current = reviewed.rules.find(r => r.canonical === 'gemini-3.8-flash');
+  reviewed.rules.push({ ...structuredClone(current), id: 'google/gemini-3.8-flash@2027-01-01', effectiveFrom: '2027-01-01T00:00:00Z', effectiveTo: undefined,
+    rates: { uncached: 1.5, cacheWrite: 1.5, cacheRead: 0.15, output: 7.5 } });
+  delete reviewed.rules.at(-1).effectiveTo;
+  const covered = await collect({ fetchSource, at, deepSeekBaseline, baseCatalog: reviewed });
+  expect(covered.report.candidates.find(c => c.model === 'gemini-3.8-flash')).toBeUndefined();
+});
+
 test('custom price times are Beijing time regardless of the host timezone', () => {
   const draft = { ...blankDraft('yi-api', 'gpt-6-astra'), uncached: '1', output: '2', from: '2026-09-17T08:00', to: '2026-10-01T00:00' };
   const rule = draftRule(draft, [], new Date(at));

@@ -8,8 +8,10 @@ import trust from '../src/pricing-trust.cjs';
 
 const OPENAI = 'https://developers.openai.com/api/docs/pricing.md';
 const ANTHROPIC = 'https://platform.claude.com/docs/en/about-claude/pricing.md';
-const GOOGLE = 'https://ai.google.dev/gemini-api/docs/pricing?hl=en';
-const GOOGLE_SOURCE = 'https://ai.google.dev/gemini-api/docs/pricing';
+// The Gemini pricing page moved off ai.google.dev (which now redirects across
+// origins, rejected by get()); the new address serves Markdoc source directly.
+const GOOGLE = 'https://aistudio.google.com/docs/pricing?hl=en';
+const GOOGLE_SOURCE = 'https://aistudio.google.com/docs/pricing';
 const OPENROUTER = 'https://openrouter.ai/api/v1/models';
 // Meta Llama models are priced by their hosting providers; the OpenRouter
 // adapter covers those routes. There is no first-party Meta token price page.
@@ -92,7 +94,9 @@ export function parseAnthropic(markdown) {
     if (!line.startsWith('|')) continue;
     const cells = line.split('|').slice(1, -1).map(stripHtml);
     if (cells.length !== 6 || !/^\$/.test(cells[1])) continue;
-    const display = stripHtml(cells[0]).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s*\([^)]*\)\s*$/, '').trim();
+    // Greedy: availability notes can nest parentheses, e.g. "(retired, except on
+    // Claude Models on Google Cloud (Google managed) and Bedrock)".
+    const display = stripHtml(cells[0]).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s*\(.*\)\s*$/, '').trim();
     const restricted = /retired|limited availability/i.test(cells[0]);
     const model = modelSlug(display);
     if (!model || rows.some(row => row.model === model)) continue;
@@ -108,12 +112,87 @@ export function parseAnthropic(markdown) {
   if (!rows.length) throw new Error('Anthropic pricing table incomplete');
   return rows;
 }
-// Google has no markdown pricing endpoint; parse the stable devsite pricing
-// tables. Only the Standard table is used for monitoring. The paid-tier cell
-// can contain the current price followed by a scheduled future price; the
-// first dollar amount is the currently effective one.
-export function parseGoogle(html) {
-  const source = String(html);
+// Only the Standard table is used for monitoring. A paid-tier cell can hold the
+// current price followed by a scheduled one ("$0.75 through December 31, 2026.
+// $1.50 starting January 1, 2027."); the first dollar amount is the currently
+// effective price and later "starting" prices are reported for review. Storage
+// prices ("$1.00 / 1,000,000 tokens per hour ... starting") are not token rates.
+// Context-tiered cells ("prompts <= 200k tokens") report the short tier first.
+const GOOGLE_RATE_LABELS = [['input price', 'uncached'], ['output price', 'output'], ['context caching price', 'cacheRead']];
+const GOOGLE_MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const GOOGLE_SCHEDULED = /\$\s*(\d+(?:\.\d+)?)\s+starting\s+([a-z]+)\s+(\d{1,2}),\s*(\d{4})/gi;
+function googleRow(model, display, cellRows) {
+  const current = {}, scheduled = new Map(); let tiered = false;
+  for (const cells of cellRows) {
+    if (cells.length < 3) continue;
+    const field = GOOGLE_RATE_LABELS.find(([label]) => cells[0].toLowerCase().startsWith(label))?.[1];
+    if (!field) continue;
+    const first = /\$\s*(\d+(?:\.\d+)?)/.exec(cells[2]);
+    current[field] = first ? Number(first[1]) : null;
+    if (/prompts?\s*(?:<=|>|≤)\s*\d+\s*k\b/i.test(cells[2])) tiered = true;
+    for (const match of cells[2].matchAll(GOOGLE_SCHEDULED)) {
+      const month = GOOGLE_MONTHS.indexOf(match[2].toLowerCase());
+      if (month === -1) continue;
+      const from = new Date(Date.UTC(Number(match[4]), month, Number(match[3]))).toISOString();
+      if (!scheduled.has(from)) scheduled.set(from, {});
+      scheduled.get(from)[field] = Number(match[1]);
+    }
+  }
+  if (current.uncached == null || current.output == null) return null;
+  const rates = { uncached: current.uncached, cacheWrite: current.uncached, cacheRead: current.cacheRead ?? null, output: current.output };
+  const changes = [...scheduled].sort(([a], [b]) => Date.parse(a) - Date.parse(b)).map(([effectiveFrom, next]) => {
+    const uncached = next.uncached ?? rates.uncached;
+    return { effectiveFrom, rates: { uncached, cacheWrite: uncached, cacheRead: next.cacheRead ?? rates.cacheRead, output: next.output ?? rates.output } };
+  });
+  return { model, display, rates, ...(tiered ? { tiered: true } : {}), ...(changes.length ? { scheduled: changes } : {}) };
+}
+function markdocText(value) {
+  return String(value)
+    .replace(/\{%[\s\S]*?%\}/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[`*_]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+// Markdoc tables: rows are separated by a bare `---` line and each cell starts
+// with `* `; indented lines without the marker continue the previous cell.
+function markdocTable(body) {
+  return body.split(/\n[ \t]*---[ \t]*(?=\n)/).map(block => {
+    const cells = [];
+    for (const raw of block.split('\n')) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (line.startsWith('* ')) cells.push(line.slice(2));
+      else if (cells.length) cells[cells.length - 1] += '\n' + line;
+    }
+    return cells.map(markdocText);
+  });
+}
+function parseGoogleMarkdoc(source) {
+  const headings = [...source.matchAll(/^## (.+?)\s*\{%\s*id="([^"]+)"\s*%\}[ \t]*$/gm)];
+  const rows = [];
+  for (let i = 0; i < headings.length; i++) {
+    const id = headings[i][2].toLowerCase();
+    if (!/^gemini-[a-z0-9.-]+$/.test(id)) continue;
+    const start = headings[i].index + headings[i][0].length;
+    const next = /^## /m.exec(source.slice(start));
+    const section = source.slice(start, next ? start + next.index : source.length);
+    const standard = /\{%\s*tab\s+title="Standard"\s*%\}([\s\S]*?)\{%\s*\/tab\s*%\}/i.exec(section)?.[1]
+      ?? (/\{%\s*tabs?\b/i.test(section) ? null : section);
+    const table = standard && /\{%\s*table\s*%\}([\s\S]*?)\{%\s*\/table\s*%\}/i.exec(standard);
+    if (!table) continue;
+    const row = googleRow(id, markdocText(headings[i][1]), markdocTable(table[1]));
+    if (row) rows.push(row);
+  }
+  return rows;
+}
+export function parseGoogle(page) {
+  const source = String(page);
+  if (/^## .+\{%\s*id="gemini-/m.test(source)) {
+    const rows = parseGoogleMarkdoc(source);
+    if (!rows.length) throw new Error('Google pricing table incomplete');
+    return rows;
+  }
   const headings = [...source.matchAll(/<h2\b([^>]*)>([\s\S]*?)<\/h2>/gi)]
     .map(match => ({ attrs: match[1], display: stripHtml(match[2]), index: match.index, end: match.index + match[0].length }))
     .filter(item => /\bid="gemini-[a-z0-9.-]+"/i.test(item.attrs));
@@ -125,17 +204,10 @@ export function parseGoogle(html) {
     const section = source.slice(headings[i].end, headings[i + 1]?.index ?? source.length);
     const table = /<table\b[^>]*class="pricing-table"[^>]*>([\s\S]*?)<\/table>/i.exec(section);
     if (!table) continue;
-    const values = {};
-    for (const tr of table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
-      const cells = [...tr[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(match => stripHtml(match[1]));
-      if (cells.length < 3) continue;
-      const label = cells[0].toLowerCase();
-      if (label.startsWith('input price')) values.uncached = priceFromCell(cells[2]);
-      else if (label.startsWith('output price')) values.output = priceFromCell(cells[2]);
-      else if (label.startsWith('context caching price')) values.cacheRead = priceFromCell(cells[2]);
-    }
-    if (values.uncached == null || values.output == null) continue;
-    rows.push({ model: id, display: headings[i].display, rates: { uncached: values.uncached, cacheWrite: values.uncached, cacheRead: values.cacheRead ?? null, output: values.output } });
+    const cellRows = [...table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)]
+      .map(tr => [...tr[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(match => stripHtml(match[1])));
+    const row = googleRow(id, headings[i].display, cellRows);
+    if (row) rows.push(row);
   }
   if (!rows.length) throw new Error('Google pricing table incomplete');
   return rows;
@@ -278,9 +350,22 @@ export async function collect({ fetchSource = get, at = new Date().toISOString()
       const rule = { id: 'google/' + row.model + '@' + at.slice(0, 10), family: 'google', canonical: row.model,
         aliases: [row.model, 'google/' + row.model], currency: 'USD', sourceUrl: GOOGLE_SOURCE, retrievedAt: at.slice(0, 10),
         observedFrom: at, rates: row.rates, confidence: 'exact', reasoningIncludedInOutput: true };
+      // A scheduled change is covered once the rule active at its start date
+      // carries the announced rates; otherwise it stays in review until then.
+      for (const change of row.scheduled || []) {
+        if (Date.parse(change.effectiveFrom) <= Date.parse(at)) continue;
+        const successor = activeRule(catalog, 'google', row.model, change.effectiveFrom);
+        if (!successor || !sameRates(successor.rates || successor.contextTiers?.short, change.rates)) {
+          candidates.push({ source: GOOGLE_SOURCE, model: row.model, displayName: row.display, reason: 'Review scheduled official price change', effectiveFrom: change.effectiveFrom, rates: change.rates });
+        }
+      }
       if (!existing) {
         const candidate = { source: GOOGLE_SOURCE, model: row.model, displayName: row.display, reason: 'Missing official model coverage', rule };
         if (knownModel(catalog, 'google', row.model)) { candidates.push(candidate); continue; }
+        // Flat provisional rates would misprice long prompts or the period after
+        // an announced change; both need a reviewed rule instead.
+        if (row.tiered) { candidates.push({ ...candidate, reason: 'Review context tiers before auto-publishing' }); continue; }
+        if (row.scheduled?.length) { candidates.push({ ...candidate, reason: 'Review scheduled price change before auto-publishing' }); continue; }
         const provisional = provisionalRule({ family: 'google', model: row.model, sourceUrl: GOOGLE_SOURCE, at, rates: row.rates,
           note: 'Auto-added from the Standard table; Batch, Flex and Priority tiers are pending review.' });
         if (appendProvisional(catalog, provisional)) { autoPublished.push(provisional); changes++; }
