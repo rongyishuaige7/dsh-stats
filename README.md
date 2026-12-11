@@ -66,9 +66,9 @@ dsh plugin --profile web add -w @rongyi7/dsh-stats
 
 ### 版本与要求
 
-插件要求 Node.js 22 或更高；桌面端自带运行时，不需要另外安装 Node。
+插件要求 Node.js 22.15 或更高；桌面端自带运行时，不需要另外安装 Node。
 
-npm 上的稳定版是 `0.5.2`（2026-10-28 发布），桌面端和 Web 都可以直接安装，下面的界面说明按这个版本写。`0.5.2` 是价格目录更新的韧性补丁：界面、peer 范围和目录格式都不变，RPC 只新增几个可选字段；启动后的首次自动检查延后 15–25 秒，失败会按 5/15/30 分钟退避重试，诊断里能看到具体原因（DNS、超时、HTTP 状态或解析失败）。`0.4.3` 声明的 Harness peer 范围虽然也覆盖 `0.2.1-rc.2`（宿主检查允许预发布版本参与，因此会被加载），但验证只做到 `0.2.0-rc.2`；升级到 `0.5.2` 才是已验证的组合。
+npm 上的稳定版是 `0.5.3`（2026-12-11 发布），桌面端和 Web 都可以直接安装，下面的界面说明按这个版本写。`0.5.3` 汇总了 `0.5.2` 之后的修复和界面精简，并为 DSH `0.2.2` / `0.2.3` 做了适配：`react` peer 放宽到 `^18.2.0 || ^19.0.0`；`engines.dsh` 收紧为 `<0.3.0-0`，未验证的 `0.3.0` 预发布版不会加载；插件要求 Node.js 22.15 或更高。DSH npm `latest` 已是 `0.2.2-rc.5`：模块契约通过，真实 Web 验证尚未完成，详见 [0.5.3 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md)。
 
 固定版本、本地 tarball、注册验证、升级卸载和 pnpm 排错，见[使用指南的安装部分](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md#1-安装)。
 
@@ -183,7 +183,7 @@ npm test
 - [使用指南](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md)（中文）· [Usage guide](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.en.md)（English）
 - [动态价格设计与维护](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/pricing-updates.md)
 - [兼容性矩阵](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/compatibility.md)
-- [0.5.2 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
+- [0.5.3 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md) · [0.5.2 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
 
 ## 🙌 参与与许可
 

@@ -4,7 +4,7 @@
 账户查询、数据来源与导出。入门介绍见 [README](../README.md)，架构与数据契约见
 [DESIGN.md](../DESIGN.md)。
 
-- 适用版本：`0.5.2`（2026-10-28 发布），桌面端和 Web 通用。
+- 适用版本：`0.5.3`（2026-12-11 发布），桌面端和 Web 通用。
 - 支持环境：DSH 桌面端、DSH Web 宿主。
 
 ## 1. 安装
@@ -12,7 +12,7 @@
 插件安装到 DSH 的 **profile**。桌面端和 Web 是两个 profile（`desktop`、`web`），
 装到其中一个不会同时装到另一个。
 
-插件本身要求 Node.js 22 或更高。桌面端自带运行时（当前为 Node 24），不需要另外安装 Node；
+插件本身要求 Node.js 22.15 或更高。桌面端自带运行时（当前为 Node 24），不需要另外安装 Node；
 Web 宿主按 DSH 自身的要求准备 Node。
 
 命令里的 `-w` 是 pnpm 的 workspace 安装选项，表示在这个 profile 目录（workspace root）里安装，
@@ -66,14 +66,14 @@ dsh plugin --profile <name> add -w @rongyi7/dsh-stats
 固定到已发布的版本（示例为当前稳定版）：
 
 ```bash
-dsh plugin --profile web add -w @rongyi7/dsh-stats@0.5.2
+dsh plugin --profile web add -w @rongyi7/dsh-stats@0.5.3
 ```
 
 安装本地构建的 tarball（`npm pack` 生成）。桌面端同样使用自带 CLI：
 
 ```bash
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin \
-  --profile desktop add -w ./rongyi7-dsh-stats-0.5.2.tgz
+  --profile desktop add -w ./rongyi7-dsh-stats-0.5.3.tgz
 ```
 
 上面的文件名随版本变化。桌面端安装时，把 §1.1 命令里的包名换成 tarball 路径即可。
@@ -121,23 +121,26 @@ dsh plugin --profile web remove @rongyi7/dsh-stats
 
 ### 1.8 版本与兼容性
 
-| 项目 | 当前状态（2026-10-28 核对） |
+| 项目 | 当前状态（2026-12-10 核对） |
 | --- | --- |
-| npm 稳定版 | `0.5.2`，2026-10-28 发布 |
-| 桌面版内置 Harness | `0.2.1-rc.2` |
-| 插件 `0.5.2` 的声明 | `engines.dsh: >=0.1.0-rc.6 <0.3.0`，另有 peer 范围 |
+| npm 稳定版 | `0.5.3`，2026-12-11 发布 |
+| DSH npm 版本 | `latest` / `next`：`0.2.2-rc.5`；`alpha`：`0.2.3-alpha.4` |
+| 桌面版内置 Harness | `0.2.1-rc.2`（2026-10-28 核对，本次未复核） |
+| 插件 `0.5.3` 的声明 | `engines.dsh: >=0.1.0-rc.6 <0.3.0-0`，另有 peer 范围 |
 | 插件 `0.4.3` 的声明 | 无 `engines.dsh`；peer 范围写到 `^0.2.0-rc.2` |
 
 宿主加载插件前会检查兼容性：有 `engines.dsh` 时只看它，没有才逐条检查 `@deepseek-ai/dsh*`
 的 peer 范围，并且两者都允许预发布版本参与（`includePrerelease`）。因此：
 
-- `0.5.2` 的 `engines.dsh` 覆盖 `0.2.1-rc.2`，可以直接加载。
+- `0.5.3` 的 `engines.dsh` 覆盖所有 `0.2.x`（含 `0.2.2-rc.5`、`0.2.3-alpha.4`），可以直接加载；
+  `<0.3.0-0` 让 `0.3.0` 的预发布版和 `0.3.0` 一样被拒绝，验证前可用 `dsh plugin allow-version` 按精确版本豁免。
 - `0.4.3` 没有 `engines.dsh`，peer 范围虽然只写到 `^0.2.0-rc.2`，但预发布版本参与比较，
   `0.2.1-rc.2` 仍落在范围内，所以也会被**允许加载**。
 
 允许加载不等于验收通过。`0.4.3` 的验证覆盖到 `0.2.0-rc.2`（模块契约与浏览器夹具）；
-在 `0.2.1-rc.2` 上完成真实 Web 验证的是 `0.5.0`；`0.5.2` 沿用同一组契约与浏览器夹具验证。
-`0.4.3` 在桌面端仍可加载，但属于未验收组合，建议升级到 `0.5.2`。
+在 `0.2.1-rc.2` 上完成真实 Web 验证的是 `0.5.0`，`0.2.1-rc.4` 上是 `0.5.2`；`0.5.3` 沿用同一组契约与浏览器夹具验证。
+`0.2.2-rc.5` 只通过了模块契约，真实 Web 验证尚未完成。
+`0.4.3` 在桌面端仍可加载，但属于未验收组合，建议升级到 `0.5.3`。
 
 逐版本的真机、模块契约与浏览器夹具结果见 [兼容性矩阵](compatibility.md)。
 “支持桌面端”指当前版本在桌面端可用，不代表所有历史版本和所有操作系统都做过真机验收。
@@ -415,4 +418,4 @@ dsh plugin --profile web remove @rongyi7/dsh-stats
 - [动态价格设计与维护](pricing-updates.md)
 - [兼容性矩阵](compatibility.md)
 - [架构与数据契约](../DESIGN.md)
-- [0.5.2 发布说明](release-0.5.2.md) · [0.5.1 发布说明](release-0.5.1.md) · [0.5.0 发布说明](release-0.5.0.md)
+- [0.5.3 发布说明](release-0.5.3.md) · [0.5.2 发布说明](release-0.5.2.md) · [0.5.1 发布说明](release-0.5.1.md) · [0.5.0 发布说明](release-0.5.0.md)
