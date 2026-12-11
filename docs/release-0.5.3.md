@@ -111,6 +111,22 @@ unreleased.
     0 errors.
   - The new Node 24 test job and all 9 Harness contract jobs passed.
 
+## Publishing
+
+The first `v0.5.3` publish run failed with `E404` because the `NPM_TOKEN`
+secret had expired. npm write tokens last at most 90 days, and that one was
+set on 2026-08-15.
+
+`publish.yml` now uses npm trusted publishing (GitHub OIDC) instead of a stored
+token:
+
+- It runs on Node 24 with npm 11.5.1 or later and has the `id-token: write`
+  permission.
+- The npm package must list `rongyishuaige7/dsh-stats` with workflow
+  `publish.yml` as its trusted publisher.
+- Because the repository and package are public, each release carries npm
+  provenance.
+
 ## Upgrade
 
 ```bash

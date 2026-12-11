@@ -5,6 +5,13 @@ on:
     tags:
       - 'v*'
 
+# npm trusted publishing: the registry exchanges this run's GitHub OIDC token
+# for a short-lived publish credential, so no long-lived NPM_TOKEN is stored.
+# The npm package names this repository and workflow file as its publisher.
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
   publish:
     name: Publish to npm
@@ -16,8 +23,16 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org/
+
+      - name: Ensure npm supports trusted publishing (>= 11.5.1)
+        run: |
+          current="$(npm --version)"
+          if ! node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$current"; then
+            npm install -g npm@^11.5.1
+          fi
+          echo "npm $(npm --version)"
 
       - name: Install dependencies
         run: npm ci
@@ -36,8 +51,6 @@ jobs:
           node --check lib/typert.remote-client.js
           npm pack --dry-run
 
-      # prepublishOnly 会自动重新构建
+      # prepublishOnly 会自动重新构建；公开仓库经 trusted publishing 发布时自动附带 provenance
       - name: Publish
         run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
