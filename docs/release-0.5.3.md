@@ -4,7 +4,8 @@ Patch release, 2026-12-11. It collects the fixes and interface refinements made
 since `0.5.2` and prepares the plugin for DSH `0.2.2` and `0.2.3`. No new
 pages, no catalog format change, no new runtime dependency.
 
-**Status: prepared 2026-12-10; pushing tag `v0.5.3` publishes it to npm.**
+**Status: published 2026-12-11 as `v0.5.3` through npm trusted publishing, with
+provenance; npm `latest` points at it.**
 
 ## Why
 
@@ -129,6 +130,15 @@ token:
 - The early `1.1.x` versions on npm are higher than `0.5.3`, and npm 11 will
   not apply `latest` to a lower version implicitly. The workflow therefore
   passes `--tag latest` explicitly.
+
+Nothing had been published before the successful run.
+
+- The tag `v0.5.3` was moved from `bee89b4` to `d52341b`, the commit that
+  contains the new workflow. Its `lib/` is identical to `bee89b4`, and the
+  published tarball matches it byte for byte (shasum `5f33d4cd`).
+- Two attempts failed while writing provenance, because Sigstore's
+  transparency log returned HTTP 500 (`TLOG_CREATE_ENTRY_ERROR`).
+- The third attempt published `0.5.3` with SLSA v1 provenance.
 
 ## Upgrade
 

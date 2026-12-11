@@ -64,9 +64,9 @@ For a custom profile, replace `desktop` / `web` with the real profile name.
 
 ### Versions and requirements
 
-The plugin requires Node.js 22 or newer. The desktop app ships its own runtime, so no separate Node install is needed there.
+The plugin requires Node.js 22.15 or newer. The desktop app ships its own runtime, so no separate Node install is needed there.
 
-The npm stable release is `0.5.2` (published 2026-10-28); both the desktop app and Web can install it, and the interface notes below follow this release. `0.5.2` is a resilience patch for pricing-catalog updates: the interface, peer ranges and catalog format are unchanged, and the RPC only gained a few optional fields. The first automatic check waits 15–25 s after mount, transient failures retry with a 5/15/30-minute backoff, and the diagnostics show the actual cause (DNS, timeout, HTTP status or a malformed payload). `0.4.3` declares Harness peers up to `0.2.0-rc.2`; the host's compatibility check lets prereleases participate, so `0.2.1-rc.2` still allows it to load, but it was only verified through `0.2.0-rc.2` — upgrading to `0.5.2` is the verified path.
+The npm stable release is `0.5.3` (published 2026-12-11); both the desktop app and Web can install it, and the interface notes below follow this release. `0.5.3` collects the fixes and interface refinements made since `0.5.2` and prepares the plugin for DSH `0.2.2` / `0.2.3`: the `react` peer accepts `^18.2.0 || ^19.0.0`, `engines.dsh` is tightened to `<0.3.0-0` so unverified `0.3.0` prereleases do not load, and the plugin requires Node.js 22.15 or newer. DSH on npm is now `latest` `0.2.2-rc.5`: the module contracts pass, and the real Web run is still pending. See the [0.5.3 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md).
 
 Pinned versions, local tarballs, registration checks, upgrades and pnpm troubleshooting are in the [installation section of the guide](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.en.md#1-installation).
 
@@ -181,7 +181,7 @@ Documentation index:
 - [Usage guide](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.en.md) (English) · [使用指南](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md) (中文)
 - [Pricing updates and maintenance](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/pricing-updates.md)
 - [Compatibility matrix](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/compatibility.md)
-- [0.5.2 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
+- [0.5.3 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md) · [0.5.2 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
 
 ## 🙌 Contributing and license
 
