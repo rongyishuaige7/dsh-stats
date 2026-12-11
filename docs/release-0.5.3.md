@@ -126,6 +126,9 @@ token:
   `publish.yml` as its trusted publisher.
 - Because the repository and package are public, each release carries npm
   provenance.
+- The early `1.1.x` versions on npm are higher than `0.5.3`, and npm 11 will
+  not apply `latest` to a lower version implicitly. The workflow therefore
+  passes `--tag latest` explicitly.
 
 ## Upgrade
 

@@ -51,6 +51,7 @@ jobs:
           node --check lib/typert.remote-client.js
           npm pack --dry-run
 
-      # prepublishOnly 会自动重新构建；公开仓库经 trusted publishing 发布时自动附带 provenance
+      # prepublishOnly 会自动重新构建；公开仓库经 trusted publishing 发布时自动附带 provenance。
+      # 早期发布过的 1.1.x 版本号更高，npm 11 不会再隐式打 latest，需要显式指定。
       - name: Publish
-        run: npm publish --access public
+        run: npm publish --access public --tag latest
