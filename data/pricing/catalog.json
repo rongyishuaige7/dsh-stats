@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101876,
-  "publishedAt": "2026-12-11T10:58:20.524Z",
+  "version": 2026101877,
+  "publishedAt": "2026-12-12T03:56:27.495Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -23230,7 +23230,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/radixark/daisyrose-27b@2026-12-10T13:11:57.512Z",
@@ -23390,7 +23391,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/liquid/lfm-3-1.7b@2026-12-10T13:11:57.512Z",
@@ -23816,7 +23818,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-10T13:11:57.512Z"
+      "effectiveFrom": "2026-12-10T13:11:57.512Z",
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/z-ai/glm-5.3-flash@2026-12-10T13:11:57.512Z",
@@ -23837,7 +23840,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-10T13:11:57.512Z"
+      "effectiveFrom": "2026-12-10T13:11:57.512Z",
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/z-ai/glm-5.3-flash:batch@2026-12-10T13:11:57.512Z",
@@ -23960,7 +23964,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/meta/muse-glimmer-30b:batch@2026-12-10T13:11:57.512Z",
@@ -24043,7 +24048,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-10T13:11:57.512Z"
+      "effectiveFrom": "2026-12-10T13:11:57.512Z",
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/moonshotai/kimi-k3@2026-12-10T13:11:57.512Z",
@@ -24231,7 +24237,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-10T13:11:57.512Z"
+      "effectiveFrom": "2026-12-10T13:11:57.512Z",
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/z-ai/glm-5.1@2026-12-10T13:11:57.512Z",
@@ -24272,7 +24279,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/google/gemma-4-26b-a4b-it@2026-12-10T13:11:57.512Z",
@@ -24314,7 +24322,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/google/gemma-4-31b-it:tee@2026-12-10T13:11:57.512Z",
@@ -24375,7 +24384,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/minimax/minimax-m2.5@2026-12-10T13:11:57.512Z",
@@ -25328,7 +25338,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-10T13:21:17.555Z"
+      "effectiveFrom": "2026-12-10T13:21:17.555Z",
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/z-ai/glm-5.2@2026-12-10T13:21:17.555Z",
@@ -25370,7 +25381,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-10T13:21:17.555Z"
+      "effectiveFrom": "2026-12-10T13:21:17.555Z",
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/qwen/qwen3.6-27b@2026-12-10T13:21:17.555Z",
@@ -25476,7 +25488,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-10T13:21:17.555Z"
+      "effectiveFrom": "2026-12-10T13:21:17.555Z",
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/qwen/qwen3.5-35b-a3b@2026-12-10T13:21:17.555Z",
@@ -25813,7 +25826,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-10T21:06:01.344Z"
+      "effectiveFrom": "2026-12-10T21:06:01.344Z",
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
     },
     {
       "id": "openrouter/qwen/qwen3.5-397b-a17b@2026-12-10T21:06:01.344Z",
@@ -25897,7 +25911,383 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-11T10:58:20.524Z"
+      "effectiveFrom": "2026-12-11T10:58:20.524Z",
+      "effectiveTo": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/thinkingmachines/inkling-2-mini:tee@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "thinkingmachines/inkling-2-mini:tee",
+      "aliases": [
+        "thinkingmachines/inkling-2-mini:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.0241,
+        "output": 0.0965,
+        "cacheRead": 0.0113993,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/thinkingmachines/inkling-2-small@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "thinkingmachines/inkling-2-small",
+      "aliases": [
+        "thinkingmachines/inkling-2-small"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.3,
+        "output": 1,
+        "cacheRead": 0.03,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.8-flash@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.8-flash",
+      "aliases": [
+        "qwen/qwen3.8-flash"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.15,
+        "output": 0.47,
+        "cacheRead": 0.016,
+        "cacheWrite": 0.19999999999999998
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.3-flash@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "z-ai/glm-5.3-flash",
+      "aliases": [
+        "z-ai/glm-5.3-flash"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.074,
+        "output": 0.24,
+        "cacheRead": 0.02,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.8-27b:tee@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.8-27b:tee",
+      "aliases": [
+        "qwen/qwen3.8-27b:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.06,
+        "output": 1.25,
+        "cacheRead": 0.01632,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/nvidia/nemotron-3.5-lightning@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "nvidia/nemotron-3.5-lightning",
+      "aliases": [
+        "nvidia/nemotron-3.5-lightning"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.049999999999999996,
+        "output": 0.16,
+        "cacheRead": 0.01,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/thinkingmachines/inkling@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "thinkingmachines/inkling",
+      "aliases": [
+        "thinkingmachines/inkling"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 1.2,
+        "output": 5,
+        "cacheRead": 0.27,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.6-35b-a3b@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.6-35b-a3b",
+      "aliases": [
+        "qwen/qwen3.6-35b-a3b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.11,
+        "output": 0.824,
+        "cacheRead": 0.099,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4-pro@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "deepseek/deepseek-v4-pro",
+      "aliases": [
+        "deepseek/deepseek-v4-pro"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.32969,
+        "output": 1.5086,
+        "cacheRead": 0.24,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/moonshotai/kimi-k2.6@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "moonshotai/kimi-k2.6",
+      "aliases": [
+        "moonshotai/kimi-k2.6"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.65,
+        "output": 3.41,
+        "cacheRead": 0.15,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.1:tee@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "z-ai/glm-5.1:tee",
+      "aliases": [
+        "z-ai/glm-5.1:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.94,
+        "output": 2.95,
+        "cacheRead": 0.17013999999999999,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/google/gemma-4-26b-a4b-it@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "google/gemma-4-26b-a4b-it",
+      "aliases": [
+        "google/gemma-4-26b-a4b-it"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.0675,
+        "output": 0.20249999999999999,
+        "cacheRead": 0.03375,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/google/gemma-4-26b-a4b-it:tee@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "google/gemma-4-26b-a4b-it:tee",
+      "aliases": [
+        "google/gemma-4-26b-a4b-it:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.032,
+        "output": 0.117,
+        "cacheRead": 0.00864,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.5-9b@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.5-9b",
+      "aliases": [
+        "qwen/qwen3.5-9b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.083,
+        "output": 0.12200000000000001,
+        "cacheRead": 0.075,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.5-27b:tee@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.5-27b:tee",
+      "aliases": [
+        "qwen/qwen3.5-27b:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.18,
+        "output": 1.5,
+        "cacheRead": 0.045,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+    },
+    {
+      "id": "openrouter/openai/gpt-5@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "openai/gpt-5",
+      "aliases": [
+        "openai/gpt-5"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 1.25,
+        "output": 10,
+        "cacheRead": 0.125,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
+    },
+    {
+      "id": "openrouter/openai/gpt-5-mini@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "openai/gpt-5-mini",
+      "aliases": [
+        "openai/gpt-5-mini"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.25,
+        "output": 2,
+        "cacheRead": 0.03,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
+    },
+    {
+      "id": "openrouter/openai/gpt-5-nano@2026-12-12T03:56:27.495Z",
+      "family": "openrouter",
+      "canonical": "openai/gpt-5-nano",
+      "aliases": [
+        "openai/gpt-5-nano"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T03:56:27.495Z",
+      "rates": {
+        "uncached": 0.049999999999999996,
+        "output": 0.39999999999999997,
+        "cacheRead": 0.01,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
     }
   ],
   "fx": [
