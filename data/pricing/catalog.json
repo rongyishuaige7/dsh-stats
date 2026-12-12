@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101877,
-  "publishedAt": "2026-12-12T03:56:27.495Z",
+  "version": 2026101878,
+  "publishedAt": "2026-12-12T19:07:07.884Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -25762,7 +25762,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-10T21:06:01.344Z"
+      "effectiveFrom": "2026-12-10T21:06:01.344Z",
+      "effectiveTo": "2026-12-12T19:07:07.884Z"
     },
     {
       "id": "openrouter/~moonshotai/kimi-latest@2026-12-10T21:06:01.344Z",
@@ -26080,7 +26081,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+      "effectiveFrom": "2026-12-12T03:56:27.495Z",
+      "effectiveTo": "2026-12-12T19:07:07.884Z"
     },
     {
       "id": "openrouter/deepseek/deepseek-v4-pro@2026-12-12T03:56:27.495Z",
@@ -26101,7 +26103,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+      "effectiveFrom": "2026-12-12T03:56:27.495Z",
+      "effectiveTo": "2026-12-12T19:07:07.884Z"
     },
     {
       "id": "openrouter/moonshotai/kimi-k2.6@2026-12-12T03:56:27.495Z",
@@ -26206,7 +26209,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+      "effectiveFrom": "2026-12-12T03:56:27.495Z",
+      "effectiveTo": "2026-12-12T19:07:07.884Z"
     },
     {
       "id": "openrouter/qwen/qwen3.5-27b:tee@2026-12-12T03:56:27.495Z",
@@ -26288,6 +26292,90 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true
+    },
+    {
+      "id": "openrouter/amazon/ergo-1.0:tee@2026-12-12T19:07:07.884Z",
+      "family": "openrouter",
+      "canonical": "amazon/ergo-1.0:tee",
+      "aliases": [
+        "amazon/ergo-1.0:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T19:07:07.884Z",
+      "rates": {
+        "uncached": 0.6375000000000001,
+        "output": 1.9875,
+        "cacheRead": 0.02135625,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T19:07:07.884Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.6-35b-a3b@2026-12-12T19:07:07.884Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.6-35b-a3b",
+      "aliases": [
+        "qwen/qwen3.6-35b-a3b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T19:07:07.884Z",
+      "rates": {
+        "uncached": 0.12,
+        "output": 0.8999999999999999,
+        "cacheRead": 0.108,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T19:07:07.884Z"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4-pro@2026-12-12T19:07:07.884Z",
+      "family": "openrouter",
+      "canonical": "deepseek/deepseek-v4-pro",
+      "aliases": [
+        "deepseek/deepseek-v4-pro"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T19:07:07.884Z",
+      "rates": {
+        "uncached": 0.8899999999999999,
+        "output": 1.5069,
+        "cacheRead": 0.19999999999999998,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T19:07:07.884Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.5-9b@2026-12-12T19:07:07.884Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.5-9b",
+      "aliases": [
+        "qwen/qwen3.5-9b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-12",
+      "observedFrom": "2026-12-12T19:07:07.884Z",
+      "rates": {
+        "uncached": 0.08499999999999999,
+        "output": 0.125,
+        "cacheRead": 0.0765,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-12T19:07:07.884Z"
     }
   ],
   "fx": [
