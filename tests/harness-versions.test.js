@@ -75,8 +75,8 @@ test('CI builds its Harness contract matrix from the verified list', () => {
 
 // DSH 0.2.2+ refuses to install or activate a plugin whose engines.dsh misses the
 // running version, ignoring peers when engines.dsh exists, and evaluates it with
-// includePrerelease. Under that rule `<0.3.0` would admit unverified 0.3.0
-// prereleases, so the upper bound is `<0.3.0-0`.
+// includePrerelease. Under that rule `<0.4.0` would admit unverified 0.4.0
+// prereleases, so the upper bound is `<0.4.0-0`.
 function enginesAccepts(range, version) {
 	return range.trim().split(/\s+/).every(comparator => {
 		const m = /^(>=|<)(\S+)$/.exec(comparator);

@@ -13,6 +13,8 @@
 | `0.2.0-rc.2` | tested on `22.22.0` | module boot verified | not rerun | service + schema verified | real cache/restore/v4 handles/per-record/live Session | fixture verified |
 | `0.2.1-rc.2` | tested on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real cache/restore/v4 handles/per-record/live Session | full Web verified |
 | `0.2.1-rc.4` | tested on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real cache/restore/v4 handles/per-record/live Session | full Web verified |
+| `0.2.2-rc.5` | Web on `24.24.0`, contracts on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real cache/restore/v4 handles/per-record/live Session | full Web verified |
+| `0.3.0-rc.1` | Web on `24.24.0`, contracts on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real sessionData read/getProjections/cache write/live Session | full Web verified |
 
 `0.1.2-rc.1` is intentionally excluded from the verified matrix: it contains a known projection defect. Use `0.1.3-alpha.2` or later as the minimum verified baseline. Older rows are retained as historical context.
 
@@ -217,8 +219,47 @@ The contract smoke now branches on `sessionProjections.restore`. On 0.3.0 it:
 | `0.3.0-alpha.1` | 8/8 |
 | `0.3.0-rc.1` | 8/8 |
 
-`engines.dsh` still ends at `<0.3.0-0`. 0.3.0 needs a full Web verification on
-Node `^24.22.3` first.
+At this commit `engines.dsh` still ended at `<0.3.0-0`. The full Web
+verification below then cleared 0.3.0-rc.1.
+
+## December 13, 2026 real Web verification (Harness 0.2.2-rc.5 and 0.3.0-rc.1)
+
+Both runs used a plugin tarball packed from `2ceb846`, so its version field
+still read `0.5.3`. The repository and `~/.dsh` were not modified.
+
+Environment:
+
+- Isolated Node `24.24.0` (npm `11.21.3`, official darwin-arm64 build).
+- Headless Chrome `158.0.8127.109`.
+- A temporary prefix per Harness, with separate `DSH_HOME` and
+  `DSH_AGENTS_HOME`, an empty workspace and no real account credentials.
+- A random loopback port. The launch URL was passed through a private URL
+  file, so the token never appeared in output.
+
+| Check | `0.2.2-rc.5` | `0.3.0-rc.1` |
+| --- | --- | --- |
+| `dsh plugin --profile web add -w <tgz>` | installed | refused by `engines.dsh` (`<0.3.0-0`), as intended. Installed and activated after `dsh plugin --profile web allow-version @rongyi7/dsh-stats@0.5.3 --dsh-version 0.3.0-rc.1 --accept-risk` in the temporary home |
+| `DSH_SMOKE_EXPECT_HOST=1 npm run smoke:web` | passed | passed |
+| Plugin loaded, panel, data visible, host statistics | yes | yes |
+| Data status | `exact`, no diagnostics | `exact` |
+| Overview, timeline, trends and balance tabs (1440x1000 and 390x844) | rendered | rendered (5 screenshots) |
+| Console errors, runtime exceptions, failed requests | 0 / 0 / 0 | 0 / 0 / 0 |
+| Pricing drawer (checked over CDP) | catalog `2026101878` (published 2026-12-13 03:07 Beijing time), 471 models, 1195 rules, updates section rendered, 0 errors | same |
+
+The run found that `DSH_SMOKE_EXPECT_PRICING=1` was out of date. It looked for
+the catalog number in the drawer text, but since `39bbf36` the models page shows
+the publish time and keeps the number in the hover title. `951072c` now reads
+the number from the updates section and checks that it matches the title.
+
+With both releases verified:
+
+- `scripts/harness-versions.json` lists `0.2.2-rc.5` and `0.3.0-rc.1`.
+- Every DSH peer adds `^0.2.2-rc.5 || ^0.3.0-rc.1`.
+- `engines.dsh` is `>=0.1.0-rc.6 <0.4.0-0`. It admits every `0.3.x` build,
+  including `0.3.0-alpha.1`, which passed the contract smoke but had no Web run.
+  It refuses `0.4.0` prereleases.
+- The CI contract matrix runs the two new releases on Node 24, as their
+  `engines.node` requires.
 
 ## October 29, 2026 real Web verification (Harness 0.2.1-rc.4 + plugin 0.5.2)
 

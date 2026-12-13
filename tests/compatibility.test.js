@@ -9,6 +9,7 @@ test('compatibility matrix records historical and current tested Harness release
 		'0.1.0-rc.6', '0.1.1-rc.2', '0.1.3-alpha.2',
 		'0.1.5-rc.1', '0.1.5-rc.2', '0.1.5-rc.3', '0.1.6-alpha.1',
 		'0.1.7-rc.2', '0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.4',
+		'0.2.2-rc.5', '0.3.0-rc.1',
 	]);
 	expect(compatibilityFor('0.1.1-rc.2')).toMatchObject({ host: 'verified', bundle: 'verified', browser: 'verified' });
 	expect(compatibilityFor('0.1.2-rc.1')).toBeNull();
@@ -19,7 +20,7 @@ test('compatibility matrix records historical and current tested Harness release
 			browser: 'fixture verified',
 		});
 	}
-	for (const version of ['0.1.5-rc.1', '0.1.5-rc.3', '0.1.7-rc.2', '0.2.1-rc.2', '0.2.1-rc.4']) {
+	for (const version of ['0.1.5-rc.1', '0.1.5-rc.3', '0.1.7-rc.2', '0.2.1-rc.2', '0.2.1-rc.4', '0.2.2-rc.5', '0.3.0-rc.1']) {
 		expect(compatibilityFor(version)).toMatchObject({
 			host: 'full Web boot verified',
 			bundle: 'official plugin install verified',
@@ -35,6 +36,8 @@ test('current peers are supported without requiring the retired client runtime',
 		expect(range).toContain('^0.1.5-rc.1');
 		expect(range).toContain('^0.1.6-alpha.1');
 		expect(range).toContain('^0.2.1-rc.2');
+		expect(range).toContain('^0.2.2-rc.5');
+		expect(range).toContain('^0.3.0-rc.1');
 	}
 	expect(packageJson.peerDependencies['@deepseek-ai/dsh-client-runtime']).toBe('^0.1.0-rc.6 || ^0.1.1-rc.2');
 	expect(packageJson.peerDependenciesMeta['@deepseek-ai/dsh-client-runtime'].optional).toBe(true);
@@ -42,7 +45,7 @@ test('current peers are supported without requiring the retired client runtime',
 });
 
 test('engines.dsh defines runtime range covering all supported releases', () => {
-	expect(packageJson.engines?.dsh).toBe('>=0.1.0-rc.6 <0.3.0-0');
+	expect(packageJson.engines?.dsh).toBe('>=0.1.0-rc.6 <0.4.0-0');
 });
 
 test('peer ranges exclude the defective 0.1.2-rc.1 release', () => {
