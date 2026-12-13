@@ -173,6 +173,53 @@ built against React 19.3.1, and DSH CLI releases from `0.2.2` declare
   contract matrix asks npm for `@deepseek-ai/dsh@<version>` `engines.node` and
   runs on Node 24 when a release declares one, otherwise on Node 22.
 
+## December 12, 2026 DSH 0.3.0 projection reads
+
+`0.3.0-alpha.1` (npm `alpha`) and `0.3.0-rc.1` (npm `next`) remove the
+projection checkpoint API: `sessionProjections.restore`, `restoreFloor` and
+`checkpoint`, and `sessionProjectionCache.coldSnapshot`. Projection state now
+lives in `sessionData` state cells.
+
+- A `sessionData.open(id, { mode: 'read' })` folds them over the stored log,
+  seeded from the projection cache rows it accepts.
+- `sessionProjections.getProjections(subject)` reads one cut of a Session or
+  that data. `snapshot` stays as its deprecated alias.
+- `getProjectionsFromCache(header)` is a zero-I/O read that may lag the log, so
+  the plugin does not use it for statistics.
+
+The plugin does not hold a release check here. When the host has
+`getProjections` and `sessionData.open`:
+
+- A cold session is read with one `sessionData` read open. The plugin derives
+  usage from those events, as on every other host, and takes the title and list
+  metadata from `getProjections` over the same data.
+- The cut is ignored if its `asOfSeq` is not the log end. A unit whose
+  transition stopped is dropped with `OFFICIAL_PROJECTION_UNIT_STOPPED`.
+- `session_projcache.json` is no longer read.
+- Live sessions use `getProjections` in place of `snapshot`.
+
+Older hosts keep their paths unchanged.
+
+The contract smoke now branches on `sessionProjections.restore`. On 0.3.0 it:
+
+- checks `getProjections` over a read open, including fork exclusion and
+  `asOfSeq`;
+- counts `sessionData.open` toward the "no reopen on unchanged revisions"
+  check;
+- writes the cache from a live Session, then reads it back through
+  `getProjectionsFromCache` and a seeded read open.
+
+| Harness | Contract smoke (Node 22.22.0) |
+| --- | --- |
+| `0.2.1-rc.4` | 6/6 |
+| `0.2.2-rc.5` | 7/7 |
+| `0.2.3-alpha.4` | 7/7 |
+| `0.3.0-alpha.1` | 8/8 |
+| `0.3.0-rc.1` | 8/8 |
+
+`engines.dsh` still ends at `<0.3.0-0`. 0.3.0 needs a full Web verification on
+Node `^24.22.3` first.
+
 ## October 29, 2026 real Web verification (Harness 0.2.1-rc.4 + plugin 0.5.2)
 
 Harness `0.2.1-rc.4` is the npm `next` tag; the daily Harness watch ran the

@@ -273,7 +273,7 @@ test('unchanged disk logs skip body reads and replacement files invalidate the c
 	} finally { read.mockRestore(); syncBuiltinESMExports(); }
 });
 
-test.each([2, 3].flatMap(version => ['query', 'live', 'live-async', 'handle', 'disk', 'disk-zstd'].map(mode => [version, mode])))('v%s streams and retries exclude the inherited prefix through %s', async (version, mode) => {
+test.each([2, 3].flatMap(version => ['query', 'live', 'live-async', 'data', 'handle', 'disk', 'disk-zstd'].map(mode => [version, mode])))('v%s streams and retries exclude the inherited prefix through %s', async (version, mode) => {
 	const now = Date.parse('2026-09-08T10:00:00+08:00');
 	const home = fixture({ child: projection(now) });
 	const header = { type: 'session', id: 'child', cwd: '/tmp/fixture', createdAt: now, version, parentSession: 'parent', isSeeded: true };
@@ -297,6 +297,14 @@ test.each([2, 3].flatMap(version => ['query', 'live', 'live-async', 'handle', 'd
 	// 0.2.3 deprecates snapshotEvents; the awaitable readEvents is preferred.
 	const deprecatedRead = vi.fn(() => events);
 	if (mode === 'live-async') ctx.sessions = { get: () => ({ header, inheritedEventCount: 1, readEvents: async () => events, snapshotEvents: deprecatedRead }) };
+	// 0.3.0 reads a stored log through a sessionData read open.
+	if (mode === 'data') {
+		ctx.sessionProjections = { getProjections: () => ({ asOfSeq: events.length - 1, values: {}, meta: {} }) };
+		ctx.sessionData = { open: async (id, options) => {
+			expect([id, options]).toEqual(['child', { mode: 'read' }]);
+			return { header, inheritedEventCount: 1, readEvents: async () => events, snapshotEvents: deprecatedRead, close: closed };
+		} };
+	}
 	if (mode === 'handle') ctx.sessionPersistence = { open: async (id, access) => {
 		expect([id, access]).toEqual(['child', 'read']);
 		return { header, inheritedEventCount: 1, read: async () => ({ events }), close: closed };
@@ -312,14 +320,14 @@ test.each([2, 3].flatMap(version => ['query', 'live', 'live-async', 'handle', 'd
 	expect(session.stats).toMatchObject({ uncached: 25, output: 5, steps: 1, ttftMs: 60, decodeTokens: 4 });
 	expect(session.calls).toBe(2);
 	expect(result.meta.warnings.some((w) => w.code === 'SESSION_FORMAT_VERSION_UNSUPPORTED')).toBe(false);
-	if (mode === 'handle') expect(closed).toHaveBeenCalledOnce();
+	if (mode === 'handle' || mode === 'data') expect(closed).toHaveBeenCalledOnce();
 	expect(deprecatedRead).not.toHaveBeenCalled();
 	const definition = captureRouteProjection();
 	const state = events.reduce(definition.apply, definition.init(header, 1));
 	expect(definition.view(state).routes.reduce((sum, row) => sum + row.uncached, 0)).toBe(25);
 });
 
-test.each(['cache', 'restore'])('current %s receives the full observation and supplies official metadata', async (mode) => {
+test.each(['cache', 'restore', 'data'])('current %s receives the full observation and supplies official metadata', async (mode) => {
 	const now = Date.parse('2026-09-08T10:00:00+08:00');
 	fixture({ current: projection(now) });
 	const header = { id: 'current', cwd: '/tmp/fixture', createdAt: now, version: 1, isSeeded: false };
@@ -332,7 +340,13 @@ test.each(['cache', 'restore'])('current %s receives the full observation and su
 	const ctx = { workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['current'] }] },
 		sessionQuery: { readSession: async () => ({ session: header, inheritedEventCount: 0, events }) } };
 	if (mode === 'cache') ctx.sessionProjectionCache = { coldSnapshot(meta, count, log) { return check(meta, count, log); } };
-	else ctx.sessionProjections = { restore(checkpoint, log, floor, meta, count) { expect(floor).toBe(0); return { snapshot: check(meta, count, log) }; } };
+	else if (mode === 'restore') ctx.sessionProjections = { restore(checkpoint, log, floor, meta, count) { expect(floor).toBe(0); return { snapshot: check(meta, count, log) }; } };
+	else {
+		// 0.3.0: the projection cut is read over the same data the log came from.
+		const data = { header, inheritedEventCount: 0, readEvents: async () => events, close: async () => {} };
+		ctx.sessionData = { open: async () => data };
+		ctx.sessionProjections = { getProjections(subject) { expect(subject).toBe(data); return { asOfSeq: -1, meta: {}, ...check(subject.header, subject.inheritedEventCount, events) }; } };
+	}
 	const empty = await StatsService.prototype.aggregate.call({ ctx });
 	expect(empty.projects[0].sessions).toHaveLength(0);
 	blank = false;
@@ -570,6 +584,68 @@ test('official projection totals without route buckets stay partial without a lo
 	const codes = result.meta.warnings.map((row) => row.code);
 	expect(codes).toContain('SESSION_USAGE_FALLBACK');
 	expect(codes).not.toContain('SESSION_LOG_PARTIAL');
+});
+
+test.each(['used', 'stopped', 'behind'])('0.3.0 cold sessions read through sessionData and take only a whole projection cut (%s)', async (mode) => {
+	const now = Date.parse('2026-12-12T10:00:00+08:00');
+	// The legacy projection file must not be consulted once the host has the 0.3.0 read faces.
+	fixture({ cold: projection(now, { title: 'Legacy title', usage: { uncachedInputTokens: 777 } }) });
+	const header = { id: 'cold', cwd: '/tmp/fixture', createdAt: now, version: 4, isSeeded: false };
+	const events = [
+		{ type: 'step/start', seq: 0, time: now, data: { turn: 1, step: 0 } },
+		{ type: 'assistant/message', seq: 1, time: now + 100, data: { turn: 1, step: 0, usage: { inputTokens: 20, outputTokens: 4 } } },
+		{ type: 'step/end', seq: 2, time: now + 200, data: { turn: 1, step: 0 } },
+	];
+	const close = vi.fn(async () => {});
+	const data = { header, inheritedEventCount: 0, readEvents: async () => events, close };
+	const getProjections = vi.fn(() => ({
+		asOfSeq: mode === 'behind' ? 1 : 2,
+		values: {
+			title: 'Official title',
+			sessionStats: { turns: 4, steps: 5, llmMs: 60, toolMs: 7, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0 },
+			tokenUsage: { uncachedInputTokens: 12, outputTokens: 3, cacheReadTokens: 8, cacheWriteTokens: 0 },
+		},
+		meta: mode === 'stopped' ? { title: { seq: 1, error: true } } : {},
+	}));
+	const readSession = vi.fn();
+	const result = await StatsService.prototype.aggregate.call({ ctx: {
+		workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['cold'] }] },
+		sessionQuery: { readSession },
+		sessionData: { open: async () => data },
+		sessionProjections: { getProjections },
+	} });
+	const session = result.projects[0].sessions[0];
+	expect(getProjections).toHaveBeenCalledWith(data);
+	expect(close).toHaveBeenCalledOnce();
+	expect(readSession).not.toHaveBeenCalled();
+	expect(result.meta.warnings).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'OFFICIAL_SOURCE_USED', sessionId: 'cold', message: 'session events loaded through sessionData' })]));
+	expect(result.meta.warnings.some((w) => w.code === 'SESSION_CACHE_READ_FAILED')).toBe(false);
+	// With the log in hand, token totals and step stats come from the plugin's
+	// own replay, as on every other host; the cut supplies metadata.
+	expect(session.stats).toMatchObject({ turns: 1, steps: 1, uncached: 20, output: 4, cacheRead: 0 });
+	expect(session.title === 'Official title').toBe(mode === 'used');
+	if (mode === 'stopped') expect(result.meta.warnings).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'OFFICIAL_PROJECTION_UNIT_STOPPED', sessionId: 'cold' })]));
+	if (mode === 'behind') expect(result.meta.warnings).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'OFFICIAL_PROJECTION_WATERMARK_MISMATCH', sessionId: 'cold' })]));
+	TYPERT.invocations.find((invocation) => invocation.method === 'aggregate').result.schema.parse(result);
+});
+
+test('live sessions read projections through getProjections when the deprecated snapshot alias also exists', async () => {
+	const now = Date.parse('2026-12-12T11:00:00+08:00');
+	fixture({ live: projection(now) });
+	const header = { id: 'live', cwd: '/tmp/fixture', createdAt: now, version: 4, isSeeded: false };
+	const events = [{ type: 'assistant/message', seq: 0, time: now, data: { turn: 1, step: 0, usage: { inputTokens: 5, outputTokens: 1 } } }];
+	const live = { header, inheritedEventCount: 0, readEvents: async () => events };
+	const cut = { asOfSeq: 0, values: { tokenUsage: { uncachedInputTokens: 5, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 } }, meta: {} };
+	const getProjections = vi.fn(() => cut);
+	const snapshot = vi.fn(() => cut);
+	const result = await StatsService.prototype.aggregate.call({ ctx: {
+		workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['live'] }] },
+		sessions: { get: (id) => id === 'live' ? live : undefined },
+		sessionProjections: { getProjections, snapshot },
+	} });
+	expect(getProjections).toHaveBeenCalledWith(live);
+	expect(snapshot).not.toHaveBeenCalled();
+	expect(result.projects[0].sessions[0].stats).toMatchObject({ uncached: 5, output: 1 });
 });
 
 function projection(createdAt, overrides = {}) {

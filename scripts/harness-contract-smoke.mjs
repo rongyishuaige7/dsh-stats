@@ -113,20 +113,42 @@ try {
   assert.deepEqual(observation.events, events);
   report.checks.push('official JSONL write/read through published persistence API');
 
-  const restored = ctx.sessionProjections.restore({}, observation.events, 0, observation.meta, observation.inheritedEventCount);
-  const routes = restored.snapshot.values.statsRoute.routes;
-  assert.equal(routes.reduce((sum, row) => sum + row.uncached, 0), 600000);
-  assert.equal(routes.reduce((sum, row) => sum + row.count, 0), 2);
-  assert(routes.every(row => row.contextTokens === 300000));
-  assert.equal(restored.snapshot.values.tokenUsage.uncachedInputTokens, 609999);
-  const cached = ctx.sessionProjectionCache.coldSnapshot(observation.meta, observation.inheritedEventCount, observation.events);
-  assert.deepEqual(cached.values.statsRoute, restored.snapshot.values.statsRoute);
-  const repeated = ctx.sessionProjectionCache.coldSnapshot(observation.meta, observation.inheritedEventCount, observation.events);
-  assert.deepEqual(repeated.values.statsRoute, cached.values.statsRoute);
-  const checkpoint = JSON.parse(JSON.stringify(restored.checkpoint));
-  const suffix = ctx.sessionProjections.restore(checkpoint, [], events.length, observation.meta, observation.inheritedEventCount);
-  assert.deepEqual(suffix.snapshot.values.statsRoute, restored.snapshot.values.statsRoute);
-  report.checks.push('real projection init/restore/checkpoint/coldSnapshot with fork exclusion');
+  const assertForkValues = values => {
+    const routes = values.statsRoute.routes;
+    assert.equal(routes.reduce((sum, row) => sum + row.uncached, 0), 600000);
+    assert.equal(routes.reduce((sum, row) => sum + row.count, 0), 2);
+    assert(routes.every(row => row.contextTokens === 300000));
+    assert.equal(values.tokenUsage.uncachedInputTokens, 609999);
+  };
+  // Full projection values of the fork, used again once the cache is written.
+  let foldedValues;
+  if (typeof ctx.sessionProjections.restore === 'function') {
+    const restored = ctx.sessionProjections.restore({}, observation.events, 0, observation.meta, observation.inheritedEventCount);
+    assertForkValues(restored.snapshot.values);
+    const cached = ctx.sessionProjectionCache.coldSnapshot(observation.meta, observation.inheritedEventCount, observation.events);
+    assert.deepEqual(cached.values.statsRoute, restored.snapshot.values.statsRoute);
+    const repeated = ctx.sessionProjectionCache.coldSnapshot(observation.meta, observation.inheritedEventCount, observation.events);
+    assert.deepEqual(repeated.values.statsRoute, cached.values.statsRoute);
+    const checkpoint = JSON.parse(JSON.stringify(restored.checkpoint));
+    const suffix = ctx.sessionProjections.restore(checkpoint, [], events.length, observation.meta, observation.inheritedEventCount);
+    assert.deepEqual(suffix.snapshot.values.statsRoute, restored.snapshot.values.statsRoute);
+    report.checks.push('real projection init/restore/checkpoint/coldSnapshot with fork exclusion');
+  } else {
+    // 0.3.0 removed restore/checkpoint/coldSnapshot. Projection state lives in
+    // sessionData state cells: a read open folds them over the stored log, and
+    // getProjections reads one consistent cut of that data.
+    const data = await ctx.sessionData.open(header.id, { mode: 'read' });
+    handles.push(data);
+    const cut = ctx.sessionProjections.getProjections(data);
+    assert.equal(cut.error, undefined);
+    assert.equal(cut.asOfSeq, events.length - 1);
+    assertForkValues(cut.values);
+    assert.deepEqual(ctx.sessionProjections.getProjections(data).values.statsRoute, cut.values.statsRoute);
+    // Nothing has checkpointed the fork yet, so the zero-I/O read serves nothing.
+    assert.equal(ctx.sessionProjections.getProjectionsFromCache(observation.meta), undefined);
+    foldedValues = cut.values;
+    report.checks.push('real projection getProjections over a sessionData read open with fork exclusion');
+  }
   // 0.2.2 session list rows carry only summary keys; the per-call route rows
   // must stay out of them while full snapshots above still include them.
   if (typeof ctx.sessionProjections.summaryKeys === 'function') {
@@ -139,19 +161,23 @@ try {
 
   // Keep workspace membership deterministic; persistence, cache, projections and
   // the plugin service itself are the actual published implementations.
+  // 0.3.0 reads stored logs through sessionData.open, which reaches the real
+  // persistence service directly, so count its opens too.
   let persistenceReads = 0;
-  const countedPersistence = new Proxy(ctx.sessionPersistence, { get(target, key) {
+  const counted = (service, methods) => new Proxy(service, { get(target, key) {
     const value = target[key];
     if (typeof value !== 'function') return value;
     return (...args) => {
-      if (['open', 'inspect', 'load', 'readFrom'].includes(key)) persistenceReads++;
+      if (methods.includes(key)) persistenceReads++;
       return value.apply(target, args);
     };
   } });
   const service = { ctx: {
     workspaceRegistry: { list: () => [{ id: 'contract', path: header.cwd, sessionIds: [header.id] }] },
-    sessionPersistence: countedPersistence, sessionProjections: ctx.sessionProjections,
+    sessionPersistence: counted(ctx.sessionPersistence, ['open', 'inspect', 'load', 'readFrom']),
+    sessionProjections: ctx.sessionProjections,
     sessionProjectionCache: ctx.sessionProjectionCache,
+    ...(sessionDataModule ? { sessionData: counted(ctx.sessionData, ['open']) } : {}),
   } };
   const result = await StatsService.prototype.aggregate.call(service);
   TYPERT.invocations.find(row => row.method === 'aggregate').result.schema.parse(result);
@@ -163,17 +189,22 @@ try {
   assert.equal(session.stats.output, 2000);
   assert(Math.abs(session.cost.totals[0].amount - 1.2768) < 1e-8);
   assert(!result.meta.warnings.some(row => /FAILED|INVALID|UNSUPPORTED/.test(row.code)), JSON.stringify(result.meta.warnings));
+  if (foldedValues) {
+    assert(result.meta.warnings.some(row => row.code === 'OFFICIAL_SOURCE_USED' && row.sessionId === header.id && /sessionData/.test(row.message)),
+      'the 0.3.0 cold read must go through sessionData: ' + JSON.stringify(result.meta.warnings));
+  }
   report.checks.push('StatsService aggregate + shared wire schema: 2 calls, 600000 input, CNY 1.2768');
   const firstReadOpens = persistenceReads;
   persistenceReads = 0;
   const unchanged = await StatsService.prototype.aggregate.call(service);
   assert.deepEqual(unchanged.projects, result.projects);
   if (typeof ctx.sessionPersistence.stat === 'function') {
+    assert(firstReadOpens > 0, 'the first aggregate must have opened the stored logs');
     assert.equal(persistenceReads, 0, 'unchanged official revisions must avoid reopening event logs');
     report.repeatedReads = { firstReadOpens, secondReadOpens: persistenceReads };
     report.checks.push('unchanged backend revisions reuse normalized statistics without reopening logs');
   }
-  let live;
+  let live, liveData;
   if (typeof sessionModule.Session?.fromRestore === 'function') {
     const detached = JSON.parse(JSON.stringify(observation));
     live = sessionModule.Session.fromRestore(header.id, detached.events, detached.meta, detached.inheritedEventCount, 'detached');
@@ -181,9 +212,9 @@ try {
     // Restoring appends an end-seed marker, so the session data must be writable;
     // release the fixture's own writer and readers first.
     for (const handle of handles.splice(0).reverse()) await handle.close();
-    const data = await ctx.sessionData.open(header.id, { mode: 'write' });
-    handles.push(data);
-    live = sessionStoreModule.Session.fromData(data, { mode: 'restore' });
+    liveData = await ctx.sessionData.open(header.id, { mode: 'write' });
+    handles.push(liveData);
+    live = sessionStoreModule.Session.fromData(liveData, { mode: 'restore' });
   }
   const liveResult = await StatsService.prototype.aggregate.call({ ctx: { ...service.ctx, sessions: { get: id => id === header.id ? live : undefined } } });
   const liveSession = liveResult.projects.flatMap(project => project.sessions).find(row => row.id === header.id);
@@ -191,6 +222,26 @@ try {
   assert.equal(liveSession.calls, session.calls);
   assert.deepEqual(liveSession.stats, session.stats);
   report.checks.push(`real Session ${typeof live.readEvents === 'function' ? 'readEvents' : 'snapshotEvents'} agrees with cold aggregate`);
+  if (foldedValues) {
+    // 0.3.0 checkpoint: the cache stores the live states, the zero-I/O read
+    // serves them by header, and a later read open seeds its fold from them.
+    await liveData.flush();
+    await ctx.sessionProjectionCache.write(live);
+    const fromCache = ctx.sessionProjections.getProjectionsFromCache(observation.meta);
+    assert(fromCache, 'the written checkpoint must serve the zero-I/O read');
+    assert.deepEqual(fromCache.values.statsRoute, foldedValues.statsRoute);
+    assert.deepEqual(fromCache.values.tokenUsage, foldedValues.tokenUsage);
+    await liveData.close();
+    const reopened = await ctx.sessionData.open(header.id, { mode: 'read' });
+    assert(ctx.sessionProjectionCache.checkpointRowsFor(reopened), 'a read open must accept the checkpoint rows');
+    assert.deepEqual(ctx.sessionProjections.getProjections(reopened).values.statsRoute, foldedValues.statsRoute);
+    const seeded = await StatsService.prototype.aggregate.call(service);
+    const seededSession = seeded.projects.flatMap(project => project.sessions).find(row => row.id === header.id);
+    assert.deepEqual(seededSession.cost, session.cost);
+    assert.equal(seededSession.calls, session.calls);
+    assert.deepEqual(seededSession.stats, session.stats);
+    report.checks.push('projection cache write, getProjectionsFromCache and a seeded read open agree with the cold aggregate');
+  }
   report.status = 'passed';
   console.log(JSON.stringify(report, null, 2));
 } finally {

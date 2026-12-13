@@ -218,12 +218,16 @@ let StatsService = (() => {
 			const sessionQuery = contextService(hostCtx, "sessionQuery");
 			const sessionProjections = contextService(hostCtx, "sessionProjections");
 			const projectionCache = contextService(hostCtx, "sessionProjectionCache");
+			const sessionData = contextService(hostCtx, "sessionData");
 			const readCache = officialReadCache(this);
 			if (!overridePricing) beginSessionScans(readCache);
-			const readServices = [persistence, sessionQuery, sessionProjections, projectionCache];
+			const readServices = [persistence, sessionQuery, sessionProjections, projectionCache, sessionData];
 			const officialWorkspaceAvailable = typeof workspaceRegistry?.list === "function";
+			// 0.3.0 removed the cold ladder: a sessionData read open folds the
+			// projections over the stored log instead (see officialSessionSource).
 			const officialProjectionAvailable = typeof projectionCache?.coldSnapshot === "function"
-				|| typeof sessionProjections?.restoreFloor === "function" && typeof persistence?.readFrom === "function";
+				|| typeof sessionProjections?.restoreFloor === "function" && typeof persistence?.readFrom === "function"
+				|| typeof sessionProjections?.getProjections === "function" && typeof sessionData?.open === "function";
 
 			// Official registries own storage-domain consistency and incremental reads.
 			// Only use the JSON files when the host does not expose those services (rc6
@@ -561,7 +565,7 @@ let StatsService = (() => {
 					|| (rawLastPromptAt !== undefined && rawLastPromptAt !== null && lastPromptAt === null)
 					|| (entry?.identity?.cwd !== undefined && entry?.identity?.cwd !== null && typeof entry.identity.cwd !== "string");
 				const archived = archivedSet.has(sessionId);
-				if (officialSource?.source === "sessionPersistence" || officialSource?.source === "sessionQuery") warnings.push({ code: "OFFICIAL_SOURCE_USED", sessionId, message: `session events loaded through ${officialSource.source}` });
+				if (["sessionPersistence", "sessionQuery", "sessionData"].includes(officialSource?.source)) warnings.push({ code: "OFFICIAL_SOURCE_USED", sessionId, message: `session events loaded through ${officialSource.source}` });
 				if (!officialSource && entry && !cacheOnly) {
 					const checkpoint = projectionCheckpoint(entry, sessionId, sourceHeader, warnings, projectionDomainVersion);
 					const rawRows = objectRecord(entry.rows);

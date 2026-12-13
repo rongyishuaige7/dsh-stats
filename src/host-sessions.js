@@ -759,6 +759,20 @@ async function officialSessionSource(ctx, sessionId) {
 				: Array.isArray(live.events) ? live.events.slice() : live.events;
 		if (Array.isArray(events)) return normalize({ header: live.header, inheritedEventCount: live.inheritedEventCount, events }, "live", live);
 	}
+	// 0.3.0 keeps projection state on session data. One read open yields the
+	// balanced stored log, and getProjections an exact cut at its end, so the
+	// projection values need no second read of the log.
+	const sessionData = contextService(ctx, "sessionData");
+	if (typeof contextService(ctx, "sessionProjections")?.getProjections === "function" && typeof sessionData?.open === "function") {
+		const data = await sessionData.open(sessionId, { mode: "read" });
+		try {
+			const events = typeof data?.readEvents === "function" ? await data.readEvents() : null;
+			const result = normalize({ header: data?.header, inheritedEventCount: data?.inheritedEventCount, events }, "sessionData");
+			if (result) return { ...result, sessionData: data };
+		} finally {
+			if (typeof data?.close === "function") await data.close();
+		}
+	}
 	const query = contextService(ctx, "sessionQuery");
 	if (typeof query?.readSession === "function") {
 		const result = normalize(await query.readSession(sessionId), "sessionQuery");
@@ -779,14 +793,43 @@ async function officialSessionSource(ctx, sessionId) {
 	return null;
 }
 
+// One 0.3.0 projection cut over the data a cold source was read from. A unit
+// whose transition threw reports only the prefix it accepted; drop it so the
+// plugin's own derivation of the whole log answers for it instead.
+function projectionCutValues(cut, source, warnings, sessionId) {
+	const values = objectRecord(cut?.values);
+	if (!values) return null;
+	const logEnd = Array.isArray(source?.events) ? source.events.length - 1 : undefined;
+	if (logEnd !== undefined && cut.asOfSeq !== undefined && cut.asOfSeq !== logEnd) {
+		warnings.push({ code: "OFFICIAL_PROJECTION_WATERMARK_MISMATCH", sessionId, message: `official projection cut at seq ${String(cut.asOfSeq)} did not match the log end ${logEnd}` });
+		return null;
+	}
+	const kept = {};
+	for (const [key, value] of Object.entries(values)) {
+		if (cut.meta?.[key]?.error === true) {
+			warnings.push({ code: "OFFICIAL_PROJECTION_UNIT_STOPPED", sessionId, message: `official projection ${key} stopped before the log end and was ignored` });
+			continue;
+		}
+		kept[key] = value;
+	}
+	return kept;
+}
+
 async function officialProjectionValues(ctx, source, entry, warnings, sessionId, domainVersion) {
 	const projections = contextService(ctx, "sessionProjections");
 	const projectionCache = contextService(ctx, "sessionProjectionCache");
 	try {
 		// Live sessions already have an authoritative in-memory projection cut;
 		// never turn that read into a cold persistence round trip.
-		if (source?.source === "live" && source.liveSession && typeof projections?.snapshot === "function") {
-			return projections.snapshot(source.liveSession)?.values || null;
+		// 0.3.0 renames `snapshot` to `getProjections` and keeps the old name as
+		// a deprecated alias.
+		const readCut = typeof projections?.getProjections === "function" ? projections.getProjections
+			: typeof projections?.snapshot === "function" ? projections.snapshot : null;
+		if (source?.source === "live" && source.liveSession && readCut) {
+			return readCut.call(projections, source.liveSession)?.values || null;
+		}
+		if (source?.sessionData && typeof projections?.getProjections === "function") {
+			return projectionCutValues(projections.getProjections(source.sessionData), source, warnings, sessionId);
 		}
 		// The shipped projection-cache service owns the cache identity, version,
 		// watermark and stale-log recovery rules. Prefer its cold-read ladder when
