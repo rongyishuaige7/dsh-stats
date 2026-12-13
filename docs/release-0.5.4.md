@@ -4,7 +4,12 @@ Patch release, 2026-12-13. It supports DSH `0.3.0` and lists `0.2.2-rc.5` and
 `0.3.0-rc.1` as verified releases. No interface change, no catalog format
 change, no new runtime dependency.
 
-**Status: prepared, not yet published.**
+**Status: published 2026-12-13 as `v0.5.4` (tag on `363a353`) through npm
+trusted publishing, with SLSA v1 provenance; npm `latest` points at it.**
+
+The publish run succeeded on its first attempt. The tarball (shasum
+`677f48bc`, 10 files) matches `363a353` byte for byte. Its provenance is in the
+Sigstore transparency log at index `4373074108`.
 
 ## Why
 
