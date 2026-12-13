@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101878,
-  "publishedAt": "2026-12-12T19:07:07.884Z",
+  "version": 2026101879,
+  "publishedAt": "2026-12-13T08:00:34.960Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -3960,7 +3960,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2026-12-13T08:00:34.960Z"
     },
     {
       "id": "openrouter/deepseek/deepseek-v3.1-terminus@2026-09-17T08:46:53.180Z",
@@ -22909,7 +22910,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2026-12-13T08:00:34.960Z"
     },
     {
       "id": "openrouter/minimax/minimax-m4@2026-12-10T13:11:57.512Z",
@@ -26376,6 +26378,48 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-12T19:07:07.884Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen4-35b-a3b:tee@2026-12-13T08:00:34.960Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen4-35b-a3b:tee",
+      "aliases": [
+        "qwen/qwen4-35b-a3b:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-13",
+      "observedFrom": "2026-12-13T08:00:34.960Z",
+      "rates": {
+        "uncached": 0.029,
+        "output": 0.175,
+        "cacheRead": 0.00145,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-13T08:00:34.960Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3-vl-235b-a22b-instruct@2026-12-13T08:00:34.960Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3-vl-235b-a22b-instruct",
+      "aliases": [
+        "qwen/qwen3-vl-235b-a22b-instruct"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-13",
+      "observedFrom": "2026-12-13T08:00:34.960Z",
+      "rates": {
+        "uncached": 0.19999999999999998,
+        "output": 0.88,
+        "cacheRead": 0.11,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-13T08:00:34.960Z"
     }
   ],
   "fx": [
