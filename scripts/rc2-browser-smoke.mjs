@@ -285,12 +285,19 @@ try {
 	if (process.env.DSH_SMOKE_EXPECT_PRICING === "1") {
 		if (!await page.evaluate("(() => { const button = document.querySelector('[data-action=pricing]'); if (!button) return false; button.click(); return true; })()")) throw new Error("price settings button not found");
 		// 0.5.0 replaced the long pricing page with a three-section drawer; the
-		// models section opens first and carries the catalog version in its sync line.
+		// models section opens first. Since 39bbf36 its sync line shows the publish
+		// time and keeps the catalog number in the hover title; the updates section
+		// shows the number as text.
 		await waitForPage(page, "Boolean(document.querySelector('.dss-pricing .dss-price-nav') && document.querySelector('.dss-pricing .dss-price-sync'))", deadline, "price settings RPC");
 		result.priceSettings = true;
-		result.priceVersionVisible = await page.evaluate("/2026[0-9]+/.test(document.querySelector('.dss-pricing')?.textContent || '')");
-		if (!result.priceVersionVisible) throw new Error("price catalog version is missing");
+		result.priceVersionTitle = await page.evaluate("(() => { const node = document.querySelector('.dss-pricing .dss-price-sync-line strong'); return ((node?.title || '') + ' ' + (node?.textContent || '')).match(/20[0-9]{8,}/)?.[0] || null; })()");
 		await capture("pricing");
+		if (!await page.evaluate("(() => { const button = document.querySelector('.dss-pricing [data-action=price-section-updates]'); if (!button) return false; button.click(); return true; })()")) throw new Error("price updates section not found");
+		await waitForPage(page, "Boolean(document.querySelector('.dss-pricing .dss-price-updates-current strong'))", deadline, "price updates section");
+		result.priceVersion = await page.evaluate("(document.querySelector('.dss-pricing .dss-price-updates-current strong')?.textContent || '').trim()");
+		result.priceVersionVisible = /^20[0-9]{8,}$/.test(result.priceVersion) && (!result.priceVersionTitle || result.priceVersionTitle === result.priceVersion);
+		if (!result.priceVersionVisible) throw new Error(`price catalog version is missing (updates ${JSON.stringify(result.priceVersion)}, sync line ${JSON.stringify(result.priceVersionTitle)})`);
+		await capture("pricing-updates");
 		await page.evaluate("(() => { const button = document.querySelector('[data-action=drawer-close]'); if (!button) return false; button.click(); return true; })()");
 	}
 
