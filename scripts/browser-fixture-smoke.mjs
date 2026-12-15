@@ -2510,11 +2510,11 @@ try {
       const detailLayout = await evaluate(`(() => {
         const meta = document.querySelector('.dss-pdetail-meta');
         const items = [...meta.children].filter(node => node.getClientRects().length);
-        const tool = items.find(node => node.textContent.startsWith('工具'));
-        const ttft = items.find(node => node.textContent.startsWith('首 token'));
-        return { display: getComputedStyle(meta).display, toolTop: tool?.getBoundingClientRect().top, ttftTop: ttft?.getBoundingClientRect().top };
+        const top = prefix => items.find(node => node.textContent.startsWith(prefix))?.getBoundingClientRect().top;
+        return { display: getComputedStyle(meta).display, hitTop: top('缓存命中'), savedTop: top('缓存省'), ttftTop: top('首 token'), tpsTop: top('tok/s') };
       })()`);
-      assert(detailLayout.display === 'grid' && Math.abs(detailLayout.toolTop - detailLayout.ttftTop) <= 1, '320 detail metrics align on a grid: ' + JSON.stringify(detailLayout));
+      // Two columns: the cache hit pairs with its saving, first token with tok/s.
+      assert(detailLayout.display === 'grid' && Math.abs(detailLayout.hitTop - detailLayout.savedTop) <= 1 && Math.abs(detailLayout.ttftTop - detailLayout.tpsTop) <= 1, '320 detail metrics align on a grid: ' + JSON.stringify(detailLayout));
     }
     if (width === 1440) await assertSessionCellsFit('large en 1440');
     await layout('large-sessions-' + width);
