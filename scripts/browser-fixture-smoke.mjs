@@ -734,7 +734,10 @@ try {
       assert(kpis.tightSub.includes('Kimi For Coding 本周'));
       assert.equal(kpis.attention, '3');
       assert.equal(kpis.attentionSub, 'Kimi For Coding、MiniMax Coding Plan、Moonshot');
-      assert.equal(await evaluate(`document.querySelector('[data-account-id="deepseek-official"] .dss-bal-amt-sub').textContent`), '充值 ¥100.00 · 赠送 ¥23.45');
+      // The fixture's DeepSeek usage is small, so the 7-day runway reads 90 天以上.
+      await until(`document.querySelector('[data-account-id="deepseek-official"] .dss-bal-runway')`);
+      assert.equal(await evaluate(`document.querySelector('[data-account-id="deepseek-official"] .dss-bal-amt-sub').textContent`), '充值 ¥100.00 · 赠送 ¥23.45 · 90 天以上');
+      assert(await evaluate(`!document.querySelector('[data-account-id="openrouter"] .dss-bal-runway')`), 'no runway without usage through the account');
       const openrouter = await evaluate(`(() => { const row = document.querySelector('[data-account-id="openrouter"]'); const bar = row.querySelector('.dss-bal-meter[data-kind="credit"] .dss-bal-bar'); return { amount: row.querySelector('.dss-bal-amt').textContent, sub: row.querySelector('.dss-bal-amt-sub').textContent, now: bar.getAttribute('aria-valuenow'), cls: bar.className }; })()`);
       assert.equal(openrouter.amount, '$15.50');
       assert.equal(openrouter.sub, '已用 $4.50 / $20.00');

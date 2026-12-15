@@ -277,6 +277,60 @@ function balanceParts(account, alert) {
 	};
 }
 
+// Runway: how long the balance lasts at the last RUNWAY_DAYS days' pace.
+// `spend` is providerSpend(): native-currency cost and token days by provider.
+// Shown only with at least RUNWAY_MIN_ACTIVE active days, every token in the
+// window priced, and all of it in the balance currency; no FX conversion.
+const RUNWAY_DAYS = 7;
+const RUNWAY_MIN_ACTIVE = 3;
+const RUNWAY_WARN = 3;
+const RUNWAY_CAP = 90;
+
+// Usage rows carry the DSH provider id, which is also the account id. The
+// DeepSeek account is reached as either "deepseek-official" or "deepseek".
+function accountProviderIds(account) {
+	const id = String(account.id || "").toLowerCase();
+	if (account.adapter === "deepseek-balance" || id === "deepseek-official") return ["deepseek-official", "deepseek"];
+	return id ? [id] : [];
+}
+
+function accountRunway(account, spend) {
+	if (!isRecord(account) || account.mode !== "balance" || account.stale || !isRecord(account.balance)) return null;
+	if (!(spend instanceof Map)) return null;
+	const balance = account.balance;
+	const currency = typeof balance.currency === "string" ? balance.currency.toUpperCase() : "";
+	if (balance.unlimited === true || !currency || !isFiniteNumber(balance.remaining) || balance.remaining <= 0) return null;
+	const days = new Set();
+	const amounts = {};
+	let matched = false;
+	let unpriced = 0;
+	let incomplete = false;
+	accountProviderIds(account).forEach(function(id) {
+		const row = spend.get(id);
+		if (!row) return;
+		matched = true;
+		row.days.forEach(function(day) { days.add(day); });
+		Object.keys(row.amounts).forEach(function(key) { amounts[key] = (amounts[key] || 0) + row.amounts[key]; });
+		unpriced += row.unpricedTokens || 0;
+		incomplete = incomplete || !!row.incomplete;
+	});
+	if (!matched || incomplete || unpriced > 0 || days.size < RUNWAY_MIN_ACTIVE) return null;
+	if (Object.keys(amounts).some(function(key) { return key !== currency && amounts[key] > 0; })) return null;
+	const total = amounts[currency] || 0;
+	if (!(total > 0)) return null;
+	const perDay = total / RUNWAY_DAYS;
+	const left = balance.remaining / perDay;
+	return {
+		days: left,
+		whole: Math.floor(left),
+		kind: left < 1 ? "lt1" : left >= RUNWAY_CAP ? "cap" : "days",
+		warn: left < RUNWAY_WARN,
+		total: total,
+		perDay: perDay,
+		currency: currency
+	};
+}
+
 // B6: relative reset time, rounded down to whole minutes. `days > 0` drops the
 // minutes field; the view omits zero trailing parts.
 function resetParts(resetsAt, now) {
@@ -434,6 +488,7 @@ module.exports = {
 	accountMeta,
 	accountNotes,
 	accountReason,
+	accountRunway,
 	accountTone,
 	alertFor,
 	attentionList,

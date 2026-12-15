@@ -3,7 +3,7 @@
 const react = require("react");
 const { fmtBalanceAmount, fmtClock, fmtSyncClock } = require("./client-format.cjs");
 const {
-	accountMeta, accountNotes, alertFor, attentionList, balanceParts, balanceTotals,
+	accountMeta, accountNotes, accountRunway, alertFor, attentionList, balanceParts, balanceTotals,
 	fmtQuotaPercent, idleGroups, legacyNotice, quotaLevel, resetParts, safeActionUrl,
 	skeletonModel, sortAccounts, splitAccounts, tightestWindow, validateAlertAmount
 } = require("./client-balance-model.cjs");
@@ -150,7 +150,20 @@ function QuotaMeter(props) {
 	);
 }
 
-function amountSubNodes(list, alertLine, currency, t) {
+// 约可用 N 天. The hover text gives the 7-day total and daily average it is based on.
+function runwayNode(runway, t) {
+	const text = runway.kind === "lt1" ? t("balance.runway.lt1")
+		: runway.kind === "cap" ? t("balance.runway.cap")
+		: fill(t("balance.runway.days"), [runway.whole]);
+	const tip = fill(t("balance.runway.tip"), [fmtBalanceAmount(runway.total, runway.currency), fmtBalanceAmount(runway.perDay, runway.currency)]);
+	return e("span", Object.assign({
+		key: "runway",
+		className: "dss-bal-runway" + (runway.warn ? " is-warn" : ""),
+		tabIndex: 0
+	}, tipProps(function() { return tipRows(tip, []); })), text);
+}
+
+function amountSubNodes(list, alertLine, currency, t, runway) {
 	const nodes = [];
 	list.forEach(function(part, index) {
 		if (index) nodes.push(" · ");
@@ -165,6 +178,10 @@ function amountSubNodes(list, alertLine, currency, t) {
 			key: "alert",
 			className: "dss-bal-alert-line" + (alertLine.below ? " is-warn" : "")
 		}, fill(t("balance.alert.line"), [fmtBalanceAmount(alertLine.amount, currency)])));
+	}
+	if (runway) {
+		if (nodes.length) nodes.push(" · ");
+		nodes.push(runwayNode(runway, t));
 	}
 	return nodes;
 }
@@ -198,7 +215,7 @@ function AccountMain(props) {
 		if (account.stale) classes.push("is-stale");
 		if (parts.zero) classes.push("is-zero");
 		const text = unlimited ? t("balance.unlimited") : amount != null ? fmtBalanceAmount(amount, parts.currency || "") : "—";
-		const sub = amountSubNodes(parts.parts, parts.alertLine, parts.currency || "", t);
+		const sub = amountSubNodes(parts.parts, parts.alertLine, parts.currency || "", t, accountRunway(account, props.spend));
 		nodes.push(e("div", { className: "dss-bal-amt-line", key: "amt" },
 			e("span", { className: classes.join(" ") }, text),
 			sub.length ? e("span", { className: "dss-bal-amt-sub" }, sub) : null
@@ -402,7 +419,7 @@ function AccountRow(props) {
 				chipNodes(account, notes, props.t)
 			)
 		),
-		e(AccountMain, { account: account, alerts: props.alerts, reason: notes.reason, now: props.now, t: props.t }),
+		e(AccountMain, { account: account, alerts: props.alerts, spend: props.spend, reason: notes.reason, now: props.now, t: props.t }),
 		e("div", { className: "dss-bal-act" },
 			alertBell(account, props),
 			link ? e("a", {
@@ -646,6 +663,7 @@ function BalanceView(props) {
 							key: account.id,
 							account: account,
 							alerts: alerts,
+							spend: props.spend,
 							onAlertChange: props.onAlertChange,
 							now: now,
 							t: t

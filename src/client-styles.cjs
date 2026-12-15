@@ -746,6 +746,8 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
 .dss-bal-amt.is-unlimited{color:var(--dss-text-2);font-weight:500}
 .dss-bal-amt-sub{font-size:var(--dss-fs-sm);color:var(--dss-text-3);font-variant-numeric:tabular-nums}
 .dss-bal-alert-line.is-warn{color:var(--dss-warn)}
+.dss-bal-runway{color:var(--dss-text-2);white-space:nowrap;border-radius:4px;cursor:help}
+.dss-bal-runway.is-warn{color:var(--dss-warn);font-weight:600}
 .dss-bal-meter{display:grid;grid-template-columns:var(--dss-bal-mk) minmax(80px,300px) 4.2em minmax(9.5em,auto);align-items:center;column-gap:10px;font-size:var(--dss-fs-sm);font-variant-numeric:tabular-nums}
 .dss-bal-meter-k{color:var(--dss-text-2);white-space:nowrap}
 .dss-bal-bar{display:block;height:6px;border-radius:3px;background:var(--dss-track);overflow:hidden}

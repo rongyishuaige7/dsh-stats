@@ -206,6 +206,11 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
   tightest quota plus how many accounts need attention.
 - Each row shows the balance breakdown, or a remaining-quota bar per subscription window with its
   reset time (Beijing time).
+- Balance accounts show “About N days left” after the amount: the balance divided by the daily
+  average of the estimated cost through that account in the last 7 days, in its own currency
+  without FX conversion. It turns to the warning color under 3 days; hover for the total and daily
+  average. It is hidden with fewer than 3 active days in the last 7, unpriced usage, costs in another
+  currency, or a stale balance.
 - Each balance account can have an alert line. It is saved in this browser only and compares amounts
   in the account's own currency, without FX conversion.
 - A failed refresh only affects its own row and marks it stale.

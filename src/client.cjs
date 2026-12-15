@@ -2,7 +2,7 @@ let react = require("react");
 let primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 let { parsePricingResult, parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult } = require("./rpc-client.js");
 const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, costOf, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
-const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
+const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
 const { NS, STATS_REMOTE_CONTRIBUTION, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
 const { LayerContext, createLayerStack, escapeAction, trapTab, useDialogFocus } = require("./client-dialog.cjs");
 const { StatusIndicator, StatusBanner, ExportMenu, PricingDrawer } = require("./client-header.cjs");
@@ -482,6 +482,10 @@ function StatsPanel(props) {
 			return normalizeTrendsPrefs(Object.assign({}, normalizeTrendsPrefs(current), patch));
 		});
 	}, [trendsPair[1]]);
+	// 余额页的「约可用 N 天」：近 7 天每个 provider 的原币种费用，只在余额页算。
+	var balanceSpend = useMemo(function() {
+		return tab === "balance" ? providerSpend(data.projects, todayKey, 7) : null;
+	}, [tab, data.projects, todayKey]);
 	var trendsRangeProjects = useMemo(function() {
 		return tab === "trends" ? applyRange(data.projects, todayKey, trendsPrefs.range) : null;
 	}, [tab, data.projects, todayKey, trendsPrefs.range]);
@@ -651,6 +655,7 @@ function StatsPanel(props) {
 						remote: !!balanceRemote,
 						providers: balanceProviders,
 						alerts: balanceAlerts,
+						spend: balanceSpend,
 						onAlertChange: setBalanceAlert,
 						onRetry: refreshCurrent,
 						t

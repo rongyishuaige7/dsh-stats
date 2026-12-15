@@ -556,6 +556,53 @@ function addBucket(a, b) {
 	a.input += (b.uncached || 0) + (b.cacheRead || 0) + (b.cacheWrite || 0);
 }
 
+// 余额可用天数用：最近 days 个北京时间日（含 endKey 当天）里，每个 provider 的
+// 原币种预估费用和有 Token 的日期。不换汇率：OpenRouter 的美元余额就和美元费用比。
+// 余额是整个账户的，所以不看项目筛选。没有逐槽用量的会话无法按日期切分，
+// 只能标成 incomplete，由调用方决定不推算。
+function providerSpend(projects, endKey, days) {
+	var result = new Map();
+	var end = Date.parse(endKey + "T00:00:00+08:00") + 86400000;
+	if (!Number.isFinite(end) || !(days > 0)) return result;
+	var start = end - days * 86400000;
+	var entry = function(providerId) {
+		var key = String(providerId || "unknown").toLowerCase();
+		var row = result.get(key);
+		if (!row) { row = { amounts: {}, unpricedTokens: 0, days: new Set(), incomplete: false }; result.set(key, row); }
+		return row;
+	};
+	(Array.isArray(projects) ? projects : []).forEach(function(project) {
+		((project && project.sessions) || []).forEach(function(s) {
+			if (!s) return;
+			var rows = Array.isArray(s.slotUsage) ? s.slotUsage : [];
+			if (!rows.length) {
+				var at = s.updatedAt != null ? s.updatedAt : s.createdAt;
+				var st = s.stats || {};
+				if (at != null && at >= start && at < end && ((st.inputTokens || 0) + (st.outputTokens || 0)) > 0) entry(s.providerId).incomplete = true;
+				return;
+			}
+			rows.forEach(function(usage) {
+				if (!usage || !Number.isFinite(usage.slot)) return;
+				var at = usage.slot * SLOT_MS;
+				if (at < start || at >= end) return;
+				var tokens = (usage.uncached || 0) + (usage.output || 0) + (usage.cacheRead || 0) + (usage.cacheWrite || 0);
+				if (!(tokens > 0)) return;
+				var providerId = Object.prototype.hasOwnProperty.call(usage, "providerId") ? usage.providerId : s.providerId;
+				var row = entry(providerId);
+				var cost = usage.cost && typeof usage.cost === "object" ? usage.cost
+					: pricing.priceUsage(usage, identityForUsage(usage, s.modelRaw || s.model, s.providerId, s.accountType));
+				row.days.add(localDayKey(at));
+				if (cost && cost.amount != null && cost.currency) {
+					var currency = String(cost.currency).toUpperCase();
+					row.amounts[currency] = (row.amounts[currency] || 0) + cost.amount;
+				}
+				row.unpricedTokens += cost && Number.isFinite(cost.unpricedTokens) ? cost.unpricedTokens : 0;
+			});
+		});
+	});
+	return result;
+}
+
 // 把会话 token 按天分布：优先用 slotUsage（30 分钟槽含真实时间戳），
 // 无 slotUsage（纯客户端近似）才退化为 updatedAt 落唯一一天。
 function sessionDayTokens(sessions) {
@@ -783,4 +830,4 @@ function buildGlobals(projects) {
 	};
 }
 
-module.exports = { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildGlobals, buildTimeline, createOpenStore, dayStartMs, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, savePref, sessionDayTokens, streakAndActive, weeklyFromDays };
+module.exports = { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildGlobals, buildTimeline, createOpenStore, dayStartMs, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, savePref, sessionDayTokens, streakAndActive, weeklyFromDays };
