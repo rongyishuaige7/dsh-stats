@@ -69,11 +69,29 @@ function CostText({ summary, t, mark, focusable }) {
 	}, "*"));
 }
 
-function formatDelta(delta, prevDate, t) {
+function formatDelta(delta, label, t) {
 	if (!delta) return null;
 	var pct = Math.round(delta.ratio * 100 + Math.sign(delta.ratio) * 1e-9);
 	if (pct === 0) return t("kpi.flat");
-	return t("kpi.vs").replace("%s", String(prevDate).slice(5)) + " " + (pct > 0 ? "↑" : "↓") + Math.abs(pct) + "%";
+	return label + " " + (pct > 0 ? "↑" : "↓") + Math.abs(pct) + "%";
+}
+
+// Label and hover text of the month comparison (see monthComparison).
+function monthCompareText(compare, t) {
+	if (compare.toDate) {
+		return {
+			label: t("kpi.vsMonthToDate"),
+			title: t("kpi.monthToDate").replace("%s", compare.from.slice(5)).replace("%s", compare.to.slice(5)).replace("%s", compare.prevFrom.slice(5)).replace("%s", compare.prevTo.slice(5))
+		};
+	}
+	var names = t("tr.months").split(",");
+	return { label: t("kpi.vsMonth"), title: t("kpi.monthFull").replace("%s", names[Number(compare.previous.slice(5, 7)) - 1] || compare.previous) };
+}
+
+function monthLabel(month, t) {
+	if (!month) return "—";
+	var names = t("tr.months").split(",");
+	return t("nav.monthLabel").replace("%y", month.slice(0, 4)).replace("%m", names[Number(month.slice(5, 7)) - 1] || month.slice(5, 7));
 }
 
 function OverviewKpis(props) {
@@ -83,9 +101,14 @@ function OverviewKpis(props) {
 	var hitPct = input > 0 ? Math.round(cache / input * 100) : null;
 	var sub = [];
 	if (props.dayMode) {
-		var deltaText = formatDelta(costDelta(totals.cost, props.previous), props.prevDate, t);
+		var deltaText = formatDelta(costDelta(totals.cost, props.previous), t("kpi.vs").replace("%s", String(props.prevDate).slice(5)), t);
 		if (deltaText) sub.push(e("span", { className: "dss-kpi-delta", key: "delta" }, deltaText));
 	} else {
+		if (props.monthCompare) {
+			var compare = monthCompareText(props.monthCompare, t);
+			var monthDelta = formatDelta(costDelta(totals.cost, props.previous), compare.label, t);
+			if (monthDelta) sub.push(e("span", { className: "dss-kpi-delta", key: "delta", title: compare.title }, monthDelta));
+		}
 		sub.push(e("span", { key: "active" }, t("kpi.activeDays").replace("%d", String(props.activeDays))));
 		var amount = cnyAmount(totals.cost);
 		var perDay = amount != null && props.activeDays > 0 ? amount / props.activeDays : null;
@@ -150,27 +173,64 @@ function OverviewStrip(props) {
 
 function OverviewTools(props) {
 	var nav = props.nav, setNav = props.setNav, dates = props.dates || [], date = props.effectiveDate, t = props.t;
+	var months = props.months || [], month = props.effectiveMonth || null;
 	var mode = nav.mode || "day";
 	var index = date ? dates.indexOf(date) : -1;
+	var monthIndex = month ? months.indexOf(month) : -1;
 	var names = t("w.weekdays").split(",");
 	var label = date ? date + " " + t("w.dayPrefix") + names[new Date(date + "T00:00:00Z").getUTCDay()] : "—";
-	var isToday = date != null && date === localDayKey(Date.now());
+	var today = localDayKey(Date.now());
+	var isToday = date != null && date === today;
+	var isThisMonth = month != null && month === today.slice(0, 7);
+	// The month field remembers the last month viewed, so 全部 → 按月 returns to it.
+	var keepMonth = month || nav.month || null;
 	var move = function(delta) {
 		if (index < 0) return;
 		var next = index + delta;
 		if (next < 0 || next >= dates.length) return;
-		setNav({ mode: "day", date: dates[next] });
+		setNav({ mode: "day", date: dates[next], month: keepMonth });
 	};
-	return e("div", { className: "dss-tools" },
-		props.showMode ? e("div", { className: "dss-seg", role: "group", "aria-label": t("nav.day") },
-			e("button", { type: "button", className: mode === "day" ? "on" : "", "aria-pressed": mode === "day", "data-action": "mode-day", onClick: function() { setNav({ mode: "day", date: nav.date }); } }, t("nav.day")),
-			e("button", { type: "button", className: mode === "all" ? "on" : "", "aria-pressed": mode === "all", "data-action": "mode-all", onClick: function() { setNav({ mode: "all", date: date }); } }, t("nav.all"))
-		) : null,
-		mode === "day" ? e("div", { className: "dss-date-nav" },
+	var moveMonth = function(delta) {
+		if (monthIndex < 0) return;
+		var next = monthIndex + delta;
+		if (next < 0 || next >= months.length) return;
+		setNav({ mode: "month", date: nav.date, month: months[next] });
+	};
+	// 按月 → 按日 lands on a day of the month being viewed.
+	var toDay = function() {
+		var target = nav.date;
+		if (mode === "month" && month && !(target && target.slice(0, 7) === month)) {
+			var inMonth = dates.filter(function(item) { return item.slice(0, 7) === month; });
+			if (inMonth.length) target = inMonth[inMonth.length - 1];
+		}
+		setNav({ mode: "day", date: target, month: keepMonth });
+	};
+	// 按日 → 按月 opens the month of the day being viewed.
+	var toMonth = function() { setNav({ mode: "month", date: date || nav.date, month: date ? date.slice(0, 7) : keepMonth }); };
+	var toAll = function() { setNav({ mode: "all", date: date || nav.date, month: keepMonth }); };
+	var rangeNode;
+	if (mode === "day") {
+		rangeNode = e("div", { className: "dss-date-nav" },
 			e("button", { type: "button", className: "dss-tool-btn", "data-action": "date-prev", disabled: index <= 0, "aria-label": t("nav.previous"), title: t("nav.previous"), onClick: function() { move(-1); } }, "‹"),
 			e("span", { className: "dss-date-label", "aria-live": "polite" }, label, isToday ? e("span", { className: "dss-today" }, t("nav.today")) : null),
 			e("button", { type: "button", className: "dss-tool-btn", "data-action": "date-next", disabled: index < 0 || index >= dates.length - 1, "aria-label": t("nav.next"), title: t("nav.next"), onClick: function() { move(1); } }, "›")
-		) : e("span", { className: "dss-range-label" }, t("nav.rangeFrom").replace("%s", dates.length ? dates[0] : "—")),
+		);
+	} else if (mode === "month") {
+		rangeNode = e("div", { className: "dss-date-nav" },
+			e("button", { type: "button", className: "dss-tool-btn", "data-action": "month-prev", disabled: monthIndex <= 0, "aria-label": t("nav.prevMonth"), title: t("nav.prevMonth"), onClick: function() { moveMonth(-1); } }, "‹"),
+			e("span", { className: "dss-date-label", "aria-live": "polite" }, monthLabel(month, t), isThisMonth ? e("span", { className: "dss-today" }, t("nav.thisMonth")) : null),
+			e("button", { type: "button", className: "dss-tool-btn", "data-action": "month-next", disabled: monthIndex < 0 || monthIndex >= months.length - 1, "aria-label": t("nav.nextMonth"), title: t("nav.nextMonth"), onClick: function() { moveMonth(1); } }, "›")
+		);
+	} else {
+		rangeNode = e("span", { className: "dss-range-label" }, t("nav.rangeFrom").replace("%s", dates.length ? dates[0] : "—"));
+	}
+	return e("div", { className: "dss-tools" },
+		props.showMode ? e("div", { className: "dss-seg", role: "group", "aria-label": t("nav.day") },
+			e("button", { type: "button", className: mode === "day" ? "on" : "", "aria-pressed": mode === "day", "data-action": "mode-day", onClick: toDay }, t("nav.day")),
+			e("button", { type: "button", className: mode === "month" ? "on" : "", "aria-pressed": mode === "month", "data-action": "mode-month", onClick: toMonth }, t("nav.month")),
+			e("button", { type: "button", className: mode === "all" ? "on" : "", "aria-pressed": mode === "all", "data-action": "mode-all", onClick: toAll }, t("nav.all"))
+		) : null,
+		rangeNode,
 		props.showFilter ? e(ProjectFilterMenu, {
 			projects: props.projects,
 			hidden: props.hidden,
@@ -524,4 +584,4 @@ function ProjectTable(props) {
 	);
 }
 
-module.exports = { OverviewTools, OverviewKpis, OverviewStrip, ProjectFilterMenu, ProjectTable, ProjectSessions, ProjectDetailMeta, pageRows, PageControls, PendingChip, InfoTip, CostText };
+module.exports = { OverviewTools, OverviewKpis, monthLabel, OverviewStrip, ProjectFilterMenu, ProjectTable, ProjectSessions, ProjectDetailMeta, pageRows, PageControls, PendingChip, InfoTip, CostText };

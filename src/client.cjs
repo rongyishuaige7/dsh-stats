@@ -2,14 +2,14 @@ let react = require("react");
 let primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 let { parsePricingResult, parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult } = require("./rpc-client.js");
 const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, costOf, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
-const { activityDates, addBucket, aggregate, applyDate, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
+const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
 const { NS, STATS_REMOTE_CONTRIBUTION, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
 const { LayerContext, createLayerStack, escapeAction, trapTab, useDialogFocus } = require("./client-dialog.cjs");
 const { StatusIndicator, StatusBanner, ExportMenu, PricingDrawer } = require("./client-header.cjs");
 const { BalanceView } = require("./client-balance.cjs");
 const { balanceHeaderState, normalizeBalanceAlerts } = require("./client-balance-model.cjs");
 const { IconRefresh, IconGear } = require("./client-icons.cjs");
-const { overviewTotals, previousActiveDate, cnyAmount, costDelta, costShares, activeDayCount, tokenDates, sortProjects, defaultSortDir, pendingFocus, compareProjectCost, missingModels, createSingleFlight } = require("./client-overview-model.cjs");
+const { overviewTotals, previousActiveDate, activityMonths, monthComparison, cnyAmount, costDelta, costShares, activeDayCount, tokenDates, sortProjects, defaultSortDir, pendingFocus, compareProjectCost, missingModels, createSingleFlight } = require("./client-overview-model.cjs");
 const { OverviewTools, OverviewKpis, OverviewStrip, ProjectTable, pageRows } = require("./client-overview.cjs");
 const { TIMELINE_PREF_DEFAULTS, normalizeTimelinePrefs, projectDurations } = require("./client-timeline-model.cjs");
 const { TRENDS_PREF_DEFAULTS, normalizeTrendsPrefs } = require("./client-trends-model.cjs");
@@ -247,8 +247,8 @@ function StatsPanel(props) {
 		});
 	}, [alertsPair[1]]);
 	// 旧版本曾保存 7/30/90 模式；这些模式已从界面移除，统一回退到按日。
-	var navMode = storedNav.mode === "all" ? "all" : "day";
-	var nav = { mode: navMode, date: storedNav.date || null };
+	var navMode = storedNav.mode === "all" || storedNav.mode === "month" ? storedNav.mode : "day";
+	var nav = { mode: navMode, date: storedNav.date || null, month: typeof storedNav.month === "string" ? storedNav.month : null };
 	var [sourceState, setSourceState] = useState({ kind: aggregateRemote ? "loading" : "fallback", error: remoteMountError || null, at: null });
 	// Background refreshes keep the header state and only spin the refresh icon.
 	var [sourceSyncing, setSourceSyncing] = useState(false);
@@ -409,30 +409,50 @@ function StatsPanel(props) {
 		return dates.length ? dates[dates.length - 1] : null;
 	}, [navMode, nav.date, dates]);
 
-	// 按日过滤后的项目（全部模式 = 全量）
-	var dateProjects = useMemo(() => effectiveDate ? applyDate(data.projects, effectiveDate) : data.projects,
-		[data.projects, effectiveDate]);
+	// 有活动的月份；按月模式的有效月份规则同上，回退到最近有活动的月份。
+	var months = useMemo(() => activityMonths(dates), [dates]);
+	var effectiveMonth = useMemo(() => {
+		if (navMode !== "month") return null;
+		if (nav.month && months.indexOf(nav.month) >= 0) return nav.month;
+		return months.length ? months[months.length - 1] : null;
+	}, [navMode, nav.month, months]);
+	// 按日 / 按月都是裁剪后的窗口；filterKey 随窗口变化重置分页和展开状态。
+	var windowKey = effectiveDate || effectiveMonth;
 
-	// 按日时，项目卡片与趋势只统计有 token 消耗的项目；时间线仍使用完整活动项目。
-	var statProjects = useMemo(() => effectiveDate ? dateProjects.filter(hasTokenUsage) : dateProjects, [effectiveDate, dateProjects]);
+	// 按日、按月过滤后的项目（全部模式 = 全量）
+	var dateProjects = useMemo(() => effectiveDate ? applyDate(data.projects, effectiveDate)
+		: effectiveMonth ? applyMonth(data.projects, effectiveMonth) : data.projects,
+		[data.projects, effectiveDate, effectiveMonth]);
+
+	// 按日、按月时，项目卡片与趋势只统计有 token 消耗的项目；时间线仍使用完整活动项目。
+	var statProjects = useMemo(() => windowKey ? dateProjects.filter(hasTokenUsage) : dateProjects, [windowKey, dateProjects]);
 
 	// 这些 memo 必须放在早退之前，保证面板关闭时 hooks 数量不变。
 	var hiddenKey = Object.keys(hidden && typeof hidden === "object" ? hidden : {}).filter(function(id) { return hidden[id]; }).sort().join("\u0000");
 	var visibleProjects = useMemo(function() { return statProjects.filter(function(project) { return !hidden[project.id]; }); }, [statProjects, hiddenKey]);
-	var activityOnly = !!effectiveDate && statProjects.length === 0 && dateProjects.length > 0;
+	var activityOnly = !!windowKey && statProjects.length === 0 && dateProjects.length > 0;
 	var prevDate = previousActiveDate(dates, effectiveDate);
+	var todayKey = localDayKey(Date.now());
+	// 当月只和上月同样的天数比；已结束的月份和整个上月比。
+	var monthCompare = effectiveMonth ? monthComparison(effectiveMonth, todayKey) : null;
+	var monthCompareKey = monthCompare ? monthCompare.previous + ":" + (monthCompare.days || "") : "";
 	var previousSummary = useMemo(function() {
-		if (!prevDate) return null;
-		var previousProjects = applyDate(data.projects, prevDate).filter(function(project) { return hasTokenUsage(project) && !hidden[project.id]; });
+		var previousProjects;
+		if (monthCompare) previousProjects = applyMonth(data.projects, monthCompare.previous, monthCompare.days);
+		else if (prevDate) previousProjects = applyDate(data.projects, prevDate);
+		else return null;
+		previousProjects = previousProjects.filter(function(project) { return hasTokenUsage(project) && !hidden[project.id]; });
 		return overviewTotals(previousProjects).cost;
-	}, [data.projects, prevDate, hiddenKey]);
+	}, [data.projects, prevDate, monthCompareKey, hiddenKey]);
 	// Active days = days with token usage (the trends rule); only the all-history
-	// overview card and the timeline summary read it.
+	// and month overview cards and the timeline summary read it.
 	var tokenDays = useMemo(function() {
-		if (navMode !== "all" || (tab !== "overview" && tab !== "timeline")) return null;
+		if (navMode === "day" || (tab !== "overview" && tab !== "timeline")) return null;
 		return tokenDates(data.projects, hidden);
 	}, [navMode, tab, data.projects, hiddenKey]);
-	var activeDays = tokenDays ? tokenDays.size : 0;
+	var activeDays = 0;
+	if (tokenDays && effectiveMonth) tokenDays.forEach(function(date) { if (date.slice(0, 7) === effectiveMonth) activeDays++; });
+	else if (tokenDays) activeDays = tokenDays.size;
 	var totals = useMemo(function() { return overviewTotals(visibleProjects); }, [visibleProjects]);
 	// Development time per project, shared by the overview and the timeline so
 	// both pages show the same number for the same day.
@@ -442,8 +462,11 @@ function StatsPanel(props) {
 			var day = (data.timeline.days || []).find(function(item) { return item.date === effectiveDate; });
 			return projectDurations(day ? [day] : []);
 		}
+		if (effectiveMonth) {
+			return projectDurations((data.timeline.days || []).filter(function(item) { return String(item.date).slice(0, 7) === effectiveMonth; }));
+		}
 		return projectDurations(data.timeline.days || []);
-	}, [tab, effectiveDate, data.timeline]);
+	}, [tab, effectiveDate, effectiveMonth, data.timeline]);
 	var timelineValueOf = function(project) {
 		return fmtDuration(timelineDurations ? timelineDurations.get(project.id) || 0 : 0);
 	};
@@ -459,7 +482,6 @@ function StatsPanel(props) {
 			return normalizeTrendsPrefs(Object.assign({}, normalizeTrendsPrefs(current), patch));
 		});
 	}, [trendsPair[1]]);
-	var todayKey = localDayKey(Date.now());
 	var trendsRangeProjects = useMemo(function() {
 		return tab === "trends" ? applyRange(data.projects, todayKey, trendsPrefs.range) : null;
 	}, [tab, data.projects, todayKey, trendsPrefs.range]);
@@ -634,19 +656,20 @@ function StatsPanel(props) {
 						t
 					}) : e(Fragment, null,
 						tab !== "trends" ? e(OverviewTools, {
-							nav, setNav, dates, effectiveDate, t,
+							nav, setNav, dates, effectiveDate, months, effectiveMonth, t,
 							showMode: true,
 							showFilter: true,
 							projects: tab === "timeline" ? dateProjects : statProjects,
 							valueOf: tab === "timeline" ? timelineValueOf : undefined,
 							hidden, onToggle: toggle, onShowAll: showAll,
-							colorIndexes, filterKey: effectiveDate
+							colorIndexes, filterKey: windowKey
 						}) : null,
 						tab === "overview" ? e(Fragment, null,
 							visibleProjects.length ? e(OverviewKpis, {
 								totals,
 								previous: previousSummary,
 								prevDate,
+								monthCompare,
 								activeDays,
 								dayMode: effectiveDate != null,
 								pending,
@@ -655,7 +678,7 @@ function StatsPanel(props) {
 							}) : null,
 							visibleProjects.length ? e(OverviewStrip, { durations: timelineDurations, hidden, t }) : null,
 							activityOnly ? e("div", { className: "dss-activity-only", role: "status" },
-								e("span", null, t("overview.activityOnly")),
+								e("span", null, t(effectiveMonth ? "overview.activityOnlyMonth" : "overview.activityOnly")),
 								e("button", {
 									type: "button",
 									className: "dss-link-btn",
@@ -670,7 +693,7 @@ function StatsPanel(props) {
 								colorIndexes,
 								dayMode: effectiveDate != null,
 								durations: timelineDurations,
-								filterKey: effectiveDate,
+								filterKey: windowKey,
 								onOpenSession,
 								onOpenPricing: openPricing,
 								onShowAll: showAll,
@@ -679,6 +702,7 @@ function StatsPanel(props) {
 						) : tab === "timeline" ? e(TimelineView, {
 							timeline: data.timeline,
 							date: effectiveDate,
+							month: effectiveMonth,
 							projects: dateProjects,
 							allProjects: data.projects,
 							tokenDays,
@@ -691,7 +715,7 @@ function StatsPanel(props) {
 							dayTokens: totals.input + totals.output,
 							prefs: timelinePrefs,
 							setPrefs: setTimelinePrefs,
-							onSelectDate: function(date) { setNav({ mode: "day", date: date }); },
+							onSelectDate: function(date) { setNav({ mode: "day", date: date, month: effectiveMonth || nav.month }); },
 							onOpenSession,
 							onShowAll: showAll,
 							remote: data.remote,

@@ -44,6 +44,41 @@ function previousActiveDate(dates, date) {
 	return index > 0 ? dates[index - 1] : null;
 }
 
+// Month view. Month keys are Beijing-time "YYYY-MM", taken from activity dates.
+function activityMonths(dates) {
+	var seen = new Set();
+	(Array.isArray(dates) ? dates : []).forEach(function(date) {
+		if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) seen.add(date.slice(0, 7));
+	});
+	return Array.from(seen).sort();
+}
+
+function monthLength(month) {
+	return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+}
+
+function previousMonth(month) {
+	var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7)) - 1;
+	if (m < 1) { m = 12; y -= 1; }
+	return y + "-" + (m < 10 ? "0" + m : String(m));
+}
+
+// What the month's cost is compared with. The current month only runs to
+// today, so it is compared with the same number of days of the month before;
+// a finished month is compared with the whole previous month.
+function monthComparison(month, today) {
+	if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ""))) return null;
+	var previous = previousMonth(month);
+	var current = typeof today === "string" && today.slice(0, 7) === month;
+	if (!current) return { month: month, previous: previous, toDate: false, days: null };
+	var days = Math.min(Number(today.slice(8, 10)), monthLength(previous));
+	return {
+		month: month, previous: previous, toDate: true, days: days,
+		from: month + "-01", to: today,
+		prevFrom: previous + "-01", prevTo: previous + "-" + (days < 10 ? "0" + days : String(days))
+	};
+}
+
 function cnyAmount(summary) {
 	if (!summary) return null;
 	if (summary.status === "free") return 0;
@@ -191,7 +226,7 @@ function pendingFocus(projects) {
 }
 
 module.exports = {
-	overviewTotals, previousActiveDate, cnyAmount, costDelta, costShares,
+	overviewTotals, previousActiveDate, activityMonths, monthComparison, cnyAmount, costDelta, costShares,
 	activeDayCount, tokenDates, sortProjects, defaultSortDir, pendingFocus,
 	compareProjectCost, missingModels, createSingleFlight
 };

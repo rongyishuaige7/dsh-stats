@@ -166,6 +166,9 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
 
 - The top row shows estimated cost, token composition, sessions and LLM time; the strip below adds
   active span, active days, average first token and output speed.
+- The scope is Day, Month or All. Month pages through months with activity; the cost card shows the
+  change from last month, active days and the daily average. The current month is compared with the
+  same days of last month; hover to see the dates.
 - The project table sorts by any column with a sticky header; expanding a row reveals that project's
   turns/steps, tool time, first token, tok/s and session details.
 - “Filter projects” in the top-right searches projects or paths and hides the ones you don't want.
@@ -177,6 +180,8 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
 
 - **Day**: projects become lanes above half-hour cost or token bars. Click a segment or bar for that
   half hour, or expand a lane to open its sessions.
+- **Month**: a calendar matrix of that month on one page; the summary covers only that month (up to
+  today for the current month).
 - **All**: a calendar matrix, 30 days per page; click a cell to open that day.
 - The bar metric switches between cost and tokens; shading can follow intensity or project.
 - Overlapping sessions in one project merge into wall-clock intervals; project LLM/tool durations
@@ -425,8 +430,8 @@ time (UTC+8), independent of the host machine's time zone.
 ### 5.3 Exports
 
 - Overview, Timeline and Trends support CSV and JSON.
-- Exports contain the projects **selected by the current scope**: the current date on Overview and
-  Timeline (all projects when “All” is selected), and the current range on Trends. Hidden
+- Exports contain the projects **selected by the current scope**: the current date or month on
+  Overview and Timeline (all projects when “All” is selected), and the current range on Trends. Hidden
   projects are included.
 - JSON is an array of those projects, not the complete RPC response, so `meta` and `meta.warnings`
   are not part of it. Each project's session usage rows keep the `cost` object returned by the host.

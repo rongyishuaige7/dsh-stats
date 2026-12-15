@@ -614,7 +614,15 @@ function timelineRangeModel(input) {
 	const activeOnly = options.activeOnly === true;
 	const dayCosts = options.dayCosts;
 	const colorIndexes = options.colorIndexes;
-	const allDates = calendarDates(days, today);
+	// from / to (inclusive date keys) limit the matrix and its summary to one
+	// month; pageDays lets that month fit on a single page.
+	const lower = isDateKey(options.from) ? options.from : null;
+	const upper = isDateKey(options.to) ? options.to : null;
+	const bounded = lower != null || upper != null;
+	const pageDays = Number.isInteger(options.pageDays) && options.pageDays > 0 ? options.pageDays : TIMELINE_PAGE_DAYS;
+	const allDates = calendarDates(days, today).filter(function(date) {
+		return (lower == null || date >= lower) && (upper == null || date <= upper);
+	});
 	const dayMap = new Map();
 	days.forEach(function(day) {
 		const date = dateOf(day);
@@ -640,12 +648,12 @@ function timelineRangeModel(input) {
 		return tokenDays ? tokenDays.has(date) : !!dayModels.get(date) && dayModels.get(date).total > 0;
 	};
 	const list = activeOnly ? allDates.filter(function(date) { return dayModels.get(date).total > 0; }) : allDates;
-	const pageCount = Math.max(1, Math.ceil(list.length / TIMELINE_PAGE_DAYS));
+	const pageCount = Math.max(1, Math.ceil(list.length / pageDays));
 	const requested = Number.isFinite(options.page) ? Math.floor(options.page) : 0;
 	const currentPage = Math.min(Math.max(0, requested), pageCount - 1);
-	const end = list.length - 1 - currentPage * TIMELINE_PAGE_DAYS;
+	const end = list.length - 1 - currentPage * pageDays;
 	const pageDates = [];
-	for (let index = end; index >= Math.max(0, end - TIMELINE_PAGE_DAYS + 1); index--) pageDates.push(list[index]);
+	for (let index = end; index >= Math.max(0, end - pageDays + 1); index--) pageDates.push(list[index]);
 
 	const rows = pageDates.map(function(date, rowIndex) {
 		const data = dayModels.get(date);
@@ -715,8 +723,10 @@ function timelineRangeModel(input) {
 	// The summary covers the whole visible history, from the first day with
 	// activity or tokens to the calendar end, so paging and "hide empty days"
 	// do not change it. Tool-only days add development time but are not active.
+	// A bounded range keeps every calendar day in it, so a month counts from
+	// its first day (or the first day with any data) to its end or today.
 	const firstIndex = allDates.findIndex(function(date) { return dayModels.get(date).total > 0 || isActive(date); });
-	const summaryDates = firstIndex < 0 ? [] : allDates.slice(firstIndex);
+	const summaryDates = bounded ? (firstIndex < 0 ? [] : allDates) : firstIndex < 0 ? [] : allDates.slice(firstIndex);
 	let activeDays = 0;
 	let total = 0;
 	let streak = 0;

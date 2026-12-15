@@ -674,6 +674,8 @@ function TimelineRange(props) {
 	const dayCosts = useMemo(function() {
 		return dayCostSummaries(props.allProjects || [], props.hidden);
 	}, [props.allProjects, props.hidden]);
+	// 按月：矩阵和汇总只算这个月，一个月放在一页里。
+	const month = typeof props.month === "string" && /^\d{4}-\d{2}$/.test(props.month) ? props.month : null;
 	const model = useMemo(function() {
 		return timelineRangeModel({
 			days: props.timeline.days || [],
@@ -684,10 +686,13 @@ function TimelineRange(props) {
 			columns: columns,
 			dayCosts: dayCosts,
 			tokenDays: props.tokenDays,
-			colorIndexes: props.colorIndexes
+			colorIndexes: props.colorIndexes,
+			from: month ? month + "-01" : null,
+			to: month ? month + "-" + new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(8, 10) : null,
+			pageDays: month ? 31 : null
 		});
-	}, [props.timeline, props.hidden, today, page, prefs.activeOnly, columns, dayCosts, props.tokenDays, props.colorIndexes]);
-	useEffect(function() { setPage(0); }, [prefs.activeOnly]);
+	}, [props.timeline, props.hidden, today, page, prefs.activeOnly, columns, dayCosts, props.tokenDays, props.colorIndexes, month]);
+	useEffect(function() { setPage(0); }, [prefs.activeOnly, month]);
 	useEffect(function() {
 		setPage(function(current) { return Math.min(current, model.pageCount - 1); });
 	}, [props.hiddenKey, model.pageCount]);
@@ -943,7 +948,7 @@ function TimelineRange(props) {
 		e("div", { className: "dss-mx-side" }, t("tl.dayTotal"))
 	);
 
-	return e("div", { className: "dss-tl", "data-mode": "all", ref: rootRef },
+	return e("div", { className: "dss-tl", "data-mode": month ? "month" : "all", ref: rootRef },
 		summaryNode,
 		controls,
 		e("div", { className: "dss-mx", style: { "--n": String(columns) } }, head, axis, rows),

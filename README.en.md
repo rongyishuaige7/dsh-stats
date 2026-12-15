@@ -78,7 +78,7 @@ Keyboard: `Tab` cycles inside the panel; `Esc` closes the filter, menu and prici
 
 ### Overview
 
-Usage and estimated cost by project: sort by any column, expand a project for turns/steps, tool time, first token, tok/s and session details, and search or hide projects in the top-right. Hidden projects are excluded from metrics and trends. Projects page 50 at a time and sessions 100 at a time; paging never changes the top summary.
+Usage and estimated cost by project, for one day, one month or all history; the month view compares cost with last month, and the current month with the same days of last month. Sort by any column, expand a project for turns/steps, tool time, first token, tok/s and session details, and search or hide projects in the top-right. Hidden projects are excluded from metrics and trends. Projects page 50 at a time and sessions 100 at a time; paging never changes the top summary.
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/overview.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/overview.png" alt="Overview with summary metrics and the project table (real data, sensitive values masked)" width="100%"></a>
@@ -86,7 +86,7 @@ Usage and estimated cost by project: sort by any column, expand a project for tu
 
 ### Timeline
 
-The day view arranges projects as lanes above half-hour cost or token bars; click a segment or bar for that half hour, or expand a lane to open its sessions. The all view is a calendar matrix, 30 days per page; click a cell to open that day.
+The day view arranges projects as lanes above half-hour cost or token bars; click a segment or bar for that half hour, or expand a lane to open its sessions. The month and all views are calendar matrices (one month per page, or 30 days per page for all history); click a cell to open that day.
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/timeline.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/timeline.png?v=2" alt="Timeline day view (real data, sensitive values masked)" width="100%"></a>

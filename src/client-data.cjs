@@ -110,6 +110,15 @@ function applyRange(projects, endKey, days) {
 	var end = Date.parse(endKey + "T00:00:00+08:00") + 86400000;
 	return applyWindow(projects, end - days * 86400000, end);
 }
+// 北京时间自然月（"YYYY-MM"）。days 给出时只取月初起的前 days 天，用于和上月同期对比。
+function applyMonth(projects, monthKey, days) {
+	if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(monthKey || ""))) return projects;
+	var start = Date.parse(monthKey + "-01T00:00:00+08:00");
+	var y = Number(monthKey.slice(0, 4)), m = Number(monthKey.slice(5, 7));
+	var next = Date.parse((m === 12 ? (y + 1) + "-01" : y + "-" + (m < 9 ? "0" : "") + (m + 1)) + "-01T00:00:00+08:00");
+	var end = Number.isFinite(days) && days > 0 ? Math.min(next, start + days * 86400000) : next;
+	return applyWindow(projects, start, end);
+}
 
 // 活动日列表（timeline 里有活动的日期，升序）
 function activityDates(timeline) {
@@ -774,4 +783,4 @@ function buildGlobals(projects) {
 	};
 }
 
-module.exports = { activityDates, addBucket, aggregate, applyDate, applyRange, buildGlobals, buildTimeline, createOpenStore, dayStartMs, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, savePref, sessionDayTokens, streakAndActive, weeklyFromDays };
+module.exports = { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildGlobals, buildTimeline, createOpenStore, dayStartMs, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, savePref, sessionDayTokens, streakAndActive, weeklyFromDays };
