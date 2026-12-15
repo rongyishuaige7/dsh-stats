@@ -2319,9 +2319,18 @@ try {
     return bad.slice(0, 10);
   })()`);
   assert.deepEqual(smallFonts, [], 'all direct text must be >= 11px: ' + JSON.stringify(smallFonts));
-  const legend = await evaluate(`[...document.querySelectorAll('.dss-tok-legend span')].map(node => ({ text: node.textContent, dots: node.querySelectorAll('.dot').length }))`);
+  const legend = await evaluate(`[...document.querySelectorAll('.dss-tok-legend > span')].map(node => ({ text: node.textContent, dots: node.querySelectorAll('.dot').length }))`);
   assert.equal(legend.length, 3, 'token legend keeps three items');
-  assert(legend[0].text.startsWith('命中') && legend[0].dots === 1, 'cache legend dot belongs to hit: ' + JSON.stringify(legend));
+  assert(/^命中 \d+%省 ¥\d+(\.\d+)?$/.test(legend[0].text) && legend[0].dots === 1, 'cache legend dot belongs to hit, followed by the cache saving: ' + JSON.stringify(legend));
+  await command('Emulation.setFocusEmulationEnabled', { enabled: true });
+  try {
+    await focus('.dss-kpis .dss-saved');
+    const savedTip = await evaluate('document.querySelector("#dss-tooltip.show")?.textContent || ""');
+    assert(/^命中缓存的 [\d.]+[KM]? 输入 Token，按未命中价计要多付 ¥[\d.]+。按用量发生时的价格估算(，待计价的用量不算在内)?。$/.test(savedTip), 'the cache saving states its basis on focus: ' + savedTip);
+    await evaluate('document.activeElement.blur()');
+  } finally {
+    await command('Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
+  }
   assert(legend[1].text === '未命中' && legend[1].dots === 1, 'uncached legend has a dot and no amount: ' + JSON.stringify(legend));
   assert(legend[2].text.startsWith('输出') && legend[2].dots === 1, 'output legend has a dot: ' + JSON.stringify(legend));
   assert(!legend.some(item => item.text.startsWith('输入')), 'input total is not repeated in the token legend: ' + JSON.stringify(legend));
@@ -2440,6 +2449,7 @@ try {
   assert(wideSession.dur && wideSession.tip.includes('轮 · 步 ') && wideSession.tip.includes('输入 '), 'session row shows duration and keeps the rest in its tooltip: ' + JSON.stringify(wideSession));
   assert(await evaluate('!!document.querySelector(".dss-pdetail-meta")'), 'expanded row exposes project detail metrics');
   const detailMeta = await evaluate('document.querySelector(".dss-pdetail-meta").textContent');
+  assert(/^缓存命中 [\d.]+%缓存省 ¥[\d.]+轮 \/ 步/.test(detailMeta), 'detail meta follows the cache hit with the project saving: ' + detailMeta);
   assert(detailMeta.startsWith('缓存命中') && detailMeta.includes('轮 / 步') && detailMeta.includes('工具') && detailMeta.includes('首 token') && detailMeta.includes('tok/s'), 'detail meta leads with cache hit and keeps turns/steps, tool, ttft and tps: ' + detailMeta);
   assert(!detailMeta.includes('/fixture/large-0'), 'detail meta does not repeat the project path: ' + detailMeta);
   await focus('[data-project-id=large-0] [data-action=expand]');

@@ -1,7 +1,7 @@
 // 趋势页组件：工具栏、摘要条、每日柱图、26 周热力图和模型区（5g–5i）。
 const react = require("react");
-const { PendingChip, InfoTip, ProjectFilterMenu, CostText } = require("./client-overview.cjs");
-const { fmtCostSummary, fmtN, fmtSharePct, fmtTokens } = require("./client-format.cjs");
+const { PendingChip, InfoTip, ProjectFilterMenu, CostText, CacheSaved } = require("./client-overview.cjs");
+const { cacheSavings, fmtCostSummary, fmtN, fmtSharePct, fmtTokens } = require("./client-format.cjs");
 const { hasTokenUsage, modelAgg, modelDisplayName, modelNameOnly, sessionDayTokens } = require("./client-data.cjs");
 const { costDelta, defaultSortDir, pendingFocus } = require("./client-overview-model.cjs");
 const { addDays, dayCostSummaries } = require("./client-timeline-model.cjs");
@@ -96,7 +96,7 @@ function TrendsTools(props) {
 }
 
 function TrendsKpis(props) {
-	const { totals, previous, range, activeDays, models, metric, pending, onOpenPricing, t } = props;
+	const { totals, previous, range, activeDays, models, metric, pending, saving, onOpenPricing, t } = props;
 	const input = totals.input;
 	const cache = totals.cacheRead;
 	const uncached = Math.max(0, input - cache);
@@ -142,7 +142,7 @@ function TrendsKpis(props) {
 				e("i", { className: "out", style: { flexGrow: output } })
 			),
 			e("div", { className: "dss-tok-legend" },
-				e("span", null, e("i", { className: "dot cache" }), t("kpi.hit") + " " + (hitPct == null ? "—" : hitPct + "%")),
+				e("span", null, e("i", { className: "dot cache" }), t("kpi.hit") + " " + (hitPct == null ? "—" : hitPct + "%"), e(CacheSaved, { saving, t })),
 				e("span", null, e("i", { className: "dot unc" }), t("kpi.uncached")),
 				e("span", null, e("i", { className: "dot out" }), t("w.output") + " " + fmtTokens(output))
 			)
@@ -680,6 +680,7 @@ function TrendsView(props) {
 	const previousPoints = useMemo(function() { return dayPoints(previousDates(today, range), byDay, dayCosts); }, [today, range, byDay, dayCosts]);
 	const totals = useMemo(function() { return rangeTotals(points); }, [points]);
 	const previous = useMemo(function() { return rangeTotals(previousPoints); }, [previousPoints]);
+	const saving = useMemo(function() { return cacheSavings(visibleSessions, rangeDates(today, range)); }, [visibleSessions, today, range]);
 	const rangeSessions = useMemo(function() {
 		const sessions = [];
 		rangeProjects.forEach(function(project) {
@@ -765,7 +766,7 @@ function TrendsView(props) {
 		tools,
 		e(TrendsKpis, {
 			totals, previous, range, activeDays: totals.activeDays, models, metric,
-			pending, onOpenPricing: props.onOpenPricing, t
+			pending, saving, onOpenPricing: props.onOpenPricing, t
 		}),
 		e(DailyChart, {
 			points, totals, metric, today, barDate, setBarDate,

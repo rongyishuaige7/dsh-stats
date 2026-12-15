@@ -78,7 +78,7 @@ Keyboard: `Tab` cycles inside the panel; `Esc` closes the filter, menu and prici
 
 ### Overview
 
-Usage and estimated cost by project, for one day, one month or all history; the month view compares cost with last month, and the current month with the same days of last month. Sort by any column, expand a project for turns/steps, tool time, first token, tok/s and session details, and search or hide projects in the top-right. Hidden projects are excluded from metrics and trends. Projects page 50 at a time and sessions 100 at a time; paging never changes the top summary.
+Usage and estimated cost by project, for one day, one month or all history; the month view compares cost with last month, and the current month with the same days of last month. The Token card estimates what the cache saved after the hit rate (what the cache-hit input would have cost more at the uncached price). Sort by any column, expand a project for its cache saving, turns/steps, tool time, first token, tok/s and session details, and search or hide projects in the top-right. Hidden projects are excluded from metrics and trends. Projects page 50 at a time and sessions 100 at a time; paging never changes the top summary.
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/overview.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/overview.png" alt="Overview with summary metrics and the project table (real data, sensitive values masked)" width="100%"></a>

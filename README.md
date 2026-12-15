@@ -80,7 +80,7 @@ npm 上的稳定版是 `0.5.4`（2026-12-13 发布），桌面端和 Web 都可�
 
 ### 项目总览
 
-按项目看用量和预估费用，可以按日、按月或看全部历史；按月时费用卡和上月比较，当月只和上月同样的天数比。表格可按任意列排序，展开项目查看轮/步、工具时长、首 token、tok/s 和会话明细；右上角可以搜索并隐藏项目，隐藏的项目不计入指标和趋势。项目每页 50 个、会话每页 100 条，翻页不改变顶部汇总。
+按项目看用量和预估费用，可以按日、按月或看全部历史；按月时费用卡和上月比较，当月只和上月同样的天数比。Token 卡在命中率后面估算缓存省下的钱（命中的输入按未命中价计要多付多少）。表格可按任意列排序，展开项目查看缓存省下的钱、轮/步、工具时长、首 token、tok/s 和会话明细；右上角可以搜索并隐藏项目，隐藏的项目不计入指标和趋势。项目每页 50 个、会话每页 100 条，翻页不改变顶部汇总。
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/overview.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/overview.png" alt="项目总览：汇总指标与项目表（真实数据，敏感信息已打码）" width="100%"></a>

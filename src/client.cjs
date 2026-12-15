@@ -1,7 +1,7 @@
 let react = require("react");
 let primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 let { parsePricingResult, parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult } = require("./rpc-client.js");
-const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, costOf, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
+const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
 const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
 const { NS, STATS_REMOTE_CONTRIBUTION, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
 const { LayerContext, createLayerStack, escapeAction, trapTab, useDialogFocus } = require("./client-dialog.cjs");
@@ -454,6 +454,7 @@ function StatsPanel(props) {
 	if (tokenDays && effectiveMonth) tokenDays.forEach(function(date) { if (date.slice(0, 7) === effectiveMonth) activeDays++; });
 	else if (tokenDays) activeDays = tokenDays.size;
 	var totals = useMemo(function() { return overviewTotals(visibleProjects); }, [visibleProjects]);
+	var saving = useMemo(function() { return tab === "overview" ? cacheSavings(projectSessions(visibleProjects)) : null; }, [tab, visibleProjects]);
 	// Development time per project, shared by the overview and the timeline so
 	// both pages show the same number for the same day.
 	var timelineDurations = useMemo(function() {
@@ -678,6 +679,7 @@ function StatsPanel(props) {
 								activeDays,
 								dayMode: effectiveDate != null,
 								pending,
+								saving,
 								onPending: openPricing,
 								t
 							}) : null,

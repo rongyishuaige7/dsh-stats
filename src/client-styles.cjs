@@ -400,6 +400,9 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
 .dss-tok-legend{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:var(--dss-fs-xs);color:var(--dss-text-3)}
 .dss-tok-legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .dss-tok-legend .dot{width:7px;height:7px;border-radius:2px;display:inline-block}
+.dss-saved{margin-left:6px;color:var(--dss-text-2);font-weight:600;font-variant-numeric:tabular-nums;border-radius:3px;cursor:help}
+.dss-saved-amount{border-radius:3px;cursor:help}
+.dss-saved:focus-visible,.dss-saved-amount:focus-visible{outline:2px solid var(--dss-accent);outline-offset:1px}
 .dss-pending-chip{display:inline-flex;align-items:center;gap:4px;border:1px dashed var(--dss-warn-line);background:var(--dss-warn-soft);color:var(--dss-warn);border-radius:6px;padding:1px 7px;font-size:var(--dss-fs-sm);white-space:nowrap;line-height:1.6;cursor:pointer}
 .dss-pending-chip.sm{font-size:var(--dss-fs-xs);padding:0 6px}
 .dss-pending-chip:hover{border-style:solid}

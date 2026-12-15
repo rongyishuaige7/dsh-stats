@@ -166,6 +166,9 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
 
 - The top row shows estimated cost, token composition, sessions and LLM time; the strip below adds
   active span, active days, average first token and output speed.
+- The Token card follows the hit rate with “Saved ¥X”: how much more the cache-hit input would have
+  cost at the uncached price, estimated at the prices in effect at the time. Subscription, free and
+  unpriced usage are left out. An expanded project shows its own figure in the detail head.
 - The scope is Day, Month or All. Month pages through months with activity; the cost card shows the
   change from last month, active days and the daily average. The current month is compared with the
   same days of last month; hover to see the dates.
@@ -190,7 +193,8 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
 ### 2.3 Usage trends
 
 - Ranges are the last 7, 30 or 90 days; the metric switches between cost and tokens.
-- The summary strip gives the range total, daily average, active days and the top model.
+- The summary strip gives the range total, daily average, active days and the top model; its Token
+  card also shows what the cache saved over the range.
 - Daily bars follow, with a dashed line for the average per active day.
 - A fixed 26-week activity heatmap shades cells by quartiles of active days; “current streak” counts
   back from today or yesterday.

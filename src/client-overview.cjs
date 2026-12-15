@@ -2,7 +2,7 @@
 const react = require("react");
 const { Popover } = require("./client-dialog.cjs");
 const { costShares, cnyAmount, costDelta, pendingFocus, defaultSortDir, sortProjects } = require("./client-overview-model.cjs");
-const { costIsPartial, fmtClock, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, projectCostSummary, sessionCostSummary, sessionCounts } = require("./client-format.cjs");
+const { cacheSavings, costIsPartial, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, projectCostSummary, sessionCostSummary, sessionCounts } = require("./client-format.cjs");
 const { localDayKey, modelNameOnly } = require("./client-data.cjs");
 const { sessionActiveMs } = require("./client-timeline-model.cjs");
 const { tipProps, tipRows } = require("./client-tip.cjs");
@@ -67,6 +67,21 @@ function CostText({ summary, t, mark, focusable }) {
 		tabIndex: focusable === false ? undefined : 0,
 		...tipProps(function() { return tipRows(tip, []); })
 	}, "*"));
+}
+
+// Cache savings beside the hit rate: "省 ¥X" on a Token card, the amount alone
+// in a project's detail head. Only a positive amount is shown; the hover text
+// says what it is measured against.
+function savedTip(saving, t, key) {
+	return t(key).replace("%s", fmtTokens(saving.tokens)).replace("%s", fmtCost(saving.amount))
+		+ t(saving.pending > 0 ? "kpi.savedBasisPending" : "kpi.savedBasis");
+}
+
+function CacheSaved({ saving, t }) {
+	if (!saving || !(saving.amount > 0)) return null;
+	var tip = savedTip(saving, t, "kpi.savedTip");
+	return e("span", { className: "dss-saved", tabIndex: 0, ...tipProps(function() { return tipRows(tip, []); }) },
+		t("kpi.saved").replace("%s", fmtCost(saving.amount)));
 }
 
 function formatDelta(delta, label, t) {
@@ -141,7 +156,7 @@ function OverviewKpis(props) {
 				e("i", { className: "out", style: { flexGrow: output } })
 			),
 			e("div", { className: "dss-tok-legend" },
-				e("span", null, e("i", { className: "dot cache" }), t("kpi.hit") + " " + (hitPct == null ? "—" : hitPct + "%")),
+				e("span", null, e("i", { className: "dot cache" }), t("kpi.hit") + " " + (hitPct == null ? "—" : hitPct + "%"), e(CacheSaved, { saving: props.saving, t: t })),
 				e("span", null, e("i", { className: "dot unc" }), t("kpi.uncached")),
 				e("span", null, e("i", { className: "dot out" }), t("w.output") + " " + fmtTokens(output))
 			)
@@ -391,13 +406,20 @@ function ProjectSessions(props) {
 	);
 }
 
-// Project detail head: cache hit first (it left the table), the per-project
-// performance metrics, and the model when every session used the same one.
+// Project detail head: cache hit first (it left the table) with what the cache
+// saved, the per-project performance metrics, and the model when every
+// session used the same one.
 function ProjectDetailMeta({ project, t }) {
 	var stats = project.stats || {};
 	var models = projectModels(project);
+	var saving = cacheSavings(project.sessions);
 	return e("div", { className: "dss-pdetail-meta" },
 		e("span", null, t("th.cacheHit") + " ", e("b", null, fmtPct(stats.cacheHitPct))),
+		saving.amount > 0 ? e("span", null, t("th.cacheSaved") + " ", e("b", {
+			className: "dss-saved-amount",
+			tabIndex: 0,
+			...tipProps(function() { return tipRows(savedTip(saving, t, "kpi.savedTipProject"), []); })
+		}, fmtCost(saving.amount))) : null,
 		e("span", null, t("card.turnsSteps") + " ", e("b", null, fmtN(stats.turns || 0) + " / " + fmtN(stats.steps || 0))),
 		e("span", null, t("w.tool") + " ", e("b", null, fmtDuration(stats.toolMs || 0))),
 		e("span", null, t("th.ttft") + " ", e("b", null, stats.ttftAvgMs != null ? fmtLatency(stats.ttftAvgMs) : "—")),
@@ -585,4 +607,4 @@ function ProjectTable(props) {
 	);
 }
 
-module.exports = { OverviewTools, OverviewKpis, monthLabel, OverviewStrip, ProjectFilterMenu, ProjectTable, ProjectSessions, ProjectDetailMeta, pageRows, PageControls, PendingChip, InfoTip, CostText };
+module.exports = { OverviewTools, OverviewKpis, CacheSaved, monthLabel, OverviewStrip, ProjectFilterMenu, ProjectTable, ProjectSessions, ProjectDetailMeta, pageRows, PageControls, PendingChip, InfoTip, CostText };

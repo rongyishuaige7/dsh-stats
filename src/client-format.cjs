@@ -139,6 +139,65 @@ function usageCostDetail(usage, fallbackModel, fallbackProvider, fallbackAccount
 function usageCost(usage, fallbackModel, fallbackProvider, fallbackAccountType) {
 	return usageCostDetail(usage, fallbackModel, fallbackProvider, fallbackAccountType).amount;
 }
+// Cache savings: how much more the cache-hit input would have cost at the
+// uncached rate. Both quotes go through the same rule at the same moment, so
+// peak hours and context tiers match. Subscription and free usage save
+// nothing; a row that cannot be priced in full is counted as pending instead
+// of guessed.
+function usageCacheSaving(usage, fallbackModel, fallbackProvider, fallbackAccountType) {
+	var read = usage && Number.isFinite(usage.cacheRead) && usage.cacheRead > 0 ? usage.cacheRead : 0;
+	if (!read) return null;
+	var identity = identityForUsage(usage, fallbackModel, fallbackProvider, fallbackAccountType);
+	var actual = convertCostToCny(pricing.priceUsage(usage, identity));
+	if (!actual || actual.status === "subscription" || actual.status === "free") return null;
+	var uncached = Number.isFinite(usage.uncached) && usage.uncached > 0 ? usage.uncached : 0;
+	var miss = convertCostToCny(pricing.priceUsage({ ...usage, uncached: uncached + read, cacheRead: 0 }, identity));
+	if (!fullyPriced(actual) || !fullyPriced(miss)) return { amount: 0, tokens: 0, pending: read };
+	return { amount: Math.max(0, miss.amount - actual.amount), tokens: read, pending: 0 };
+}
+function fullyPriced(cost) {
+	return !!cost && (cost.status === "exact" || cost.status === "estimated") && cost.currency === "CNY"
+		&& Number.isFinite(cost.amount) && !(cost.unpricedTokens > 0);
+}
+// Per-session savings by Beijing day, so a page can sum any set of days.
+const sessionSavingCache = new WeakMap();
+function sessionCacheSavings(s) {
+	var cached = sessionSavingCache.get(s);
+	if (cached) return cached;
+	var byDay = new Map();
+	var rows = Array.isArray(s.slotUsage) && s.slotUsage.length ? s.slotUsage : sessionExportUsages(s);
+	rows.forEach(function(usage) {
+		if (!usage || !Number.isFinite(usage.slot)) return;
+		var saving = usageCacheSaving(usage, s.modelRaw || s.model, s.providerId, s.accountType);
+		if (!saving) return;
+		var day = new Date(usage.slot * SLOT_MS + BEIJING_OFFSET_MS).toISOString().slice(0, 10);
+		var bucket = byDay.get(day);
+		if (!bucket) { bucket = { amount: 0, tokens: 0, pending: 0 }; byDay.set(day, bucket); }
+		bucket.amount += saving.amount; bucket.tokens += saving.tokens; bucket.pending += saving.pending;
+	});
+	sessionSavingCache.set(s, byDay);
+	return byDay;
+}
+// Savings of a set of sessions; `days` (Beijing "YYYY-MM-DD" keys) limits the sum.
+function cacheSavings(sessions, days) {
+	var only = days ? new Set(days) : null;
+	var total = { amount: 0, tokens: 0, pending: 0 };
+	(Array.isArray(sessions) ? sessions : []).forEach(function(s) {
+		if (!s) return;
+		sessionCacheSavings(s).forEach(function(bucket, day) {
+			if (only && !only.has(day)) return;
+			total.amount += bucket.amount; total.tokens += bucket.tokens; total.pending += bucket.pending;
+		});
+	});
+	return total;
+}
+function projectSessions(projects) {
+	var sessions = [];
+	(Array.isArray(projects) ? projects : []).forEach(function(project) {
+		((project && project.sessions) || []).forEach(function(session) { sessions.push(session); });
+	});
+	return sessions;
+}
 // A session/project summary is derived from immutable view objects but is read
 // many times (summary cards, sorting, cards, CSV). Cache per object identity.
 const sessionCostCache = new WeakMap();
@@ -193,4 +252,4 @@ function sessionExportUsages(session) {
 	return [usage];
 }
 
-module.exports = { BEIJING_OFFSET_MS, EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, addCounts, costIsPartial, costOf, esc, fmtBalanceAmount, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtSyncClock, fmtTokens, fmtTps, identityForUsage, mergeCostSummaries, pad, projectCostSummary, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, summarizeCosts, usageCost, usageCostDetail };
+module.exports = { BEIJING_OFFSET_MS, EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, addCounts, cacheSavings, costIsPartial, costOf, esc, fmtBalanceAmount, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtSyncClock, fmtTokens, fmtTps, identityForUsage, mergeCostSummaries, pad, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, summarizeCosts, usageCacheSaving, usageCost, usageCostDetail };
