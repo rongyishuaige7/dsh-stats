@@ -136,8 +136,11 @@ test('OverviewTools keeps the day and the month in step when switching modes', (
 
 	findAction(tools({ mode: 'month', date: null, month: '2026-10' }, { setNav, effectiveMonth: '2026-10' }), 'month-prev').props.onClick();
 	expect(calls.pop()).toEqual({ mode: 'month', date: null, month: '2026-09' });
-	findAction(tools({ mode: 'month', date: null, month: '2026-10' }, { setNav, effectiveMonth: '2026-10' }), 'mode-all').props.onClick();
+	// 全部 remembers only a day being viewed, so 全部 → 按日 returns to it.
+	findAction(tools({ mode: 'month', date: '2026-10-05', month: '2026-10' }, { setNav, effectiveMonth: '2026-10' }), 'mode-all').props.onClick();
 	expect(calls.pop()).toEqual({ mode: 'all', date: null, month: '2026-10' });
+	findAction(tools({ mode: 'day', date: '2026-10-05', month: '2026-09' }, { setNav, effectiveDate: '2026-10-05' }), 'mode-all').props.onClick();
+	expect(calls.pop()).toEqual({ mode: 'all', date: '2026-10-05', month: '2026-09' });
 });
 
 const cost = amount => ({ status: 'exact', totals: [{ currency: 'CNY', amount, exactAmount: amount, estimatedAmount: 0 }], unpricedTokens: 0, unknownRows: 0 });

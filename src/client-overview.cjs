@@ -207,7 +207,8 @@ function OverviewTools(props) {
 	};
 	// 按日 → 按月 opens the month of the day being viewed.
 	var toMonth = function() { setNav({ mode: "month", date: date || nav.date, month: date ? date.slice(0, 7) : keepMonth }); };
-	var toAll = function() { setNav({ mode: "all", date: date || nav.date, month: keepMonth }); };
+	// Only a day being viewed is remembered; 全部 from 按月 or 全部 clears it, as before.
+	var toAll = function() { setNav({ mode: "all", date: date, month: keepMonth }); };
 	var rangeNode;
 	if (mode === "day") {
 		rangeNode = e("div", { className: "dss-date-nav" },
