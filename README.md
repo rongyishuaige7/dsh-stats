@@ -88,7 +88,7 @@ npm 上的稳定版是 `0.5.4`（2026-12-13 发布），桌面端和 Web 都可�
 
 ### 开发时间线
 
-按日视图把项目排成泳道，上方每根柱子是半小时的费用或 Token，点色条或柱子看这半小时的明细，展开泳道打开会话。按月和全部模式是日历矩阵（全部每页 30 天，按月一页一个月），点格子进入当天。
+按日视图把项目排成泳道，上方每根柱子是半小时的费用或 Token，点色条或柱子看这半小时的明细，展开泳道打开会话。用到 DeepSeek 的工作日会给高峰价时段铺上底色，摘要里给出当天按高峰价计费的金额和占比，以及挪到其他时段大约能少花多少。按月和全部模式是日历矩阵（全部每页 30 天，按月一页一个月），点格子进入当天。
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/timeline.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/timeline.png?v=2" alt="开发时间线按日视图（真实数据，敏感信息已打码）" width="100%"></a>

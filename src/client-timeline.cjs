@@ -3,7 +3,7 @@
 const react = require("react");
 const e = react.createElement;
 const { useState, useEffect, useMemo, useRef, useCallback, useLayoutEffect } = react;
-const { fmtCostSummary, fmtDuration, fmtTokens, pad } = require("./client-format.cjs");
+const { fmtCost, fmtCostSummary, fmtDuration, fmtTokens, pad } = require("./client-format.cjs");
 const { dayStartMs, localDayKey } = require("./client-data.cjs");
 const {
 	TIMELINE_LANE_PAGE,
@@ -39,6 +39,19 @@ function costAmount(summary) {
 	return summary.totals.reduce(function(total, row) {
 		return total + (row && row.currency === "CNY" && Number.isFinite(row.amount) ? row.amount : 0);
 	}, 0);
+}
+
+// Peak-rate copy. Only DeepSeek prices by time of day today; other families
+// fall back to their id.
+const FAMILY_NAMES = { deepseek: "DeepSeek" };
+function peakName(peak) {
+	return FAMILY_NAMES[peak.family] || peak.family || "";
+}
+
+function peakRule(peak, t) {
+	const hours = peak.runs.map(function(run) { return clock(run[0]) + "–" + clock(run[1]); }).join(t("tl.peakSep"));
+	const times = peak.offPeakAmount > 0 ? Number((peak.amount / peak.offPeakAmount).toFixed(1)) : null;
+	return t(times ? "tl.peakRule" : "tl.peakRuleOnly").replace("%s", peakName(peak)).replace("%s", hours).replace("%s", String(times));
 }
 
 function dayLabel(date, t) {
@@ -146,6 +159,16 @@ function TimelineDay(props) {
 	const widthPercent = function(slots) {
 		return (slots / windowSlots * 100).toFixed(3) + "%";
 	};
+	// Peak-rate hours: shaded on days a visible session used a price with a
+	// peak/off-peak split; the summary only when part of the day was billed
+	// at the peak rate.
+	const peakDay = model.peak && model.peak.runs.length ? model.peak : null;
+	const peakBands = peakDay ? peakDay.runs.map(function(run) {
+		return [Math.max(run[0], win.start), Math.min(run[1], win.end)];
+	}).filter(function(run) { return run[1] > run[0]; }) : [];
+	const peakSpent = peakDay && peakDay.amount > 0 ? peakDay : null;
+	const dayAmount = costAmount(props.dayCost);
+	const isPeakSlot = function(slot) { return !!(peakDay && peakDay.slots[slot] > 0); };
 
 	const isCost = prefs.metric !== "token";
 	const values = useMemo(function() {
@@ -202,6 +225,9 @@ function TimelineDay(props) {
 	});
 
 	const gridLines = e("div", { className: "dss-tl-lines", "aria-hidden": "true" },
+		peakBands.map(function(run) {
+			return e("span", { key: "pk-" + run[0], className: "dss-tl-pk", style: { left: percent(run[0]), width: widthPercent(run[1] - run[0]) } });
+		}),
 		grid.map(function(row) {
 			return e("i", {
 				key: row.hour,
@@ -253,7 +279,7 @@ function TimelineDay(props) {
 				const height = Math.max(3, bar.value / maxValue * 100).toFixed(1) + "%";
 				const range = clock(bar.slot) + "–" + clock(bar.slot + 1);
 				const tip = tipProps(function() {
-					const line = range + " · " + valueText + (isCost ? "" : " Token") + (!isCost && partial ? "*" : "");
+					const line = range + " · " + valueText + (isCost ? "" : " Token") + (!isCost && partial ? "*" : "") + (isPeakSlot(bar.slot) ? " · " + t("tl.peakTag") : "");
 					return tipRows(line, []);
 				});
 				return e("button", {
@@ -425,13 +451,23 @@ function TimelineDay(props) {
 			}),
 			e("span", null, t("tl.legendFull"))
 		),
+		peakBands.length ? e("span", { className: "dss-tl-pk-key" }, e("i", { className: "dss-tl-pk-sw" }), t("tl.peakKey").replace("%s", peakName(peakDay))) : null,
 		e(InfoTip, { id: "dss-tl-day-tip", label: t("tl.legendInfo"), text: t("tl.dayInfo") })
 	);
 
 	const top = e("div", { className: "dss-tl-top" },
 		e("div", { className: "dss-tl-sum" },
 			e("span", null, t("w.duration"), e("b", null, fmtDuration(model.total))),
-			e("span", null, t("strip.span"), e("b", null, activeRange))
+			e("span", null, t("strip.span"), e("b", null, activeRange)),
+			peakSpent ? e("span", { className: "dss-tl-sum-peak" },
+				t("tl.peakSum"),
+				e("b", null, fmtCost(peakSpent.amount) + (dayAmount > 0 ? " · " + Math.round(peakSpent.amount / dayAmount * 100) + "%" : "")),
+				e(InfoTip, {
+					id: "dss-tl-peak-tip",
+					label: t("tl.peakInfo"),
+					text: t("tl.peakTip").replace("%s", peakRule(peakSpent, t)).replace("%s", fmtCost(Math.max(0, peakSpent.amount - peakSpent.offPeakAmount)))
+				})
+			) : null
 		),
 		e("div", { className: "dss-tl-ctl" },
 			e("div", { className: "dss-tl-ctl-inline" },
@@ -584,6 +620,11 @@ function SlotPopover(props) {
 	},
 		e("div", { className: "dss-tl-pop-h" },
 			e("b", null, title),
+			props.model.peak && props.model.peak.slots[props.slot] > 0 ? e("span", {
+				className: "dss-tl-pk-tag",
+				tabIndex: 0,
+				...tipProps(function() { return tipRows(peakRule(props.model.peak, t), []); })
+			}, t("tl.peakTag")) : null,
 			e("span", { className: "dss-tl-pop-date" }, dayLabel(props.date, t)),
 			e("button", {
 				type: "button",

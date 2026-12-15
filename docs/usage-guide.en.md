@@ -183,6 +183,11 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
 
 - **Day**: projects become lanes above half-hour cost or token bars. Click a segment or bar for that
   half hour, or expand a lane to open its sessions.
+- On weekdays that used a model priced by time of day (DeepSeek today), the peak-rate hours are
+  shaded. “Peak-rate hours” in the summary is what the day billed at the peak rate and its share of
+  the day; its note gives the hours, the multiple and roughly what moving that usage would save.
+  Bars and half-hour details in peak hours are tagged “Peak rate”. Weekends and public holidays are
+  off-peak all day and stay unshaded.
 - **Month**: a calendar matrix of that month on one page; the summary covers only that month (up to
   today for the current month).
 - **All**: a calendar matrix, 30 days per page; click a cell to open that day.

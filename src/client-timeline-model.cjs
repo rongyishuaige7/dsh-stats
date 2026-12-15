@@ -1,6 +1,6 @@
 // Pure timeline calculations shared by the React view and unit tests.
 // No React, DOM or browser storage belongs in this module.
-const { SLOT_MS, mergeCostSummaries, sessionCostSummary, summarizeCosts, usageCostDetail } = require("./client-format.cjs");
+const { SLOT_MS, mergeCostSummaries, peakSlotsOfDay, sessionCostSummary, summarizeCosts, usageCostDetail, usagePeakDetail } = require("./client-format.cjs");
 const { dayStartMs, localDayKey } = require("./client-data.cjs");
 
 const TIMELINE_PAGE_DAYS = 30;
@@ -224,14 +224,16 @@ function sessionTokens(session) {
 	return uncached + cacheRead + cacheWrite + output;
 }
 
-// Split a session into day slots. Per-slot usage rows carry the pricing detail;
-// sessions without slotUsage (old hosts or the local approximation) put their
-// whole cost and token count on the timestamp's slot.
+// Split a session into day slots. Per-slot usage rows carry the pricing detail,
+// including the peak-rate part of prices with a peak/off-peak split; sessions
+// without slotUsage (old hosts or the local approximation) put their whole
+// cost and token count on the timestamp's slot.
 function sessionDaySlots(session, date) {
 	const ms = new Array(48).fill(0);
 	const usage = new Map();
+	let timeOfUse = null;
 	const start = date ? dayStartMs(date) : NaN;
-	if (!Number.isFinite(start)) return { ms: ms, usage: usage };
+	if (!Number.isFinite(start)) return { ms: ms, usage: usage, timeOfUse: timeOfUse };
 	const base = Math.floor(start / SLOT_MS);
 	const activity = session && Array.isArray(session.slots) ? session.slots : [];
 	activity.forEach(function(row) {
@@ -246,9 +248,16 @@ function sessionDaySlots(session, date) {
 			if (!row || !Number.isFinite(row.slot)) return;
 			const slot = row.slot - base;
 			if (slot < 0 || slot >= 48) return;
-			const entry = usage.get(slot) || { tokens: 0, details: [], summaries: [] };
+			const entry = usage.get(slot) || { tokens: 0, details: [], summaries: [], peakAmount: 0, offPeakAmount: 0 };
 			entry.tokens += Math.max(0, Number(row.uncached) || 0) + Math.max(0, Number(row.cacheRead) || 0) + Math.max(0, Number(row.cacheWrite) || 0) + Math.max(0, Number(row.output) || 0);
-			entry.details.push(usageCostDetail(row, session.modelRaw || session.model, session.providerId, session.accountType));
+			const model = session.modelRaw || session.model;
+			const detail = usageCostDetail(row, model, session.providerId, session.accountType);
+			entry.details.push(detail);
+			const peak = usagePeakDetail(row, detail, model, session.providerId, session.accountType);
+			if (peak) {
+				if (peak.peak) { entry.peakAmount += peak.amount; entry.offPeakAmount += peak.offPeakAmount; }
+				if (!timeOfUse) timeOfUse = { usage: row, model: model, providerId: session.providerId, accountType: session.accountType, family: peak.providerFamily };
+			}
 			usage.set(slot, entry);
 		});
 	} else {
@@ -256,11 +265,11 @@ function sessionDaySlots(session, date) {
 		if (timestamp != null && localDayKey(timestamp) === date) {
 			const slot = Math.floor(timestamp / SLOT_MS) - base;
 			if (slot >= 0 && slot < 48) {
-				usage.set(slot, { tokens: sessionTokens(session), details: [], summaries: [sessionCostSummary(session)] });
+				usage.set(slot, { tokens: sessionTokens(session), details: [], summaries: [sessionCostSummary(session)], peakAmount: 0, offPeakAmount: 0 });
 			}
 		}
 	}
-	return { ms: ms, usage: usage };
+	return { ms: ms, usage: usage, timeOfUse: timeOfUse };
 }
 
 function colorIndexFrom(colorIndexes, id) {
@@ -328,6 +337,36 @@ function orderSessions(rows) {
 	return ordered;
 }
 
+// Peak-rate part of the day: null unless a visible session used a price with
+// a peak/off-peak split. `runs` are the day's peak half-hours as [start, end)
+// slot pairs, empty on weekends and holidays; `slots` holds the CNY billed at
+// the peak rate per half-hour and `offPeakAmount` what that usage costs
+// off-peak.
+function dayPeakModel(sessionRows, date) {
+	const sample = sessionRows.map(function(row) { return row.timeOfUse; }).find(Boolean);
+	const start = date ? dayStartMs(date) : NaN;
+	if (!sample || !Number.isFinite(start)) return null;
+	const slots = new Array(48).fill(0);
+	let amount = 0, offPeakAmount = 0;
+	sessionRows.forEach(function(row) {
+		row.usage.forEach(function(entry, slot) {
+			if (!Number.isInteger(slot) || slot < 0 || slot >= 48 || !(entry.peakAmount > 0)) return;
+			slots[slot] += entry.peakAmount;
+			amount += entry.peakAmount;
+			offPeakAmount += entry.offPeakAmount || 0;
+		});
+	});
+	const peakSlots = peakSlotsOfDay(sample.usage, Math.floor(start / SLOT_MS), sample.model, sample.providerId, sample.accountType);
+	const runs = [];
+	peakSlots.forEach(function(isPeak, slot) {
+		if (!isPeak) return;
+		const last = runs[runs.length - 1];
+		if (last && last[1] === slot) last[1] = slot + 1;
+		else runs.push([slot, slot + 1]);
+	});
+	return { family: sample.family, runs: runs, slots: slots, amount: amount, offPeakAmount: offPeakAmount };
+}
+
 function timelineDayModel(input) {
 	const options = input && typeof input === "object" ? input : {};
 	const day = options.day && typeof options.day === "object" ? options.day : {};
@@ -374,6 +413,7 @@ function timelineDayModel(input) {
 				session: session,
 				ms: daySlots.ms,
 				usage: daySlots.usage,
+				timeOfUse: daySlots.timeOfUse,
 				total: totalOf(daySlots.ms),
 				first: firstSlotOf(daySlots.ms)
 			});
@@ -426,6 +466,7 @@ function timelineDayModel(input) {
 		slotCost.push(summary);
 		slotPartial.push(summary.status === "partial" || (summary.unpricedTokens || 0) > 0);
 	}
+	const peak = dayPeakModel(sessionRows, date);
 
 	return {
 		lanes: lanes,
@@ -435,6 +476,7 @@ function timelineDayModel(input) {
 		slotCost: slotCost,
 		slotTokens: slotTokens,
 		slotPartial: slotPartial,
+		peak: peak,
 		hasSessions: sessionRows.some(function(row) { return Array.isArray(row.session.slots) && row.session.slots.length > 0; }),
 		projectIndex: projectIndex,
 		sessionRows: sessionRows

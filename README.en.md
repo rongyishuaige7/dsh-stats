@@ -86,7 +86,7 @@ Usage and estimated cost by project, for one day, one month or all history; the 
 
 ### Timeline
 
-The day view arranges projects as lanes above half-hour cost or token bars; click a segment or bar for that half hour, or expand a lane to open its sessions. The month and all views are calendar matrices (one month per page, or 30 days per page for all history); click a cell to open that day.
+The day view arranges projects as lanes above half-hour cost or token bars; click a segment or bar for that half hour, or expand a lane to open its sessions. On weekdays with DeepSeek usage the peak-rate hours are shaded, and the summary gives what was billed at the peak rate, its share of the day and roughly what moving it to other hours would save. The month and all views are calendar matrices (one month per page, or 30 days per page for all history); click a cell to open that day.
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/timeline.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/timeline.png?v=2" alt="Timeline day view (real data, sensitive values masked)" width="100%"></a>

@@ -539,6 +539,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
 .dss-tl-lines{position:absolute;top:22px;bottom:0;left:var(--lw);right:var(--tw);pointer-events:none}
 .dss-tl-lines i{position:absolute;top:0;bottom:0;width:1px;background:var(--dss-tl-grid)}
 .dss-tl-lines .dss-tl-grid-line.is-major{background:var(--dss-tl-grid-major)}
+.dss-tl-pk{position:absolute;top:0;bottom:0;background:var(--dss-warn-soft);box-shadow:inset 1px 0 var(--dss-warn-line),inset -1px 0 var(--dss-warn-line)}
 .dss-tl-band{position:absolute;top:0;bottom:0;background:var(--dss-accent-soft);box-shadow:inset 1px 0 var(--dss-accent-line),inset -1px 0 var(--dss-accent-line)}
 .dss-tl-now{position:absolute;top:-22px;bottom:0;width:0;border-left:1.5px solid var(--dss-accent);z-index:3}
 .dss-tl-now span{position:absolute;top:3px;left:5px;font-size:var(--dss-fs-xs);color:var(--dss-accent);white-space:nowrap;font-weight:600;background:var(--dss-panel);padding:0 3px;border-radius:3px;line-height:16px}
@@ -586,6 +587,10 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
 .dss-tl-sess-link .dss-tag,.dss-tl-pop-s .dss-tag{flex:none;margin-left:0}
 .dss-tl-sess .dss-tl-tot{font-size:var(--dss-fs-xs);color:var(--dss-text-3)}
 .dss-tl-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;font-size:var(--dss-fs-xs);color:var(--dss-text-3);padding-top:12px;position:relative}
+.dss-tl-pk-key{display:inline-flex;align-items:center;gap:5px}
+.dss-tl-pk-sw{width:14px;height:10px;border-radius:2px;background:var(--dss-warn-soft);box-shadow:inset 0 0 0 1px var(--dss-warn-line)}
+.dss-tl-pk-tag{font-size:var(--dss-fs-xs);font-weight:600;color:var(--dss-warn);background:var(--dss-warn-soft);border-radius:4px;padding:1px 5px;white-space:nowrap;cursor:help}
+.dss-tl-pk-tag:focus-visible{outline:2px solid var(--dss-accent);outline-offset:1px}
 .dss-tl-scale{display:inline-flex;align-items:center;gap:3px}
 .dss-tl-scale .dss-tl-sw{width:16px;height:10px;border-radius:2px;background:var(--dss-text-2);opacity:var(--o)}
 .dss-tl-scale span{margin:0 3px}

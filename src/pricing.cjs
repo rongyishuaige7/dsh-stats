@@ -463,6 +463,17 @@ function ratesFor(rule, usage, at, period) {
 	return rule.rates;
 }
 
+// Which half of a peak/off-peak price applied to a quote, with the off-peak
+// rates for comparison. Null when the rule has no time-of-use prices.
+function timeOfUseQuote(rule, usage, at, period) {
+	if (rule.timeOfUse) return { peak: !!(period && period.peak), offPeak: rule.timeOfUse.offPeak || null };
+	if (!rule.legacy || !rule.peak || !rule.offPeak) return null;
+	var time = Number.isFinite(at) ? at : Number.isFinite(usage && usage.slot) ? usage.slot * 30 * 60 * 1000 : Date.now();
+	if (time < DEEPSEEK_CHANGE_AT) return null;
+	var slot = Number.isFinite(usage && usage.slot) ? usage.slot : Math.floor(time / (30 * 60 * 1000));
+	return { peak: deepSeekPeak(slot) && deepSeekPeakDay(slot), offPeak: rule.offPeak };
+}
+
 function emptyCost(status, identity, tokens, extra) {
 	return {
 		status: status,
@@ -532,6 +543,18 @@ function priceUsage(usage, identityInput) {
 		|| rule.cacheStorageUnknown && tokens.cacheWrite > 0
 		|| rule.cacheWritePriceUnknown && tokens.cacheWrite > 0;
 	var status = unpricedTokens > 0 ? "partial" : allZero ? "free" : uncertain ? "estimated" : "exact";
+	// A peak quote also carries what the same usage costs off-peak, so the
+	// timeline can show what moving it would save.
+	var tou = timeOfUseQuote(rule, usage, at, period);
+	var offPeakAmount = null;
+	if (tou && tou.peak && tou.offPeak) {
+		var offRates = rule.tierMultipliers
+			? Object.fromEntries(Object.entries(tou.offPeak).map(([key, rate]) => [key, rate === null ? null : rate * rule.tierMultipliers[tier]]))
+			: tou.offPeak;
+		if (fields.every(key => offRates[key] != null || tokens[key] === 0)) {
+			offPeakAmount = fields.reduce((total, key) => total + (tokens[key] === 0 ? 0 : tokens[key] * offRates[key]), 0) / MILLION;
+		}
+	}
 	return {
 		status: status,
 		amount: amount,
@@ -548,7 +571,9 @@ function priceUsage(usage, identityInput) {
 		pricing: { catalogVersion: catalog.version, ruleRevision: rule.id, pricedAt: at,
 			basis: resolved.custom ? "custom" : resolved.estimatedFallback ? "reference" : "provider",
 			calendarEstimate: !!(period && period.uncertain),
-			historicalEstimate: !!(rule.observedFrom && at < Date.parse(rule.observedFrom)) }
+			historicalEstimate: !!(rule.observedFrom && at < Date.parse(rule.observedFrom)),
+			...(tou ? { timeOfUse: tou.peak ? "peak" : "offPeak" } : {}),
+			...(Number.isFinite(offPeakAmount) ? { offPeakAmount: offPeakAmount } : {}) }
 	};
 }
 

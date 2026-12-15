@@ -2609,7 +2609,7 @@ try {
   await hoverFirstBar();
   await until('document.querySelector(".dss-tt.show")');
   const tokenBarTip = await evaluate('document.querySelector(".dss-tt").textContent');
-  assert(/^\d{2}:\d{2}–\d{2}:\d{2} · .+ Token$/.test(tokenBarTip), 'token bar tooltip is one line with its unit: ' + tokenBarTip);
+  assert(/^\d{2}:\d{2}–\d{2}:\d{2} · .+ Token( · 高峰价)?$/.test(tokenBarTip), 'token bar tooltip is one line with its unit: ' + tokenBarTip);
   assert(!tokenBarTip.includes('半小时') && !tokenBarTip.includes('30 min'), 'token bar tooltip omits the half-hour unit: ' + tokenBarTip);
   await click('[data-action=tl-metric-cost]');
   const barState = () => evaluate(`(() => {
@@ -2916,6 +2916,59 @@ try {
   assert(subTagHeight <= 20, 'subagent tag stays on one line at 1440: ' + subTagHeight);
   await layout('readme-timeline-day');
   await capture('readme-timeline-day');
+  // 0.6: DeepSeek 工作日的高峰价时段铺底色，图例点名，汇总高峰价花费，高峰时段的半小时明细加标记。
+  const peakDay = await evaluate(`(() => {
+    const lines = [...document.querySelectorAll('.dss-tl-lines i[data-hour]')];
+    const a = lines[0], b = lines[lines.length - 1];
+    const xa = a.getBoundingClientRect().left, xb = b.getBoundingClientRect().left;
+    const hourAt = x => Math.round((Number(a.dataset.hour) + (x - xa) / (xb - xa) * (Number(b.dataset.hour) - Number(a.dataset.hour))) * 10) / 10;
+    return {
+      bands: [...document.querySelectorAll('.dss-tl-pk')].map(node => { const rect = node.getBoundingClientRect(); return [hourAt(rect.left), hourAt(rect.right)]; }),
+      key: document.querySelector('.dss-tl-pk-key')?.textContent || '',
+      sum: document.querySelector('.dss-tl-sum-peak')?.firstChild?.textContent + '|' + (document.querySelector('.dss-tl-sum-peak b')?.textContent || ''),
+      tip: document.querySelector('#dss-tl-peak-tip')?.textContent || '',
+      peakSlots: [...document.querySelectorAll('.dss-tl-bar')].map(bar => Number(bar.dataset.slot)).filter(slot => slot >= 18 && slot < 24 || slot >= 28 && slot < 36),
+      calmSlot: [...document.querySelectorAll('.dss-tl-bar')].map(bar => Number(bar.dataset.slot)).find(slot => !(slot >= 18 && slot < 24 || slot >= 28 && slot < 36)),
+    };
+  })()`);
+  assert.deepEqual(peakDay.bands, [[9, 12], [14, 18]], 'showcase 09-07 shades 09:00–12:00 and 14:00–18:00: ' + JSON.stringify(peakDay.bands));
+  assert.equal(peakDay.key, 'DeepSeek 高峰价', 'the legend names the peak-rate shading');
+  assert(/^高峰价时段\|¥0\.38 · \d+%$/.test(peakDay.sum), 'the summary totals the peak-rate spend and its share: ' + peakDay.sum);
+  assert.equal(peakDay.tip, 'DeepSeek 工作日 09:00–12:00、14:00–18:00 按高峰价计费，是其他时段的 2 倍；周末和法定节假日全天按平时价。当天这部分用量放到其他时段约少花 ¥0.19。', 'the peak tip states the rule and the saving');
+  assert(peakDay.peakSlots.length > 0 && Number.isFinite(peakDay.calmSlot), 'showcase 09-07 has bars in and out of peak hours: ' + JSON.stringify(peakDay));
+  const barTipAt = async slot => {
+    await evaluate(`(() => {
+      const bar = document.querySelector('.dss-tl-bar[data-slot="${slot}"]');
+      const rect = bar.getBoundingClientRect();
+      bar.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: rect.left + rect.width / 2, clientY: rect.top + 2 }));
+    })()`);
+    await until('document.querySelector(".dss-tt.show")');
+    const text = await evaluate('document.querySelector(".dss-tt").textContent');
+    await evaluate(`document.querySelector('.dss-tl-bar[data-slot="${slot}"]').dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))`);
+    await until('!document.querySelector(".dss-tt.show")');
+    return text;
+  };
+  assert(/^\d{2}:\d{2}–\d{2}:\d{2} · ¥[\d.]+ · 高峰价$/.test(await barTipAt(peakDay.peakSlots[0])), 'a peak bar tooltip ends with 高峰价');
+  assert(!(await barTipAt(peakDay.calmSlot)).includes('高峰价'), 'an off-peak bar tooltip has no peak tag');
+  await click(`.dss-tl-bar[data-slot="${peakDay.peakSlots[0]}"]`);
+  await until('document.querySelector(".dss-tl-pop[role=dialog]")');
+  assert.equal(await evaluate('document.querySelector(".dss-tl-pop-h .dss-tl-pk-tag")?.textContent || ""'), '高峰价', 'a peak slot detail is tagged 高峰价');
+  await command('Emulation.setFocusEmulationEnabled', { enabled: true });
+  try {
+    await focus('.dss-tl-pop-h .dss-tl-pk-tag');
+    const tagTip = await evaluate('document.querySelector("#dss-tooltip.show")?.textContent || ""');
+    assert(tagTip.startsWith('DeepSeek 工作日 09:00–12:00、14:00–18:00 按高峰价计费'), 'the peak tag explains the rule on focus: ' + tagTip);
+  } finally {
+    await command('Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
+  }
+  await press('Escape');
+  await until('!document.querySelector(".dss-tl-pop")');
+  await click(`.dss-tl-bar[data-slot="${peakDay.calmSlot}"]`);
+  await until('document.querySelector(".dss-tl-pop[role=dialog]")');
+  assert(await evaluate('!document.querySelector(".dss-tl-pop-h .dss-tl-pk-tag")'), 'an off-peak slot detail has no peak tag');
+  await press('Escape');
+  await until('!document.querySelector(".dss-tl-pop")');
+  report.checks.push('peak-rate hours: bands on the hour grid, legend key, summary and rule tip, bar tooltips and slot detail tag');
   await click('[data-action=mode-all]');
   await until('document.querySelector(".dss-mx")');
   await click('[data-action=tl-color-level]');

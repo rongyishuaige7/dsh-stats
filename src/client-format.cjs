@@ -191,6 +191,35 @@ function cacheSavings(sessions, days) {
 	});
 	return total;
 }
+// Peak-rate facts of one usage row for the day timeline: null when its price
+// has no peak/off-peak split (or it is not priced in full), else whether the
+// peak half applied, its CNY amount and what it would cost off-peak. A host
+// cost recorded before quotes carried the split is re-quoted for it.
+function usagePeakDetail(usage, detail, fallbackModel, fallbackProvider, fallbackAccountType) {
+	if (!detail || detail.currency !== "CNY" || !Number.isFinite(detail.amount) || detail.unpricedTokens > 0) return null;
+	var meta = detail.pricing || {};
+	var native = Number.isFinite(meta.nativeAmount) ? meta.nativeAmount : detail.amount;
+	if (!meta.timeOfUse && usage && usage.cost) {
+		var quote = pricing.priceUsage(usage, identityForUsage(usage, fallbackModel, fallbackProvider, fallbackAccountType));
+		meta = (quote && quote.pricing) || {};
+		native = quote ? quote.amount : null;
+	}
+	if (meta.timeOfUse !== "peak" && meta.timeOfUse !== "offPeak") return null;
+	var peak = meta.timeOfUse === "peak";
+	var ratio = peak && Number.isFinite(meta.offPeakAmount) && native > 0 ? meta.offPeakAmount / native : 1;
+	return { peak: peak, amount: detail.amount, offPeakAmount: peak ? detail.amount * ratio : detail.amount, providerFamily: detail.providerFamily || null };
+}
+// Which half-hours of a Beijing day the sample row's price rule bills at the
+// peak rate: 48 booleans, all false on weekends and holidays.
+function peakSlotsOfDay(usage, baseSlot, fallbackModel, fallbackProvider, fallbackAccountType) {
+	var slots = [];
+	for (var index = 0; index < 48; index++) {
+		var probe = { ...usage, cost: undefined, time: undefined, slot: baseSlot + index, uncached: 1, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 };
+		var quote = pricing.priceUsage(probe, identityForUsage(probe, fallbackModel, fallbackProvider, fallbackAccountType));
+		slots.push(!!(quote && quote.pricing && quote.pricing.timeOfUse === "peak"));
+	}
+	return slots;
+}
 function projectSessions(projects) {
 	var sessions = [];
 	(Array.isArray(projects) ? projects : []).forEach(function(project) {
@@ -252,4 +281,4 @@ function sessionExportUsages(session) {
 	return [usage];
 }
 
-module.exports = { BEIJING_OFFSET_MS, EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, addCounts, cacheSavings, costIsPartial, costOf, esc, fmtBalanceAmount, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtSyncClock, fmtTokens, fmtTps, identityForUsage, mergeCostSummaries, pad, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, summarizeCosts, usageCacheSaving, usageCost, usageCostDetail };
+module.exports = { BEIJING_OFFSET_MS, EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, addCounts, cacheSavings, costIsPartial, costOf, esc, fmtBalanceAmount, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtSyncClock, fmtTokens, fmtTps, identityForUsage, mergeCostSummaries, pad, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, summarizeCosts, usageCacheSaving, usageCost, usageCostDetail, usagePeakDetail, peakSlotsOfDay };
