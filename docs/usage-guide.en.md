@@ -198,6 +198,9 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
 - Daily bars follow, with a dashed line for the average per active day.
 - A fixed 26-week activity heatmap shades cells by quartiles of active days; “current streak” counts
   back from today or yesterday.
+- The page ends with the five most expensive sessions of the range (most tokens on the Token metric),
+  with project, date, model, duration and share of the range; only the part inside the range counts.
+  Click a title to open the conversation.
 - The model section ranks shares by the current metric. Clicking a bar or heat cell opens that day in
   the overview.
 - LLM time is split from sessions by token share and is approximate.

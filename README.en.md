@@ -97,7 +97,7 @@ The day view arranges projects as lanes above half-hour cost or token bars; clic
 
 ### Usage trends
 
-Ranges are the last 7, 30 or 90 days, and the metric switches between cost and tokens. The summary strip gives the range total, daily average and top model; daily bars follow, then a fixed 26-week activity heatmap, and a model share table for the current metric. Clicking a bar or heat cell opens that day in the overview.
+Ranges are the last 7, 30 or 90 days, and the metric switches between cost and tokens. The summary strip gives the range total, daily average and top model; daily bars follow, then a fixed 26-week activity heatmap, a model share table for the current metric, and the five most expensive sessions of the range, whose titles open the conversation. Clicking a bar or heat cell opens that day in the overview.
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/trends.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/trends.png" alt="Usage trends, activity heatmap and model shares (real data, sensitive values masked)" width="100%"></a>

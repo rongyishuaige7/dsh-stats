@@ -99,7 +99,7 @@ npm 上的稳定版是 `0.5.4`（2026-12-13 发布），桌面端和 Web 都可�
 
 ### 用量趋势
 
-范围可选近 7 / 30 / 90 天，指标可在费用和 Token 之间切换。上方摘要给出区间合计、日均和最常用模型，中间是每日柱图，下面是固定 26 周的活动热力图，末尾按当前指标列出模型占比。点柱子或热力格会跳到那天的总览。
+范围可选近 7 / 30 / 90 天，指标可在费用和 Token 之间切换。上方摘要给出区间合计、日均和最常用模型，中间是每日柱图，下面是固定 26 周的活动热力图，再往下按当前指标列出模型占比，最后是范围内费用最高的 5 个会话，点标题直接打开对话。点柱子或热力格会跳到那天的总览。
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/trends.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/trends.png" alt="用量趋势、活动热力图和模型占比（真实数据，敏感信息已打码）" width="100%"></a>

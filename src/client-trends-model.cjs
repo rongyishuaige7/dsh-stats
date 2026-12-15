@@ -1,9 +1,9 @@
 // 趋势页的纯计算：范围、每日点、热力图、模型分布与排序。
 // No React, DOM or browser storage belongs in this module, and it never reads
 // the clock: every function that needs "today" takes it as a Beijing date key.
-const { mergeCostSummaries, summarizeCosts } = require("./client-format.cjs");
+const { SLOT_MS, mergeCostSummaries, sessionCostSummary, summarizeCosts } = require("./client-format.cjs");
 const { addDays, weekOf } = require("./client-timeline-model.cjs");
-const { modelNameOnly } = require("./client-data.cjs");
+const { localDayKey, modelNameOnly } = require("./client-data.cjs");
 
 const RANGES = Object.freeze([7, 30, 90]);
 const HEAT_WEEKS = 26;
@@ -524,6 +524,41 @@ function sortModels(rows, key, dir, metric) {
 	return list;
 }
 
+// The range's top sessions by the current metric. rangeProjects are already
+// clipped to the range, so a session's cost and tokens are its part of the
+// range. `count` is every visible session with tokens in the range.
+const TOP_SESSIONS = 5;
+function topSessions(projects, hidden, metric, limit) {
+	const flags = hidden && typeof hidden === "object" ? hidden : {};
+	const rows = [];
+	(Array.isArray(projects) ? projects : []).forEach(function(project) {
+		if (!project || flags[project.id]) return;
+		(project.sessions || []).forEach(function(session) {
+			if (!session) return;
+			const stats = session.stats || {};
+			const tokens = (stats.inputTokens || 0) + (stats.outputTokens || 0);
+			if (!(tokens > 0)) return;
+			const cost = sessionCostSummary(session);
+			rows.push({ session, project, tokens, cost, amount: amountOf(cost), date: lastUsageDay(session) });
+		});
+	});
+	const value = metric === "token" ? function(row) { return row.tokens; } : function(row) { return row.amount; };
+	const ranked = rows.filter(function(row) { return value(row) > 0; }).sort(function(a, b) {
+		return value(b) - value(a) || b.tokens - a.tokens || String(a.session.id).localeCompare(String(b.session.id));
+	});
+	return { count: rows.length, rows: ranked.slice(0, limit > 0 ? limit : TOP_SESSIONS) };
+}
+
+function lastUsageDay(session) {
+	let last = null;
+	(session.slotUsage || []).forEach(function(usage) {
+		if (usage && Number.isFinite(usage.slot) && (last == null || usage.slot > last)) last = usage.slot;
+	});
+	if (last != null) return localDayKey(last * SLOT_MS);
+	const at = session.updatedAt != null ? session.updatedAt : session.createdAt;
+	return at != null ? localDayKey(at) : null;
+}
+
 module.exports = {
 	RANGES,
 	HEAT_WEEKS,
@@ -553,5 +588,6 @@ module.exports = {
 	topModel,
 	ringStops,
 	defaultModelSort,
-	sortModels
+	sortModels,
+	topSessions
 };

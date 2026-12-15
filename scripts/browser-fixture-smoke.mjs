@@ -2961,12 +2961,20 @@ try {
   assert(showcaseRingColors >= 4, 'showcase ring carries four model colors: ' + showcaseRingColors);
   const showcaseCells = await evaluate('document.querySelectorAll("button.dss-tr-cell").length');
   assert(showcaseCells >= 100, 'showcase heatmap has at least a hundred active cells: ' + showcaseCells);
+  const showcaseTop = await evaluate(`(() => { const section = document.querySelector('.dss-tr-top'); return section ? { title: section.querySelector('h3').textContent, note: section.querySelector('.dss-tr-sec-note').textContent, costs: [...section.querySelectorAll('.dss-tr-srow .c-cost .dss-cost-amt')].map(node => parseFloat(node.textContent.replace(/[^0-9.]/g, ''))), last: !section.nextElementSibling } : null; })()`);
+  assert(showcaseTop && showcaseTop.title === '费用最高的会话' && showcaseTop.costs.length === 5 && showcaseTop.last, 'trends ends with the five costliest sessions: ' + JSON.stringify(showcaseTop));
+  assert(showcaseTop.costs.every((cost, index, list) => index === 0 || list[index - 1] >= cost), 'top sessions run from the costliest down: ' + JSON.stringify(showcaseTop.costs));
+  assert(/^近 30 天 \d+ 个会话 · 前 5 个占 [\d.]+%$/.test(showcaseTop.note), 'top sessions note counts the range and the top five share: ' + showcaseTop.note);
   const showcaseKpis = await evaluate('document.querySelector(".dss-tr-kpis").innerText');
   assert(!showcaseKpis.includes('*'), 'showcase summary carries no partial marker: ' + showcaseKpis.slice(0, 120));
   assert(!(await evaluate('!!document.querySelector(".dss-tr .is-partial")')), 'showcase has no partial bars or cells');
   await layout('readme-trends');
   await capture('readme-trends');
   report.checks.push('showcase trends: 30-day cost mode with ' + showcaseBars + ' bars, ' + showcaseModelRows + ' models, ' + showcaseCells + ' heat cells, no partial marker');
+  const topSessionId = await evaluate('document.querySelector(".dss-tr-top .dss-tr-srow").dataset.sessionId');
+  await click('.dss-tr-top [data-action=tr-open-session]');
+  await until('window.__fixture.openedSession === ' + JSON.stringify(topSessionId));
+  report.checks.push('trends top sessions: five rows by cost, the title opens the conversation');
 
   // §9.3 第 1–12 条：趋势页工具栏、摘要条、每日柱图和跳转。
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -3015,6 +3023,7 @@ try {
   assert.equal(await evaluate('document.querySelector(".dss-tr-range").textContent'), '09-02 至 09-08', '7-day range label');
   await click('[data-action=tr-metric-token]');
   await until('document.querySelector(".dss-tr-daily h3").textContent === "每日 Token"');
+  assert.equal(await evaluate('document.querySelector(".dss-tr-top h3")?.textContent || ""'), 'Token 最多的会话', 'top sessions follow the Token metric');
   assert(await evaluate('[...document.querySelectorAll(".dss-tr-bar")].every(node => node.classList.contains("is-token") && node.querySelectorAll("i").length === 3)'), 'token bars carry three segments');
   assert.deepEqual(await evaluate('JSON.parse(localStorage.getItem("dsh-stats.trends"))'), { range: 7, metric: 'token' }, 'trends prefs persist');
   await click('[data-action=close]');

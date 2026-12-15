@@ -742,6 +742,7 @@ function StatsPanel(props) {
 							onShowAll: showAll,
 							onOpenDay: openDay,
 							onOpenPricing: openPricing,
+							onOpenSession,
 							t
 						})
 					)

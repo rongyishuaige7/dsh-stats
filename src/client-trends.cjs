@@ -1,14 +1,14 @@
 // 趋势页组件：工具栏、摘要条、每日柱图、26 周热力图和模型区（5g–5i）。
 const react = require("react");
 const { PendingChip, InfoTip, ProjectFilterMenu, CostText, CacheSaved } = require("./client-overview.cjs");
-const { cacheSavings, fmtCostSummary, fmtN, fmtSharePct, fmtTokens } = require("./client-format.cjs");
+const { cacheSavings, fmtCostSummary, fmtDuration, fmtN, fmtSharePct, fmtTokens } = require("./client-format.cjs");
 const { hasTokenUsage, modelAgg, modelDisplayName, modelNameOnly, sessionDayTokens } = require("./client-data.cjs");
 const { costDelta, defaultSortDir, pendingFocus } = require("./client-overview-model.cjs");
-const { addDays, dayCostSummaries } = require("./client-timeline-model.cjs");
+const { addDays, dayCostSummaries, sessionActiveMs } = require("./client-timeline-model.cjs");
 const {
 	HEAT_WEEKS, RANGES, amountOf, dayPoints, defaultModelSort, fmtAxisCost, heatCells, heatMonths, heatWindow,
 	metricValue, modelColorIndexes, modelShares, niceMax, previousDates, rangeDates, rangeTotals,
-	rangeEdges, ringStops, sortModels, streaks, topModel, weekdayTotals, xLabels
+	rangeEdges, ringStops, sortModels, streaks, topModel, topSessions, weekdayTotals, xLabels
 } = require("./client-trends-model.cjs");
 const { tipProps, tipRows } = require("./client-tip.cjs");
 
@@ -632,6 +632,86 @@ function ModelSection(props) {
 	);
 }
 
+// The range's five costliest sessions (most tokens on the Token metric). The
+// title opens the conversation; the share is of the range total.
+function TopSessions(props) {
+	const { top, metric, range, totals, colorIndexes, onOpenSession, t } = props;
+	if (!top || !top.rows.length) return null;
+	const isToken = metric === "token";
+	const value = function(row) { return isToken ? row.tokens : row.amount; };
+	const total = isToken ? totals.tokens : amountOf(totals.cost);
+	const shareOf = function(amount) { return total > 0 ? Math.min(1, amount / total) : 0; };
+	const rangeText = t("tr.recent").replace("%d", String(range));
+	const heading = t(isToken ? "tr.topToken" : "tr.topCost");
+	let note = t("tr.topCount").replace("%s", rangeText).replace("%d", fmtN(top.count));
+	if (top.count > top.rows.length) {
+		const topShare = shareOf(top.rows.reduce(function(sum, row) { return sum + value(row); }, 0));
+		note += " · " + t("tr.topShare").replace("%d", String(top.rows.length)).replace("%s", fmtSharePct(topShare * 100));
+	}
+	const columns = [
+		{ key: "session", label: t("tr.col.session"), cls: "c-model" },
+		{ key: "model", label: t("sess.model"), cls: "c-smodel" },
+		{ key: "dur", label: t("sess.duration"), cls: "c-dur" },
+		{ key: "tokens", label: t("kpi.tokens"), cls: "c-tokens" },
+		{ key: "cost", label: t("th.cost"), cls: "c-cost" },
+		{ key: "share", label: t("tr.col.shareRange").replace("%d", String(range)), cls: "c-share" }
+	];
+	const body = e("tbody", null, top.rows.map(function(row) {
+		const session = row.session;
+		const title = session.title || t("w.untitled");
+		const projectName = row.project.name || row.project.id;
+		const color = colorIndexes && colorIndexes.get(row.project.id);
+		const model = modelNameOnly(session);
+		const share = shareOf(value(row));
+		const day = row.date ? dayLabel(row.date, t, false) : "—";
+		const titleNode = onOpenSession ? e("button", {
+			type: "button",
+			className: "dss-tr-top-title",
+			"data-action": "tr-open-session",
+			title: t("openSession") + ": " + title,
+			"aria-label": t("openSession") + ": " + title,
+			onClick: function() { onOpenSession(session); }
+		}, title) : e("span", { title }, title);
+		return e("tr", { key: session.id, className: "dss-tr-srow", "data-session-id": session.id },
+			e("td", { className: "c-model" },
+				e("div", { className: "dss-tr-mname" },
+					e("i", { className: "dss-pdot", "data-color": Number.isInteger(color) ? String(color) : undefined }),
+					titleNode
+				),
+				e("div", { className: "dss-cell-sub" }, projectName + " · " + day)
+			),
+			e("td", { className: "c-meta" }, [projectName, row.date ? row.date.slice(5) : "—", fmtTokens(row.tokens)].join(" · ")),
+			e("td", { className: "c-smodel", title: model }, model),
+			e("td", { className: "c-dur" }, fmtDuration(sessionActiveMs(session))),
+			e("td", { className: "c-tokens" }, fmtTokens(row.tokens)),
+			e("td", { className: "c-cost" },
+				e("div", { className: "dss-cost-line" }, e("span", { className: "dss-cost-amt" }, e(CostText, { summary: row.cost, t })))
+			),
+			e("td", { className: "c-share" },
+				e("div", { className: "dss-share" },
+					e("span", { className: "dss-share-bar" }, e("i", { style: { width: (share * 100) + "%" } })),
+					e("span", { className: "dss-share-pct" }, fmtSharePct(share * 100))
+				)
+			)
+		);
+	}));
+	return e("section", { className: "dss-tr-sec dss-tr-top" },
+		e("div", { className: "dss-tr-sec-head" },
+			e("h3", null, heading),
+			e("span", { className: "dss-tr-sec-note" }, note)
+		),
+		e("div", { className: "dss-tr-mtable-wrap" },
+			e("table", { className: "dss-tr-mtable dss-tr-toptable" },
+				e("caption", { className: "dss-sr" }, heading + t("tr.listSep") + rangeText),
+				e("thead", null, e("tr", null, columns.map(function(column) {
+					return e("th", { key: column.key, scope: "col", className: column.cls }, column.label);
+				}))),
+				body
+			)
+		)
+	);
+}
+
 function TrendsView(props) {
 	const t = props.t;
 	const today = props.today;
@@ -690,6 +770,7 @@ function TrendsView(props) {
 		return sessions;
 	}, [rangeProjects, hiddenKey]);
 	const models = useMemo(function() { return modelAgg(rangeSessions); }, [rangeSessions]);
+	const top = useMemo(function() { return topSessions(rangeProjects, hidden, metric); }, [rangeProjects, hiddenKey, metric]);
 	// 颜色只按全部历史排序，不看筛选和范围：同一个模型换视图不换色。
 	const allModels = useMemo(function() {
 		const sessions = [];
@@ -778,8 +859,9 @@ function TrendsView(props) {
 			models, modelColors, metric, range, totals, sort,
 			onSort: changeSort, onSortNarrow: changeSortNarrow,
 			onOpenPricing: props.onOpenPricing, t
-		}) : null
+		}) : null,
+		e(TopSessions, { top, metric, range, totals, colorIndexes: props.colorIndexes, onOpenSession: props.onOpenSession, t })
 	);
 }
 
-module.exports = { TrendsView, TrendsTools, TrendsKpis, DailyChart, Heatmap, ModelSection };
+module.exports = { TrendsView, TrendsTools, TrendsKpis, DailyChart, Heatmap, ModelSection, TopSessions };
