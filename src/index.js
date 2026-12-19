@@ -6,6 +6,7 @@
 // 只有旧 rc6 宿主未注入这些能力时，才回退到本地 JSONL 解码器。
 
 import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
+import { stat as statFile } from "node:fs/promises";
 import { join } from "node:path";
 import pricing from "./pricing.cjs";
 import { pricingStore } from "./pricing-store.js";
@@ -14,6 +15,16 @@ import { collectAccounts, providerViews } from "./accounts.js";
 const { summarizeCostsCny, mergeCostSummariesCny } = pricing;
 import { isSupportedProjectionDomainVersion, SLOT_MINUTES, SLOT_MS, STATS_SCHEMA_VERSION, activityIntervals, basename, credentialsService, dshHome, firstString, identityFields, localDayKey, minutesOfDay, nonNegativeNumber, objectRecord, rawIdentity, readJson, readSessionProjcache } from "./host-util.js";
 const MAX_WARNINGS = 200;
+const SESSION_PROCESS_CONCURRENCY = 12;
+const PROJECTION_CACHE_AS_OF_SEQ = Symbol.for("dsh-stats.projectionCacheAsOfSeq");
+const JSONL_FILE_REVISION_RE = /^\d+:\d+:\d+:\d+:\d+$/;
+function formatJsonlFileRevision(identity) {
+	return `${identity.dev}:${identity.ino}:${identity.size}:${identity.mtimeNs}:${identity.ctimeNs}`;
+}
+function officialRevisionKey(revision, header) {
+	if (typeof revision !== "string" || !revision || !objectRecord(header)) return null;
+	return JSON.stringify([revision, header]);
+}
 // Coalesce concurrent full aggregations for the same service instance. This is
 // single-flight only (no TTL): the next call after completion always re-reads.
 const aggregateInflight = new WeakMap();
@@ -282,6 +293,10 @@ let StatsService = (() => {
 			if (projectionDomainVersion !== undefined && !isSupportedProjectionDomainVersion(projectionDomainVersion)) warnings.push({ code: "SESSION_CACHE_DOMAIN_VERSION_UNSUPPORTED", message: `projection cache domain version ${String(projectionDomainVersion)} is not supported` });
 			if (sessionsRead.ok && !objectRecord(rawSessionsTable)) warnings.push({ code: "SESSION_TABLE_SHAPE_INVALID", message: "session projection table was missing or not an object; the value was ignored" });
 			let persistedHeaders = [];
+			const persistedHeadersById = new Map();
+			const persistedSnapshotsById = new Map();
+			const sessionsService = contextService(hostCtx, "sessions");
+			const canUsePersistedRevision = !sessionQuery || typeof sessionsService?.get === "function";
 			let sessionListResolved = false;
 			// session-query owns the live-preferred logical corpus and delegates the
 			// persisted listing to the official persistence seam. Prefer it so a
@@ -290,6 +305,7 @@ let StatsService = (() => {
 				try {
 					const records = await sessionQuery.listSessions();
 					persistedHeaders = records.map((record) => record?.header).filter((header) => header && typeof header.id === "string");
+					for (const header of persistedHeaders) persistedHeadersById.set(header.id, header);
 					sessionListResolved = true;
 				} catch (error) {
 					warnings.push({ code: "OFFICIAL_SESSION_LIST_FAILED", message: error?.message || String(error) });
@@ -298,10 +314,30 @@ let StatsService = (() => {
 			if (!sessionListResolved && persistence && typeof persistence.list === "function") {
 				try {
 					const records = await persistence.list();
-					persistedHeaders = records.map((record) => record?.header || record).filter((header) => header && typeof header.id === "string");
+					for (const record of Array.isArray(records) ? records : []) {
+						const header = record?.header || record;
+						if (!header || typeof header.id !== "string") continue;
+						persistedHeaders.push(header);
+						persistedHeadersById.set(header.id, header);
+						if (objectRecord(record) && typeof record.revision === "string" && record.revision && objectRecord(record.header)) {
+							persistedSnapshotsById.set(header.id, record);
+						}
+					}
 				} catch (error) {
 					warnings.push({ code: "OFFICIAL_SESSION_LIST_FAILED", message: error?.message || String(error) });
 				}
+			} else if (sessionListResolved && canUsePersistedRevision && persistence && typeof persistence.list === "function") {
+				// One batch persistence.list() supplies every cold session's revision
+				// (and JSONL path) in O(N) instead of calling persistence.stat(id)
+				// per session, which rescans every project directory (O(N * P)).
+				try {
+					const records = await persistence.list();
+					for (const record of Array.isArray(records) ? records : []) {
+						if (!objectRecord(record) || typeof record.revision !== "string" || !record.revision || !objectRecord(record.header) || typeof record.header.id !== "string") continue;
+						persistedSnapshotsById.set(record.header.id, record);
+						if (!persistedHeadersById.has(record.header.id)) persistedHeadersById.set(record.header.id, record.header);
+					}
+				} catch { /* Fall back to per-session officialReadRevision below. */ }
 			}
 			for (const header of persistedHeaders) if (header?.id && !sessionsTable[header.id]) {
 				sessionsTable[header.id] = { identity: { id: header.id, createdAt: header.createdAt, cwd: header.cwd, parentSession: header.parentSession, seedLength: header.seedLength } };
@@ -370,37 +406,52 @@ let StatsService = (() => {
 				let cacheOnly = false;
 				let liveSession;
 				try {
-					liveSession = contextService(hostCtx, "sessions")?.get?.(sessionId);
+					liveSession = sessionsService?.get?.(sessionId);
 				} catch (error) {
 					warnings.push({ code: "OFFICIAL_LIVE_SESSION_FAILED", sessionId, message: error?.message || String(error) });
 				}
-				let revision = null;
-				try {
-					revision = await officialReadRevision(hostCtx, sessionId, warnings);
-				} catch (error) {
-					warnings.push({ code: "OFFICIAL_REVISION_FAILED", sessionId, message: error?.message || String(error) });
+				const persistedSnapshot = !liveSession && canUsePersistedRevision ? persistedSnapshotsById.get(sessionId) : null;
+				const listedRevision = persistedSnapshot ? officialRevisionKey(persistedSnapshot.revision, persistedSnapshot.header) : null;
+				let revision = listedRevision;
+				if (revision === null) {
+					try {
+						revision = await officialReadRevision(hostCtx, sessionId, warnings);
+					} catch (error) {
+						warnings.push({ code: "OFFICIAL_REVISION_FAILED", sessionId, message: error?.message || String(error) });
+					}
 				}
 				const metadataKey = JSON.stringify([projectionDomainVersion, entry?.identity]);
 				const cachedRead = readCache.entries.get(sessionId);
 				const reuseRead = revision !== null && cachedRead?.revision === revision && cachedRead.metadataKey === metadataKey &&
 					readServices.every((service, index) => service === cachedRead.services[index]);
+				let activeCacheEntry = null;
 				if (reuseRead) {
 					// `value` is a deep snapshot taken when it was cached and is never
 					// mutated by the aggregation path; reuse it instead of cloning it
 					// again on every refresh.
 					touchOfficialRead(readCache, sessionId);
-					({ info, officialSource, officialValues } = cachedRead.value);
+					activeCacheEntry = cachedRead;
+					({ info, officialSource, officialValues, cacheOnly = false } = cachedRead.value);
 					warnings.push(...cachedRead.warnings);
 				} else {
+					const staleCacheSeq = revision !== null && cachedRead?.cacheOnly && cachedRead.revision !== revision
+						? cachedRead.cacheAsOfSeq
+						: undefined;
 					forgetOfficialRead(readCache, sessionId);
-					const warningStart = warnings.length;
+					// Isolate per-session read warnings so concurrent workers never mix
+					// another session's warning into this session's cacheability check.
+					const readWarnings = [];
+					const persistedHeader = persistedHeadersById.get(sessionId) || null;
 					// Let the official cache service answer first. Its cold ladder uses the
 					// stored watermark and only replays the log suffix when necessary.
 					if (!liveSession && officialProjectionAvailable) {
 						try {
-							officialValues = await officialProjectionValues(hostCtx, null, entry, warnings, sessionId, projectionDomainVersion);
+							officialValues = await officialProjectionValues(
+								hostCtx, null, entry, readWarnings, sessionId, projectionDomainVersion,
+								{ header: persistedHeader, skipCacheSeq: staleCacheSeq }
+							);
 						} catch (error) {
-							warnings.push({ code: "OFFICIAL_PROJECTION_FAILED", sessionId, message: error?.message || String(error) });
+							readWarnings.push({ code: "OFFICIAL_PROJECTION_FAILED", sessionId, message: error?.message || String(error) });
 						}
 					}
 					const routeProjectionAvailable = objectRecord(officialValues?.statsRoute) !== null;
@@ -416,7 +467,7 @@ let StatsService = (() => {
 						// complete at that watermark, only coarser (no per-slot durations),
 						// so they are not a partial log read. Without route buckets the
 						// totals still take the projection usage fallback below.
-						info = { ...infoFromProjectionValues(officialValues, entry, warnings, sessionId), partial: false };
+						info = { ...infoFromProjectionValues(officialValues, entry, readWarnings, sessionId), partial: false };
 						if (objectRecord(officialValues?.sessionStats)) statsRow = officialValues.sessionStats;
 						const officialUsage = normalizeProjectionUsage(officialValues?.tokenUsage);
 						if (officialUsage) usageTotals = {
@@ -424,14 +475,14 @@ let StatsService = (() => {
 							cacheReadTokens: officialUsage.cacheRead, cacheWriteTokens: officialUsage.cacheWrite
 						};
 						cacheOnly = true;
-						warnings.push({ code: routeProjectionAvailable ? "OFFICIAL_ROUTE_PROJECTION_USED" : "OFFICIAL_PROJECTION_VALUES_USED", sessionId, message: routeProjectionAvailable ? "model route and token buckets came from the official projection cache" : "session statistics and token usage came from the official projection cache" });
+						readWarnings.push({ code: routeProjectionAvailable ? "OFFICIAL_ROUTE_PROJECTION_USED" : "OFFICIAL_PROJECTION_VALUES_USED", sessionId, message: routeProjectionAvailable ? "model route and token buckets came from the official projection cache" : "session statistics and token usage came from the official projection cache" });
 					} else try {
 						officialSource = await officialSessionSource(hostCtx, sessionId);
 						if (officialSource) {
 							// In-memory official events carry no legacy log budget (null limits),
 							// but a long session still yields to the host between batches.
 							info = await deriveSessionInfoAsync(officialSource.events, officialSource.header, { inheritedEventCount: officialSource.inheritedEventCount }, null);
-							if (!officialValues) officialValues = await officialProjectionValues(hostCtx, officialSource, entry, warnings, sessionId, projectionDomainVersion);
+							if (!officialValues) officialValues = await officialProjectionValues(hostCtx, officialSource, entry, readWarnings, sessionId, projectionDomainVersion);
 							if (objectRecord(officialValues?.sessionStats)) statsRow = officialValues.sessionStats;
 							const officialUsage = normalizeProjectionUsage(officialValues?.tokenUsage);
 							if (officialUsage) usageTotals = {
@@ -441,7 +492,7 @@ let StatsService = (() => {
 						}
 					} catch (error) {
 						const message = error?.message || String(error);
-						warnings.push({ code: isLegacyDescriptorError(error) ? "OFFICIAL_LEGACY_DESCRIPTOR" : "OFFICIAL_PERSISTENCE_FAILED", sessionId, message });
+						readWarnings.push({ code: isLegacyDescriptorError(error) ? "OFFICIAL_LEGACY_DESCRIPTOR" : "OFFICIAL_PERSISTENCE_FAILED", sessionId, message });
 						if (officialSource && !info) {
 							const fallbackParent = firstString(entry?.identity?.parentSession);
 							const fallbackSeed = Number.isSafeInteger(entry?.identity?.seedLength) && entry.identity.seedLength >= 0 ? entry.identity.seedLength : null;
@@ -454,25 +505,53 @@ let StatsService = (() => {
 							};
 						}
 					}
-					if (revision !== null && officialSource && info && !info.partial && !info.stale &&
-						warnings.slice(warningStart).every(row => row.code.startsWith("OFFICIAL_") && row.code.endsWith("_USED"))) {
-						const afterRevision = await officialReadRevision(hostCtx, sessionId, warnings);
-						// Keep only the projection fields this aggregate reads: a host
-						// may mount other projections whose values are much larger.
+					if (revision !== null && (officialSource || cacheOnly) && info && !info.partial && !info.stale &&
+						readWarnings.every(row => row.code.startsWith("OFFICIAL_") && row.code.endsWith("_USED"))) {
+						let afterRevision = null;
+						if (cacheOnly) {
+							// Zero-I/O cache reads did not perform an async log read; the
+							// listed revision is already the authoritative observation.
+							afterRevision = revision;
+						} else if (listedRevision !== null && persistedSnapshot?.formatStatus === "current" &&
+							persistedSnapshot?.location?.kind === "jsonl" && typeof persistedSnapshot.location.path === "string" &&
+							JSONL_FILE_REVISION_RE.test(persistedSnapshot.revision)) {
+							// Verify the opened JSONL file did not change during the read
+							// with one direct stat() instead of rescanning all project dirs.
+							try {
+								const observed = await statFile(persistedSnapshot.location.path, { bigint: true });
+								if (formatJsonlFileRevision(observed) === persistedSnapshot.revision) afterRevision = revision;
+							} catch {
+								afterRevision = null;
+							}
+						} else {
+							try {
+								afterRevision = await officialReadRevision(hostCtx, sessionId, readWarnings);
+							} catch (error) {
+								readWarnings.push({ code: "OFFICIAL_REVISION_FAILED", sessionId, message: error?.message || String(error) });
+							}
+						}
+						// Keep only the metadata/summary projection fields read after
+						// cache reuse; `statsRoute` is already normalized into `info`.
 						const cachedValues = officialValues && {
 							sessionStats: officialValues.sessionStats, tokenUsage: officialValues.tokenUsage,
-							statsRoute: officialValues.statsRoute, sessionListMetadata: officialValues.sessionListMetadata,
+							sessionListMetadata: officialValues.sessionListMetadata,
 							title: officialValues.title
 						};
-						if (afterRevision === revision) rememberOfficialRead(readCache, sessionId, {
-							revision, metadataKey, services: readServices,
-							bytes: sessionInfoBytes(info) + (JSON.stringify(cachedValues) || "").length + 512,
-							warnings: warnings.slice(warningStart).map(row => ({ ...row })),
-							value: structuredClone({ info, officialValues: cachedValues, officialSource: {
-								header: officialSource.header, source: officialSource.source, inheritedEventCount: officialSource.inheritedEventCount
-							} })
-						});
+						if (afterRevision === revision) {
+							rememberOfficialRead(readCache, sessionId, {
+								revision, metadataKey, services: readServices,
+								cacheOnly,
+								cacheAsOfSeq: officialValues?.[PROJECTION_CACHE_AS_OF_SEQ],
+								bytes: sessionInfoBytes(info) + (JSON.stringify(cachedValues) || "").length + 512,
+								warnings: readWarnings.map(row => ({ ...row })),
+								value: structuredClone({ info, officialValues: cachedValues, cacheOnly, officialSource: officialSource ? {
+									header: officialSource.header, source: officialSource.source, inheritedEventCount: officialSource.inheritedEventCount
+								} : null })
+							});
+							activeCacheEntry = readCache.entries.get(sessionId) || null;
+						}
 					}
+					warnings.push(...readWarnings);
 				}
 				if (officialSource && !info) {
 					const fallbackParent = firstString(entry?.identity?.parentSession);
@@ -667,12 +746,24 @@ let StatsService = (() => {
 				const updatedTimes = [info.lastTime, lastPromptAt, createdAt]
 					.filter((value) => Number.isFinite(value) && value >= 0);
 				const updatedAt = updatedTimes.length > 0 ? Math.max(...updatedTimes) : null;
-				const perSlotUsage = usedProjectionUsage && updatedAt !== null
-					? [projectionSlotUsage(info, projectionUsage, updatedAt, priceEngine)]
-					: slotUsages(info.usages, priceEngine);
-				const modelUsage = modelUsages(perSlotUsage);
+				const derivedKey = !overridePricing
+					? pricingFingerprint + "\u0000" + (usedProjectionUsage ? JSON.stringify([updatedAt, projectionUsage]) : "u")
+					: null;
+				const cachedDerived = activeCacheEntry && derivedKey !== null && activeCacheEntry.derived?.key === derivedKey
+					? activeCacheEntry.derived
+					: null;
+				const perSlotUsage = cachedDerived ? cachedDerived.perSlotUsage
+					: usedProjectionUsage && updatedAt !== null
+						? [projectionSlotUsage(info, projectionUsage, updatedAt, priceEngine)]
+						: slotUsages(info.usages, priceEngine);
+				const modelUsage = cachedDerived ? cachedDerived.modelUsage : modelUsages(perSlotUsage);
 				const primaryIdentity = rawIdentity(info.providerId, info.model, info.accountType, updatedAt);
-				const sessionCost = summarizeCostsCny(perSlotUsage.map((row) => row.cost));
+				const sessionCost = cachedDerived ? cachedDerived.sessionCost : summarizeCostsCny(perSlotUsage.map((row) => row.cost));
+				const slots = cachedDerived ? cachedDerived.slots : slotDurations(info.activityTimes ?? info.times);
+				const intervals = cachedDerived ? cachedDerived.intervals : activityIntervals(info.activityTimes ?? info.times);
+				if (activeCacheEntry && derivedKey !== null && !cachedDerived) {
+					activeCacheEntry.derived = { key: derivedKey, perSlotUsage, modelUsage, sessionCost, slots, intervals };
+				}
 				const session = {
 					id: sessionId,
 					title: title ?? null,
@@ -691,40 +782,62 @@ let StatsService = (() => {
 					calls: info.usages.reduce((sum, usage) => sum + (usage.count ?? 1), 0),
 					stats: raw,
 					durMs: raw.llmMs + raw.toolMs,
-					slots: slotDurations(info.activityTimes ?? info.times),
+					slots,
 					slotStats: info.slotStats || [],
 					slotUsage: perSlotUsage,
 						quality: info.stale ? "stale" : (info.partial || info.missing || info.unavailable || usedProjectionUsage || projectionInvalid) ? "partial" : "exact",
 					cwd
 				};
-				Object.defineProperty(session, "_intervals", { value: activityIntervals(info.activityTimes ?? info.times), enumerable: false });
+				Object.defineProperty(session, "_intervals", { value: intervals, enumerable: false });
 				return session;
 			};
-				const processSessions = async (sessionIds, cwdFallback, limit = 4) => {
-					const ids = Array.isArray(sessionIds) ? sessionIds : [];
-					const results = new Array(ids.length);
+				const processTasks = async (tasks, limit = SESSION_PROCESS_CONCURRENCY) => {
+					const results = new Array(tasks.length);
 					let cursor = 0;
 					const worker = async () => {
 						for (;;) {
 							const index = cursor++;
-							if (index >= ids.length) return;
-							results[index] = await processSession(ids[index], cwdFallback);
+							if (index >= tasks.length) return;
+							const task = tasks[index];
+							results[index] = await processSession(task.sessionId, task.cwdFallback);
 						}
 					};
-					const workers = Math.min(Math.max(1, limit), ids.length);
+					const workers = Math.min(Math.max(1, limit), tasks.length);
 					await Promise.all(Array.from({ length: workers }, () => worker()));
 					return results;
 				};
 
-				const projects = [];
+				// Collect all owned and stray session tasks up front so small
+				// workspaces share the same bounded worker pool instead of
+				// serializing one workspace at a time.
+				const tasks = [];
+				const workspaceSlices = [];
 				for (const { wsId, ws, sessionIds } of workspaceEntries) {
+					const start = tasks.length;
+					for (const sessionId of sessionIds) {
+						if (ownerBySession.get(sessionId) !== wsId) continue;
+						seen.add(sessionId);
+						tasks.push({ sessionId, cwdFallback: ws.path });
+					}
+					workspaceSlices.push({ wsId, ws, start, end: tasks.length });
+				}
+				const strayStart = tasks.length;
+				for (const sessionId of Object.keys(sessionsTable)) {
+					if (seen.has(sessionId)) continue;
+					seen.add(sessionId);
+					tasks.push({ sessionId, cwdFallback: null });
+				}
+				const processed = await processTasks(tasks);
+
+				const projects = [];
+				for (const { wsId, ws, start, end } of workspaceSlices) {
 				const sessions = [];
 				const agg = emptyRaw();
 				let lastActiveAt = null;
 				let subagentCount = 0;
 
-					const ownedIds = sessionIds.filter((sessionId) => ownerBySession.get(sessionId) === wsId);
-					for (const s of await processSessions(ownedIds, ws.path)) {
+					for (let index = start; index < end; index++) {
+						const s = processed[index];
 						if (!s || s.blank) continue;
 					addRaw(agg, s.stats);
 					sessions.push(s);
@@ -749,8 +862,8 @@ let StatsService = (() => {
 			// 未归入任何工作区的会话：按 cwd 分组兜底（与客户端近似模式一致）；
 				// cwd 与已有项目路径相同时合并进去，避免出现两个同名项目。
 				const strayByCwd = new Map();
-				const strayIds = Object.keys(sessionsTable).filter((sessionId) => !seen.has(sessionId));
-				for (const s of await processSessions(strayIds, null)) {
+				for (let index = strayStart; index < processed.length; index++) {
+					const s = processed[index];
 					if (!s || s.blank) continue;
 				const cwd = s.cwd || "(uncategorized)";
 				if (!strayByCwd.has(cwd)) strayByCwd.set(cwd, []);

@@ -459,6 +459,24 @@ function routeProjectionView(state) {
 	return view;
 }
 
+// Only the projection units this plugin actually reads; passing this list to
+// 0.3.0's getProjections / getProjectionsFromCache prevents DSH from lazily
+// refolding dozens of unrelated host projections over every cold log. When the
+// log events are already in hand (live or opened sessionData), routes are
+// derived directly from the events so DSH does not need to refold `statsRoute`
+// from seq 0 over CLI logs that were never checkpointed with this plugin.
+const STATS_METADATA_PROJECTION_KEYS = Object.freeze([
+	"sessionStats",
+	"tokenUsage",
+	"sessionListMetadata",
+	"title"
+]);
+const STATS_PROJECTION_KEYS = Object.freeze([
+	"statsRoute",
+	...STATS_METADATA_PROJECTION_KEYS
+]);
+const PROJECTION_CACHE_AS_OF_SEQ = Symbol.for("dsh-stats.projectionCacheAsOfSeq");
+
 const STATS_ROUTE_PROJECTION = Object.freeze({
 	key: "statsRoute",
 	stateVersion: 3,
@@ -815,7 +833,7 @@ function projectionCutValues(cut, source, warnings, sessionId) {
 	return kept;
 }
 
-async function officialProjectionValues(ctx, source, entry, warnings, sessionId, domainVersion) {
+async function officialProjectionValues(ctx, source, entry, warnings, sessionId, domainVersion, options = null) {
 	const projections = contextService(ctx, "sessionProjections");
 	const projectionCache = contextService(ctx, "sessionProjectionCache");
 	try {
@@ -826,10 +844,53 @@ async function officialProjectionValues(ctx, source, entry, warnings, sessionId,
 		const readCut = typeof projections?.getProjections === "function" ? projections.getProjections
 			: typeof projections?.snapshot === "function" ? projections.snapshot : null;
 		if (source?.source === "live" && source.liveSession && readCut) {
-			return readCut.call(projections, source.liveSession)?.values || null;
+			return readCut.call(projections, source.liveSession, STATS_METADATA_PROJECTION_KEYS)?.values || null;
 		}
 		if (source?.sessionData && typeof projections?.getProjections === "function") {
-			return projectionCutValues(projections.getProjections(source.sessionData), source, warnings, sessionId);
+			return projectionCutValues(projections.getProjections(source.sessionData, STATS_METADATA_PROJECTION_KEYS), source, warnings, sessionId);
+		}
+		// 0.3.0 zero-I/O cache read: serve already-checkpointed cold sessions
+		// directly from the in-memory projection cache without opening or
+		// decompressing their event logs. Only accept an unseeded cut that
+		// carries a healthy, up-to-date statsRoute row: DSH's official
+		// sessionStats folds inherited fork prefixes without excluding them
+		// (unseeded subagents have `isSeeded: false` and 0 inherited events so
+		// they are safe), and CLI sessions run without this plugin lack
+		// statsRoute, so both fall through to sessionData.open once and are
+		// then cached by revision.
+		if (!source && typeof projections?.getProjectionsFromCache === "function") {
+			const header = objectRecord(options?.header);
+			const headerSeeded = (Number.isSafeInteger(header?.seedLength) && header.seedLength > 0)
+				|| (Number.isSafeInteger(header?.inheritedEventCount) && header.inheritedEventCount > 0);
+			if (header && typeof header.id === "string" && Number.isSafeInteger(header.version) && Number.isFinite(header.createdAt) && header.isSeeded === false && !headerSeeded) {
+				const cut = projections.getProjectionsFromCache(header, STATS_PROJECTION_KEYS);
+				const values = objectRecord(cut?.values);
+				const meta = objectRecord(cut?.meta);
+				const route = objectRecord(values?.statsRoute);
+				const routeSeeded = (Number.isSafeInteger(route?.inheritedEventCount) && route.inheritedEventCount > 0)
+					|| (Number.isSafeInteger(route?.seedLength) && route.seedLength > 0);
+				const routeSeq = meta?.statsRoute?.seq;
+				const routeStopped = meta?.statsRoute?.error === true;
+				const routeBehind = Number.isSafeInteger(routeSeq) && ["tokenUsage", "sessionStats"].some((key) => {
+					const otherSeq = meta?.[key]?.seq;
+					return Number.isSafeInteger(otherSeq) && otherSeq > routeSeq;
+				});
+				const staleExternalWrite = options?.skipCacheSeq !== undefined && cut?.asOfSeq === options.skipCacheSeq;
+				if (values && route && !routeSeeded && !routeStopped && !routeBehind && !staleExternalWrite) {
+					const lifecycleMismatch = projectionLifecycleMismatch(route, entry?.identity, header);
+					if (lifecycleMismatch) {
+						warnings.push({ code: "SESSION_CACHE_LIFECYCLE_MISMATCH", sessionId, message: `official projection snapshot ${lifecycleMismatch} did not match the session lifecycle` });
+					} else {
+						const kept = {};
+						for (const [key, value] of Object.entries(values)) {
+							if (meta?.[key]?.error === true) continue;
+							kept[key] = value;
+						}
+						if (cut?.asOfSeq !== undefined) Object.defineProperty(kept, PROJECTION_CACHE_AS_OF_SEQ, { value: cut.asOfSeq, enumerable: false });
+						return kept;
+					}
+				}
+			}
 		}
 		// The shipped projection-cache service owns the cache identity, version,
 		// watermark and stale-log recovery rules. Prefer its cold-read ladder when
@@ -1050,4 +1111,4 @@ async function sessionInfo(home, sessionId) {
 	return info;
 }
 
-export { OFFICIAL_READ_LIMITS, SESSION_CACHE_LIMITS, STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, deriveSessionInfoFromEvents, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, touchOfficialRead };
+export { OFFICIAL_READ_LIMITS, SESSION_CACHE_LIMITS, STATS_METADATA_PROJECTION_KEYS, STATS_PROJECTION_KEYS, STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, deriveSessionInfoFromEvents, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, touchOfficialRead };

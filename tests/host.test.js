@@ -8,7 +8,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import pricing from '../src/pricing.cjs';
 import { pricingStore } from '../src/pricing-store.js';
 import { StatsService, fetchDeepSeekBalance } from '../src/index.js';
-import { OFFICIAL_READ_LIMITS, infoFromProjectionValues, sessionInfo } from '../src/host-sessions.js';
+import { OFFICIAL_READ_LIMITS, STATS_METADATA_PROJECTION_KEYS, STATS_PROJECTION_KEYS, infoFromProjectionValues, sessionInfo } from '../src/host-sessions.js';
 import { readJson, readSessionProjcache, scanZstdFrames } from '../src/host-util.js';
 import { LEGACY_LOG_LIMITS } from '../src/host-log.js';
 import { TYPERT } from '../src/typert-host.js';
@@ -615,7 +615,7 @@ test.each(['used', 'stopped', 'behind'])('0.3.0 cold sessions read through sessi
 		sessionProjections: { getProjections },
 	} });
 	const session = result.projects[0].sessions[0];
-	expect(getProjections).toHaveBeenCalledWith(data);
+	expect(getProjections).toHaveBeenCalledWith(data, STATS_METADATA_PROJECTION_KEYS);
 	expect(close).toHaveBeenCalledOnce();
 	expect(readSession).not.toHaveBeenCalled();
 	expect(result.meta.warnings).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'OFFICIAL_SOURCE_USED', sessionId: 'cold', message: 'session events loaded through sessionData' })]));
@@ -643,9 +643,389 @@ test('live sessions read projections through getProjections when the deprecated 
 		sessions: { get: (id) => id === 'live' ? live : undefined },
 		sessionProjections: { getProjections, snapshot },
 	} });
-	expect(getProjections).toHaveBeenCalledWith(live);
+	expect(getProjections).toHaveBeenCalledWith(live, STATS_METADATA_PROJECTION_KEYS);
 	expect(snapshot).not.toHaveBeenCalled();
 	expect(result.projects[0].sessions[0].stats).toMatchObject({ uncached: 5, output: 1 });
+});
+
+test('0.3.0 cold sessions with cached statsRoute read zero-I/O without opening logs or calling per-session stat', async () => {
+	const now = Date.parse('2026-12-12T12:00:00+08:00');
+	fixture({});
+	const header = { id: 'zero-io', cwd: '/tmp/fixture', createdAt: now, version: 4, isSeeded: false };
+	const routeCut = {
+		asOfSeq: 12,
+		values: {
+			title: 'Cached 0.3.0 session',
+			sessionListMetadata: { blank: false, lastPromptAt: now + 500 },
+			sessionStats: { turns: 2, steps: 3, llmMs: 1200, toolMs: 300, ttftMs: 400, ttftSteps: 2, decodeMs: 800, decodeTokens: 200 },
+			tokenUsage: { uncachedInputTokens: 1000, outputTokens: 200, cacheReadTokens: 5000, cacheWriteTokens: 0 },
+			statsRoute: {
+				origin: null, parentSession: null, seedLength: null, inheritedEventCount: 0,
+				current: { providerId: 'deepseek', model: 'deepseek-v4-flash', accountType: 'api', serviceTier: 'standard' },
+				routes: [{
+					providerId: 'deepseek', model: 'deepseek-v4-flash', accountType: 'api', serviceTier: 'standard',
+					slot: Math.floor(now / (30 * 60 * 1000)), time: now + 500, contextTokens: 6000, count: 1,
+					uncached: 1000, output: 200, cacheRead: 5000, cacheWrite: 0, reasoning: 0,
+				}],
+			},
+		},
+		meta: {
+			statsRoute: { seq: 12, stateVersion: 3, registered: true, error: false },
+			sessionStats: { seq: 12, stateVersion: 1, registered: true, error: false },
+			tokenUsage: { seq: 12, stateVersion: 2, registered: true, error: false },
+		},
+	};
+	const open = vi.fn(async () => { throw new Error('sessionData.open must not run when cache has statsRoute'); });
+	const stat = vi.fn(async () => { throw new Error('persistence.stat must not run when list() supplies revision'); });
+	const getProjectionsFromCache = vi.fn(() => routeCut);
+	const owner = { ctx: {
+		workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['zero-io'] }] },
+		sessions: { get: () => undefined },
+		sessionQuery: { listSessions: async () => [{ header, live: false, persisted: true, formatStatus: 'current' }] },
+		sessionPersistence: {
+			list: async () => [{ header, revision: 'rev-1', formatStatus: 'current' }],
+			stat,
+		},
+		sessionData: { open },
+		sessionProjections: { getProjections: vi.fn(), getProjectionsFromCache },
+	} };
+
+	const first = await StatsService.prototype.aggregate.call(owner);
+	expect(open).not.toHaveBeenCalled();
+	expect(stat).not.toHaveBeenCalled();
+	expect(getProjectionsFromCache).toHaveBeenCalledTimes(1);
+	expect(getProjectionsFromCache).toHaveBeenCalledWith(header, STATS_PROJECTION_KEYS);
+	const session = first.projects[0].sessions[0];
+	expect(session).toMatchObject({
+		id: 'zero-io', title: 'Cached 0.3.0 session', quality: 'exact',
+		model: 'deepseek-v4-flash', providerId: 'deepseek', calls: 1,
+		stats: { turns: 2, steps: 3, llmMs: 1200, toolMs: 300, uncached: 1000, output: 200, cacheRead: 5000 },
+	});
+	expect(first.meta.degraded).toBe(false);
+	expect(first.meta.warnings).toEqual(expect.arrayContaining([
+		expect.objectContaining({ code: 'OFFICIAL_ROUTE_PROJECTION_USED', sessionId: 'zero-io' }),
+	]));
+
+	// Second call with unchanged revision reuses officialReadCache without re-invoking getProjectionsFromCache.
+	const second = await StatsService.prototype.aggregate.call(owner);
+	expect(getProjectionsFromCache).toHaveBeenCalledTimes(1);
+	expect(open).not.toHaveBeenCalled();
+	expect(stat).not.toHaveBeenCalled();
+	expect(second.projects).toEqual(first.projects);
+	TYPERT.invocations.find((invocation) => invocation.method === 'aggregate').result.schema.parse(first);
+});
+
+test.each(['missing-route', 'behind-route', 'stopped-route'])('0.3.0 cold session falls back to sessionData.open when cached statsRoute is unusable (%s)', async (reason) => {
+	const now = Date.parse('2026-12-12T12:30:00+08:00');
+	fixture({});
+	const header = { id: 'cli-sess', cwd: '/tmp/fixture', createdAt: now, version: 4, isSeeded: false };
+	const events = [
+		{ type: 'step/start', seq: 0, time: now, data: { turn: 1, step: 0 } },
+		{ type: 'assistant/message', seq: 1, time: now + 150, data: { turn: 1, step: 0,
+			usage: { inputTokens: 800, outputTokens: 120 },
+			message: { source: { provider: 'deepseek', model: 'deepseek-v4-flash' } } } },
+		{ type: 'step/end', seq: 2, time: now + 200, data: { turn: 1, step: 0 } },
+	];
+	const routeStub = {
+		origin: null, parentSession: null, seedLength: null, inheritedEventCount: 0,
+		current: { providerId: 'deepseek', model: 'deepseek-v4-flash', accountType: 'api', serviceTier: 'standard' },
+		routes: [],
+	};
+	const cachedCut = {
+		asOfSeq: reason === 'behind-route' ? 1 : 2,
+		values: {
+			tokenUsage: { uncachedInputTokens: 800, outputTokens: 120, cacheReadTokens: 0, cacheWriteTokens: 0 },
+			...(reason === 'missing-route' ? {} : { statsRoute: routeStub }),
+		},
+		meta: {
+			tokenUsage: { seq: 2, stateVersion: 2, registered: true, error: false },
+			...(reason === 'missing-route' ? {} : {
+				statsRoute: { seq: reason === 'behind-route' ? 1 : 2, stateVersion: 3, registered: true, error: reason === 'stopped-route' },
+			}),
+		},
+	};
+	const data = { header, inheritedEventCount: 0, readEvents: async () => events, close: vi.fn(async () => {}) };
+	const open = vi.fn(async () => data);
+	const getProjections = vi.fn(() => ({ asOfSeq: 2, values: { title: 'CLI session' }, meta: {} }));
+	const result = await StatsService.prototype.aggregate.call({ ctx: {
+		workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['cli-sess'] }] },
+		sessions: { get: () => undefined },
+		sessionPersistence: { list: async () => [{ header, revision: 'r1', formatStatus: 'current' }] },
+		sessionData: { open },
+		sessionProjections: { getProjections, getProjectionsFromCache: vi.fn(() => cachedCut) },
+	} });
+	expect(open).toHaveBeenCalledTimes(1);
+	expect(getProjections).toHaveBeenCalledWith(data, STATS_METADATA_PROJECTION_KEYS);
+	expect(result.projects[0].sessions[0]).toMatchObject({
+		id: 'cli-sess', title: 'CLI session', quality: 'exact',
+		model: 'deepseek-v4-flash', stats: { turns: 1, steps: 1, uncached: 800, output: 120 },
+	});
+});
+
+test('0.3.0 external file revision change bypasses stale in-memory projection cache when asOfSeq did not advance', async () => {
+	const now = Date.parse('2026-12-12T13:00:00+08:00');
+	const home = fixture({});
+	const logPath = join(home, 'ext.v4.jsonl');
+	writeFileSync(logPath, JSON.stringify({ type: 'session', time: now }) + '\n');
+	const statRev = async () => {
+		const st = await fs.promises.stat(logPath, { bigint: true });
+		return `${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`;
+	};
+	const header = { id: 'ext', cwd: '/tmp/fixture', createdAt: now, version: 4, isSeeded: false };
+	let currentRev = await statRev();
+	const staleCut = {
+		asOfSeq: 5,
+		values: {
+			sessionStats: { turns: 1, steps: 1, llmMs: 100, toolMs: 0, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0 },
+			tokenUsage: { uncachedInputTokens: 100, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 },
+			statsRoute: {
+				origin: null, parentSession: null, seedLength: null, inheritedEventCount: 0,
+				current: { providerId: 'deepseek', model: 'deepseek-v4-flash', accountType: 'api', serviceTier: 'standard' },
+				routes: [{
+					providerId: 'deepseek', model: 'deepseek-v4-flash', accountType: 'api', serviceTier: 'standard',
+					slot: Math.floor(now / (30 * 60 * 1000)), time: now + 100, contextTokens: 100, count: 1,
+					uncached: 100, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0,
+				}],
+			},
+		},
+		meta: { statsRoute: { seq: 5, stateVersion: 3, registered: true, error: false } },
+	};
+	const freshEvents = [
+		{ type: 'assistant/message', seq: 0, time: now + 200, data: { turn: 1, step: 0,
+			usage: { inputTokens: 500, outputTokens: 50 },
+			message: { source: { provider: 'deepseek', model: 'deepseek-v4-flash' } } } },
+	];
+	const open = vi.fn(async () => ({ header, inheritedEventCount: 0, readEvents: async () => freshEvents, close: async () => {} }));
+	const stat = vi.fn(async () => { throw new Error('direct file stat must avoid per-session persistence.stat'); });
+	const owner = { ctx: {
+		workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['ext'] }] },
+		sessions: { get: () => undefined },
+		sessionPersistence: {
+			list: async () => [{ header, revision: currentRev, formatStatus: 'current', location: { kind: 'jsonl', path: logPath } }],
+			stat,
+		},
+		sessionData: { open },
+		sessionProjections: {
+			getProjections: () => ({ asOfSeq: 0, values: {}, meta: {} }),
+			getProjectionsFromCache: () => staleCut,
+		},
+	} };
+
+	// First scan accepts the zero-I/O cache cut.
+	const first = await StatsService.prototype.aggregate.call(owner);
+	expect(open).not.toHaveBeenCalled();
+	expect(first.projects[0].sessions[0].stats).toMatchObject({ uncached: 100, output: 10 });
+
+	// Simulate an external CLI process appending to the log on disk while the
+	// desktop host's in-memory projection cache still holds asOfSeq=5.
+	writeFileSync(logPath, '{"type":"session","time":' + now + '}\n{"type":"turn/start","seq":0}\n');
+	currentRev = await statRev();
+	const second = await StatsService.prototype.aggregate.call(owner);
+	expect(open).toHaveBeenCalledTimes(1);
+	expect(stat).not.toHaveBeenCalled();
+	expect(second.projects[0].sessions[0].stats).toMatchObject({ uncached: 500, output: 50 });
+
+	// Third scan with unchanged updated revision reuses the newly cached log read.
+	const third = await StatsService.prototype.aggregate.call(owner);
+	expect(open).toHaveBeenCalledTimes(1);
+	expect(stat).not.toHaveBeenCalled();
+	expect(third.projects[0].sessions[0].stats).toMatchObject({ uncached: 500, output: 50 });
+});
+
+test('0.3.0 direct JSONL file stat rejects caching when the log mutates mid-read', async () => {
+	const now = Date.parse('2026-12-12T13:30:00+08:00');
+	const home = fixture({});
+	const logPath = join(home, 'race.v4.jsonl');
+	writeFileSync(logPath, JSON.stringify({ type: 'session', time: now }) + '\n');
+	const statRev = async () => {
+		const st = await fs.promises.stat(logPath, { bigint: true });
+		return `${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`;
+	};
+	const header = { id: 'race', cwd: '/tmp/fixture', createdAt: now, version: 4, isSeeded: false };
+	const initialRev = await statRev();
+	let mutated = false;
+	const open = vi.fn(async () => {
+		if (!mutated) {
+			mutated = true;
+			writeFileSync(logPath, '{"type":"session","time":' + now + '}\n{"type":"turn/start","seq":0}\n');
+		}
+		return { header, inheritedEventCount: 0, readEvents: async () => [], close: async () => {} };
+	});
+	const stat = vi.fn(async () => { throw new Error('persistence.stat must not be called for current JSONL files'); });
+	const owner = { ctx: {
+		workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['race'] }] },
+		sessions: { get: () => undefined },
+		sessionPersistence: {
+			list: async () => [{ header, revision: initialRev, formatStatus: 'current', location: { kind: 'jsonl', path: logPath } }],
+			stat,
+		},
+		sessionData: { open },
+		sessionProjections: { getProjections: () => ({ asOfSeq: -1, values: {}, meta: {} }), getProjectionsFromCache: () => undefined },
+	} };
+
+	await StatsService.prototype.aggregate.call(owner);
+	await StatsService.prototype.aggregate.call(owner);
+	expect(open).toHaveBeenCalledTimes(2);
+	expect(stat).not.toHaveBeenCalled();
+});
+
+test('persistence.list revisions stay disabled when sessionQuery is mounted without a live sessions registry', async () => {
+	const now = Date.parse('2026-12-12T14:00:00+08:00');
+	fixture({});
+	const header = { id: 'unversioned', cwd: '/tmp/fixture', createdAt: now, version: 4, isSeeded: false };
+	const readSession = vi.fn(async () => ({ header, inheritedEventCount: 0, events: [] }));
+	const list = vi.fn(async () => [{ header, revision: 'r1', formatStatus: 'current' }]);
+	const owner = { ctx: {
+		workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['unversioned'] }] },
+		sessionQuery: { listSessions: async () => [{ header }], readSession },
+		sessionPersistence: { list },
+	} };
+
+	await StatsService.prototype.aggregate.call(owner);
+	await StatsService.prototype.aggregate.call(owner);
+	expect(readSession).toHaveBeenCalledTimes(2);
+	expect(list).not.toHaveBeenCalled();
+});
+
+test('0.3.0 seeded fork sessions bypass zero-I/O cache so inherited turns and timings are excluded', async () => {
+	const now = Date.parse('2026-12-12T14:30:00+08:00');
+	fixture({});
+	const header = { id: 'fork-child', cwd: '/tmp/fixture', createdAt: now, version: 4, isSeeded: true, parentSession: 'fork-parent' };
+	const events = [
+		// Inherited parent turn (seq 0..2)
+		{ type: 'step/start', seq: 0, time: now, data: { turn: 1, step: 0 } },
+		{ type: 'assistant/message', seq: 1, time: now + 500, data: { turn: 1, step: 0,
+			usage: { inputTokens: 9999, outputTokens: 999 },
+			message: { source: { provider: 'deepseek', model: 'deepseek-v4-flash' } } } },
+		{ type: 'step/end', seq: 2, time: now + 500, data: { turn: 1, step: 0 } },
+		{ type: 'session/end-seed', seq: 3, time: now + 501, data: { inherited: true } },
+		// Child's own turn (seq 4..6)
+		{ type: 'step/start', seq: 4, time: now + 1000, data: { turn: 2, step: 0 } },
+		{ type: 'assistant/message', seq: 5, time: now + 1200, data: { turn: 2, step: 0,
+			usage: { inputTokens: 300, outputTokens: 30 },
+			message: { source: { provider: 'deepseek', model: 'deepseek-v4-flash' } } } },
+		{ type: 'step/end', seq: 6, time: now + 1200, data: { turn: 2, step: 0 } },
+	];
+	const getProjectionsFromCache = vi.fn(() => ({
+		asOfSeq: 6,
+		values: {
+			// Official sessionStats includes the inherited parent turn (turns: 2, llmMs: 700).
+			sessionStats: { turns: 2, steps: 2, llmMs: 700, toolMs: 0, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0 },
+			statsRoute: {
+				origin: null, parentSession: 'fork-parent', seedLength: null, inheritedEventCount: 4,
+				current: { providerId: 'deepseek', model: 'deepseek-v4-flash', accountType: 'api', serviceTier: 'standard' },
+				routes: [{
+					providerId: 'deepseek', model: 'deepseek-v4-flash', accountType: 'api', serviceTier: 'standard',
+					slot: Math.floor((now + 1200) / (30 * 60 * 1000)), time: now + 1200, contextTokens: 300, count: 1,
+					uncached: 300, output: 30, cacheRead: 0, cacheWrite: 0, reasoning: 0,
+				}],
+			},
+		},
+		meta: { statsRoute: { seq: 6, stateVersion: 3, registered: true, error: false } },
+	}));
+	const open = vi.fn(async () => ({ header, inheritedEventCount: 4, readEvents: async () => events, close: async () => {} }));
+	const result = await StatsService.prototype.aggregate.call({ ctx: {
+		workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['fork-child'] }] },
+		sessions: { get: () => undefined },
+		sessionPersistence: { list: async () => [{ header, revision: 'r1', formatStatus: 'current' }] },
+		sessionData: { open },
+		sessionProjections: {
+			getProjections: () => ({ asOfSeq: 6, values: {}, meta: {} }),
+			getProjectionsFromCache,
+		},
+	} });
+	expect(getProjectionsFromCache).not.toHaveBeenCalled();
+	expect(open).toHaveBeenCalledTimes(1);
+	expect(result.projects[0].sessions[0].stats).toMatchObject({ turns: 1, steps: 1, llmMs: 200, uncached: 300, output: 30 });
+});
+
+test('0.3.0 unseeded subagent sessions use zero-I/O cache while preserving parent attribution', async () => {
+	const now = Date.parse('2026-12-12T14:45:00+08:00');
+	fixture({});
+	const header = { id: 'sub-child', cwd: '/tmp/fixture', createdAt: now, version: 4, isSeeded: false, parentSession: 'root-parent', delegationDepth: 1 };
+	const getProjectionsFromCache = vi.fn(() => ({
+		asOfSeq: 8,
+		values: {
+			title: 'Subagent task',
+			sessionListMetadata: { blank: false, lastPromptAt: now + 400 },
+			sessionStats: { turns: 1, steps: 2, llmMs: 400, toolMs: 50, ttftMs: 100, ttftSteps: 1, decodeMs: 300, decodeTokens: 80 },
+			tokenUsage: { uncachedInputTokens: 400, outputTokens: 80, cacheReadTokens: 1200, cacheWriteTokens: 0 },
+			statsRoute: {
+				origin: 'subagent', parentSession: 'root-parent', seedLength: null, inheritedEventCount: 0,
+				current: { providerId: 'deepseek', model: 'deepseek-v4-flash', accountType: 'api', serviceTier: 'standard' },
+				routes: [{
+					providerId: 'deepseek', model: 'deepseek-v4-flash', accountType: 'api', serviceTier: 'standard',
+					slot: Math.floor((now + 400) / (30 * 60 * 1000)), time: now + 400, contextTokens: 1600, count: 1,
+					uncached: 400, output: 80, cacheRead: 1200, cacheWrite: 0, reasoning: 0,
+				}],
+			},
+		},
+		meta: { statsRoute: { seq: 8, stateVersion: 3, registered: true, error: false } },
+	}));
+	const open = vi.fn(async () => { throw new Error('unseeded subagent must not open the log'); });
+	const result = await StatsService.prototype.aggregate.call({ ctx: {
+		workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['sub-child'] }] },
+		sessions: { get: () => undefined },
+		sessionPersistence: { list: async () => [{ header, revision: 'r1', formatStatus: 'current' }] },
+		sessionData: { open },
+		sessionProjections: { getProjections: () => ({ asOfSeq: 8, values: {}, meta: {} }), getProjectionsFromCache },
+	} });
+	expect(getProjectionsFromCache).toHaveBeenCalledWith(header, STATS_PROJECTION_KEYS);
+	expect(open).not.toHaveBeenCalled();
+	expect(result.projects[0].subagentCount).toBe(1);
+	expect(result.projects[0].sessions[0]).toMatchObject({
+		id: 'sub-child',
+		subagent: true,
+		origin: 'subagent',
+		parentSession: 'root-parent',
+		stats: { turns: 1, steps: 2, llmMs: 400, uncached: 400, output: 80, cacheRead: 1200 },
+	});
+});
+
+test('warm aggregate reuses derived pricing for unchanged fingerprint while honoring overridePricing', async () => {
+	const now = Date.parse('2026-12-12T15:00:00+08:00');
+	fixture({});
+	const header = { id: 'cached-price', cwd: '/tmp/fixture', createdAt: now, version: 4, isSeeded: false };
+	const routeCut = {
+		asOfSeq: 4,
+		values: {
+			sessionStats: { turns: 1, steps: 1, llmMs: 100, toolMs: 0, ttftMs: 50, ttftSteps: 1, decodeMs: 50, decodeTokens: 1000 },
+			tokenUsage: { uncachedInputTokens: 1000000, outputTokens: 1000, cacheReadTokens: 0, cacheWriteTokens: 0 },
+			statsRoute: {
+				origin: null, parentSession: null, seedLength: null, inheritedEventCount: 0,
+				current: { providerId: 'minimax', model: 'MiniMax-M2.7', accountType: 'api', serviceTier: 'standard' },
+				routes: [{
+					providerId: 'minimax', model: 'MiniMax-M2.7', accountType: 'api', serviceTier: 'standard',
+					slot: Math.floor(now / (30 * 60 * 1000)), time: now, contextTokens: 1000000, count: 1,
+					uncached: 1000000, output: 1000, cacheRead: 0, cacheWrite: 0, reasoning: 0,
+				}],
+			},
+		},
+		meta: { statsRoute: { seq: 4, stateVersion: 3, registered: true, error: false } },
+	};
+	const owner = { ctx: {
+		workspaceRegistry: { list: () => [{ id: 'fixture', path: '/tmp/fixture', sessionIds: ['cached-price'] }] },
+		sessions: { get: () => undefined },
+		sessionPersistence: { list: async () => [{ header, revision: 'r1', formatStatus: 'current' }] },
+		sessionData: { open: async () => { throw new Error('must stay zero-I/O'); } },
+		sessionProjections: { getProjections: () => routeCut, getProjectionsFromCache: () => routeCut },
+	} };
+
+	const first = await StatsService.prototype.aggregate.call(owner);
+	const second = await StatsService.prototype.aggregate.call(owner);
+	expect(first.projects[0].sessions[0].cost.totals[0].amount).toBeGreaterThan(0);
+	expect(second.projects[0].sessions[0].cost).toBe(first.projects[0].sessions[0].cost);
+
+	const customEngine = pricing.createPricing(pricing.BUILTIN, [{
+		id: 'custom/minimax-m2.7', providerId: 'minimax', family: 'minimax', canonical: 'MiniMax-M2.7', aliases: ['minimax-m2.7'],
+		currency: 'CNY', sourceUrl: null, retrievedAt: '2026-12-12', confidence: 'estimated',
+		reasoningIncludedInOutput: true, rates: { uncached: 100, cacheRead: 10, cacheWrite: null, output: 200 },
+	}]);
+	const preview = await StatsService.prototype.aggregate.call(owner, customEngine);
+	expect(preview.projects[0].sessions[0].cost.totals[0].amount).toBeCloseTo(100.2, 4);
+	// Override preview must not overwrite the cached default-pricing derivation.
+	const third = await StatsService.prototype.aggregate.call(owner);
+	expect(third.projects[0].sessions[0].cost.totals[0].amount).toBe(first.projects[0].sessions[0].cost.totals[0].amount);
 });
 
 function projection(createdAt, overrides = {}) {
