@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101883,
-  "publishedAt": "2026-12-19T03:27:57.274Z",
+  "version": 2026101884,
+  "publishedAt": "2026-12-19T08:45:05.055Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -24750,7 +24750,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-10T13:11:57.512Z"
+      "effectiveFrom": "2026-12-10T13:11:57.512Z",
+      "effectiveTo": "2026-12-19T08:45:05.055Z"
     },
     {
       "id": "openrouter/meta-llama/llama-3.2-3b-instruct@2026-12-10T13:11:57.512Z",
@@ -27410,7 +27411,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-19T03:18:12.029Z"
+      "effectiveFrom": "2026-12-19T03:18:12.029Z",
+      "effectiveTo": "2026-12-19T08:45:05.055Z"
     },
     {
       "id": "openrouter/qwen/qwen3.6-27b@2026-12-19T03:18:12.029Z",
@@ -27931,6 +27933,128 @@
         "batch": 0.5
       },
       "note": "Standard, Fast/priority and Batch are modeled; Flex is not offered and Ultrafast is not supported. 12-hour cache writes and regional +10% are not modeled."
+    },
+    {
+      "id": "openrouter/prime-intellect/intellect-4@2026-12-19T08:45:05.055Z",
+      "family": "openrouter",
+      "canonical": "prime-intellect/intellect-4",
+      "aliases": [
+        "prime-intellect/intellect-4"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-19",
+      "observedFrom": "2026-12-19T08:45:05.055Z",
+      "rates": {
+        "uncached": 0.09999999999999999,
+        "output": 0.39999999999999997,
+        "cacheRead": 0.01,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
+    },
+    {
+      "id": "openrouter/prime-intellect/intellect-4:free@2026-12-19T08:45:05.055Z",
+      "family": "openrouter",
+      "canonical": "prime-intellect/intellect-4:free",
+      "aliases": [
+        "prime-intellect/intellect-4:free"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-19",
+      "observedFrom": "2026-12-19T08:45:05.055Z",
+      "rates": {
+        "uncached": 0,
+        "output": 0,
+        "cacheRead": null,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
+    },
+    {
+      "id": "openrouter/meta/muse-glimmer-1.5@2026-12-19T08:45:05.055Z",
+      "family": "openrouter",
+      "canonical": "meta/muse-glimmer-1.5",
+      "aliases": [
+        "meta/muse-glimmer-1.5"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-19",
+      "observedFrom": "2026-12-19T08:45:05.055Z",
+      "rates": {
+        "uncached": 0.3,
+        "output": 1.2,
+        "cacheRead": 0.04,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
+    },
+    {
+      "id": "openrouter/qwen/qwen4-35b-a3b:batch@2026-12-19T08:45:05.055Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen4-35b-a3b:batch",
+      "aliases": [
+        "qwen/qwen4-35b-a3b:batch"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-19",
+      "observedFrom": "2026-12-19T08:45:05.055Z",
+      "rates": {
+        "uncached": 0.03,
+        "output": 0.18,
+        "cacheRead": 0.002,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
+    },
+    {
+      "id": "openrouter/qwen/qwen3.6-35b-a3b@2026-12-19T08:45:05.055Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.6-35b-a3b",
+      "aliases": [
+        "qwen/qwen3.6-35b-a3b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-19",
+      "observedFrom": "2026-12-19T08:45:05.055Z",
+      "rates": {
+        "uncached": 0.12,
+        "output": 0.8999999999999999,
+        "cacheRead": 0.108,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-19T08:45:05.055Z"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-chat@2026-12-19T08:45:05.055Z",
+      "family": "openrouter",
+      "canonical": "deepseek/deepseek-chat",
+      "aliases": [
+        "deepseek/deepseek-chat"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-19",
+      "observedFrom": "2026-12-19T08:45:05.055Z",
+      "rates": {
+        "uncached": 0.2574,
+        "output": 1.0287,
+        "cacheRead": null,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-19T08:45:05.055Z"
     }
   ],
   "fx": [
