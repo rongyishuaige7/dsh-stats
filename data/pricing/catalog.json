@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101885,
-  "publishedAt": "2026-12-19T14:46:53.946Z",
+  "version": 2026101886,
+  "publishedAt": "2026-12-19T21:48:36.892Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -28033,7 +28033,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-19T08:45:05.055Z"
+      "effectiveFrom": "2026-12-19T08:45:05.055Z",
+      "effectiveTo": "2026-12-19T21:48:36.892Z"
     },
     {
       "id": "openrouter/deepseek/deepseek-chat@2026-12-19T08:45:05.055Z",
@@ -28075,6 +28076,27 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true
+    },
+    {
+      "id": "openrouter/qwen/qwen3.6-35b-a3b@2026-12-19T21:48:36.892Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.6-35b-a3b",
+      "aliases": [
+        "qwen/qwen3.6-35b-a3b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-19",
+      "observedFrom": "2026-12-19T21:48:36.892Z",
+      "rates": {
+        "uncached": 0.117,
+        "output": 0.878,
+        "cacheRead": 0.105,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-19T21:48:36.892Z"
     }
   ],
   "fx": [
