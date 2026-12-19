@@ -5,7 +5,16 @@ savings, the range's most expensive sessions and peak-rate hours to the
 panel. Sessions are read the same way as in `0.5.4`. No catalog format
 change, no new runtime dependency.
 
-**Status: prepared, not yet published.**
+**Status: published 2026-12-19 as `v0.6.0` (tag on `047fcf4`) through npm
+trusted publishing, with SLSA v1 provenance; npm `latest` points at it.**
+
+The publish run succeeded on its first attempt. The tarball (shasum
+`e9fb639d`, 10 files) matches `047fcf4` byte for byte. Its provenance is in the
+Sigstore transparency log at index `4484519393`.
+
+CI at `047fcf4` passed all 14 jobs. The pricing bot published a newer catalog
+in `f597b59` after the release commit; installs receive it through the signed
+catalog update.
 
 ## Why
 
