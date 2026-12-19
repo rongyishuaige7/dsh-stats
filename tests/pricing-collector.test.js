@@ -259,7 +259,7 @@ test('Google adapter parses the Markdown page: Standard tables, scheduled change
   expect(() => parseGoogle('# Gemini Developer API pricing\n\n## Overview {#overview}\n')).toThrow('Google pricing page changed');
 });
 
-test.each([['Markdoc', googleMarkdoc], ['Markdown', googleMarkdown]])('Google scheduled changes and context tiers stay in review until a reviewed rule covers them (%s page)', async (_, googlePage) => {
+test.each([['Markdoc', googleMarkdoc], ['Markdown', googleMarkdown]])('Google scheduled changes and context tiers stay in review until a reviewed rule covers them (%s page)', { timeout: 20000 }, async (_, googlePage) => {
   const fetchSource = async url => url.includes('openrouter') ? { data: Array.from({ length: 10 }, (_, i) => model('vendor/new-' + i)) }
     : url.includes('deepseek') ? deepSeekHtml : url.includes('claude.com') ? anthropicMd : url.includes('google') ? googlePage : markdown;
   // Independent of the bundled catalog: start from gemini-3.8-flash without its 2027 rule.

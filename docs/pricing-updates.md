@@ -53,6 +53,19 @@
 
 ## 复核记录
 
+### 2026-12-19 目录 2026101883：采集恢复后的候选复核
+
+- 采集器修正（`4a23ccf`、`bcd9fec`，目录版本不变）：
+  - 12-15 起 Gemini 价格页改为 Markdown：标题锚点是 `{#gemini-…}`，每张 HTML 表格前有一行 Standard / Batch / Flex / Priority，分档单元格里的 `<=`、`>` 不转义。旧解析找不到标题而失败，按发布条件挡住了所有来源的自动更新。现在三种格式都能读，只取 Standard 表，只去掉真正的 HTML 标签。
+  - OpenAI 价格页在 Standard 与 Batch 之间新增了 Fast（2 倍）和 Ultrafast（3 倍）两张表。按「读到 Batch 为止」会把这两张表也当作 Standard，24 个没变价的模型因此进了「价格变化」候选。现在 Standard 区到下一个标题为止。
+  - 修复后手动运行一次 Update prices，自动发布了 `2026101882`（39 项，含临时规则 `gemini-helium`），剩 20 个候选。
+- OpenAI：gpt-6.3-astra 的模型页写明 272K 阈值，价格与 6.2 Astra 相同（8/0.4/10/40，长档 16/0.8/20/60）。录入为 exact，倍率 standard 1 / priority 2 / batch 0.5；没有 Flex，不支持 Ultrafast。`observedFrom` 取首次出现在采集报告中的时间 `2026-12-12T03:56:27Z`。
+- Google：gemini-helium 各档与 Gemini 4 Hydrogen 相同，Batch/Flex 0.5、Priority 1.8，输入、输出、缓存三项比例一致，改为 exact。
+- DeepSeek：官方页 hash 在 12-13 到 12-14 之间变化（`6ec757f2…` → `4c6c61c8…`）。逐项核对，Flash 峰/谷 2/1 元（缓存命中 0.04/0.02、输出 8/4），Pro 9/4.5 元（0.30/0.15、27/13.5），峰时规则和模型名单都没变。变化来自 `deepseek-flash` 升级为 DeepSeek-V4.1-Flash-1214、并发上限和语音限时折扣，都不按 token 计价。只更新 `deepseek-observation.json` 基线，费率不变。
+- OpenRouter：18 个大幅变动候选逐个查询 `/models/{id}/endpoints`。11 个的新报价与某个状态正常（status 0）的端点完全一致，按观测规则写入。其中 `deepseek/deepseek-v4-flash-0731:batch` 和 `openai/gpt-oss-120b:batch` 现在有了直接对应的 DeepInfra 端点，不再暂缓。暂缓 7 个：4 个 `~` 路由别名；`deepseek/deepseek-v3.2`（唯一对得上的端点 status -2）；`openai/gpt-4o:batch` 与 `openai/gpt-4o-mini:batch`（没有端点）。
+- 未建模：Gemini 4 自 2027-01-12 起缓存写入按服务档输入价的 1.25 倍计费（Batch 除外，可按请求关闭）。现有的统一倍率表达不了 Batch 例外，也要先确认 DSH 是否上报 Gemini 的缓存写入量，单独处理。
+- 目录 `2026101882 → 2026101883`（1266 条），经 `sign_reviewed_catalog` 签名。dry-run 只剩上面 7 个暂缓候选。`tests/pricing.test.js` 新增本轮的回归用例。
+
 ### 2026-12-10 目录 2026101874：积压候选与临时规则复核
 
 采集修复后，自动发布了 `2026101873`（101 项）。这一轮把剩余的 46 个候选和 21 条 `[provisional]` 规则逐项对照官方页面处理完，dry-run 后只剩 7 个按惯例暂缓的 OpenRouter 候选。

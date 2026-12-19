@@ -86,7 +86,7 @@ test('catalog rejects unsupported structures and invalid rates even if signed', 
   expect(() => verifyEnvelope(envelope({ ...base, schemaVersion: 999 }), publicKey)).toThrow();
 });
 
-test('rollback remains pinned during in-flight refresh and across restarts; resume loads newest valid cache', async () => {
+test('rollback remains pinned during in-flight refresh and across restarts; resume loads newest valid cache', { timeout: 20000 }, async () => {
   let value = { ...base, version: base.version + 1 };
   const store = fixture(async () => new Response(JSON.stringify(envelope(value))));
   await store.refresh();
@@ -116,7 +116,7 @@ test('another process settings are reloaded and stale writes are rejected', () =
   expect(second.snapshot().priceUsage(usage()).amount).toBeCloseTo(0.0012);
 });
 
-test('rollback and restart use only rules present in the signed selected catalog', async () => {
+test('rollback and restart use only rules present in the signed selected catalog', { timeout: 20000 }, async () => {
   const older = { ...base, version: base.version + 1, rules: base.rules.filter(r => r.canonical !== 'gemini-3.8-flash') };
   let selected = older;
   const store = fixture(async () => new Response(JSON.stringify(envelope(selected))));

@@ -649,3 +649,23 @@ test('2026-12-10 review: context tiers, scheduled successors and retired models'
 	expect(quote('openai', 'gpt-6.2-astra', '2026-12-10T00:00:00Z', { uncached: 300000, output: M }).amount).toBeCloseTo(64.8, 9);
 	expect(quote('openai', 'gpt-6.2-sol', '2026-12-10T00:00:00Z', { uncached: M, output: M }, 'flex').status).toBe('unsupported');
 });
+
+test('2026-12-19 review: GPT-6.3 Astra, Gemini Helium and endpoint-matched OpenRouter prices', () => {
+	const M = 1000000;
+	const quote = (providerId, model, iso, tokens, serviceTier) => priceUsage({ providerId, model, time: Date.parse(iso), serviceTier, ...tokens });
+	// GPT-6.3 Astra: short 8/0.4/10/40 up to 272K input tokens, the whole request at 16/0.8/20/60 above; Fast 2x, Batch 0.5, no Flex.
+	expect(quote('openai', 'gpt-6.3-astra', '2026-12-19T00:00:00Z', { uncached: 200000, cacheRead: 72000, output: M })).toMatchObject({ status: 'exact', amount: 1.6 + 0.0288 + 40 });
+	expect(quote('openai', 'gpt-6.3-astra', '2026-12-19T00:00:00Z', { uncached: 300000, output: M }).amount).toBeCloseTo(64.8, 9);
+	expect(quote('openai', 'gpt-6.3-astra', '2026-12-19T00:00:00Z', { uncached: M, output: M }, 'priority').amount).toBeCloseTo(152, 9);
+	expect(quote('openai', 'gpt-6.3-astra', '2026-12-19T00:00:00Z', { uncached: 100000, output: M }, 'batch').amount).toBeCloseTo(20.4, 9);
+	expect(quote('openai', 'gpt-6.3-astra', '2026-12-19T00:00:00Z', { uncached: M, output: M }, 'flex').status).toBe('unsupported');
+	// The first collector report that listed it, not the review date.
+	expect(quote('openai', 'gpt-6.3-astra', '2026-12-12T00:00:00Z', { uncached: M, output: M }).status).toBe('estimated');
+	// Gemini Helium is reviewed: exact, with Batch/Flex 0.5 and Priority 1.8.
+	expect(quote('google', 'gemini-helium', '2026-12-20T00:00:00Z', { uncached: M, cacheRead: M, output: M })).toMatchObject({ status: 'exact', amount: 1.5 + 0.075 + 7.5 });
+	expect(quote('google', 'gemini-helium', '2026-12-20T00:00:00Z', { uncached: M, output: M }, 'priority').amount).toBeCloseTo(16.2, 9);
+	expect(quote('google', 'gemini-helium', '2026-12-20T00:00:00Z', { uncached: M, output: M }, 'flex').amount).toBeCloseTo(4.5, 9);
+	// OpenRouter: the new quote matches the live DeepInfra endpoint, including the :batch route.
+	expect(quote('openrouter', 'openai/gpt-oss-120b', '2026-12-20T00:00:00Z', { uncached: M, cacheRead: M, output: M }).amount).toBeCloseTo(0.037 + 0.0185 + 0.17, 9);
+	expect(quote('openrouter', 'openai/gpt-oss-120b:batch', '2026-12-20T00:00:00Z', { uncached: M, output: M }).amount).toBeCloseTo(0.0296 + 0.136, 9);
+});

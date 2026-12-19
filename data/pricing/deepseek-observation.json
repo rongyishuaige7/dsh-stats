@@ -1,7 +1,7 @@
 {
   "sourceUrl": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing",
-  "retrievedAt": "2026-12-10T12:54:43.000Z",
-  "sha256": "6ec757f28b05527a2f7d201082133b32af2ba8f180ff5c15aad04024285c4966",
+  "retrievedAt": "2026-12-19T03:27:57.000Z",
+  "sha256": "4c6c61c854db94d73c1d82ba3fedf0c7540a4967db16b094c2b66cde339187bb",
   "models": [
     "deepseek-flash",
     "deepseek-v4-flash",
