@@ -76,6 +76,22 @@ test('official parser maps the reordered 11-column table by header, not by posit
   expect(() => parseOpenAI('### Standard pricing data\n| gpt-a | $1 | $2 |\n### Batch pricing data')).toThrow();
 });
 
+test('official parser reads only the Standard section when Fast and Ultrafast tables follow it', () => {
+  const standard = openaiDoc(['| gpt-6-astra | $10 | $50 | $1 | $12.5 | $25 | $20 | $75 | $2 | $25 | $50 |',
+    '| gpt-a | $1 | $2 | $0.1 | $1.25 | $2.5 | $2 | $3 | $0.2 | $2.5 | $5 |', '| gpt-b | $2 | $4 | $0.2 | $2.5 | $5 | $4 | $6 | $0.4 | $5 | $10 |'],
+    ['| gpt-4o | $2.50 | $10.00 | $1.25 |']).replace('### Batch pricing data', '');
+  // The 2026-12 page: Fast (2x) and Ultrafast (3x) tables for the same models sit before Batch.
+  const money = value => '$' + value;
+  const tier = (name, x) => ['', name === 'Fast' ? 'Fast' : 'Ultrafast', '', '### ' + name + ' pricing data', '', openaiHeader,
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| gpt-6-astra | ' + [10, 50, 1, 12.5, 25, 20, 75, 2, 25, 50].map(v => money(v * x)).join(' | ') + ' |', '',
+    '| Model | Input | Output | Cached input |', '| --- | --- | --- | --- |', '| gpt-4o | ' + [2.5, 10, 1.25].map(v => money(v * x)).join(' | ') + ' |', ''].join('\n');
+  const rows = parseOpenAI(standard + tier('Fast', 2) + tier('Ultrafast', 3) + '\n### Batch pricing data\n\n#### Batch\n');
+  expect(rows.map(row => row.model)).toEqual(['gpt-6-astra', 'gpt-a', 'gpt-b', 'gpt-4o']);
+  expect(rows[0].short).toEqual({ uncached: 10, cacheRead: 1, cacheWrite: 12.5, output: 50 });
+  expect(rows[3].short).toEqual({ uncached: 2.5, cacheRead: 1.25, cacheWrite: null, output: 10 });
+});
+
 test('structured collector scopes models to OpenRouter and rejects unsupported billing dimensions', () => {
   const rule = openRouterRule(model(), at);
   expect(rule).toMatchObject({ family: 'openrouter', rates: { uncached: 1, output: 2, cacheRead: 0, cacheWrite: null } });

@@ -264,7 +264,9 @@ const OPENAI_COLUMNS = new Map([
 ]);
 const headerKey = value => stripHtml(value).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export function parseOpenAI(markdown) {
-  const section = markdown.split('### Standard pricing data')[1]?.split('### Batch pricing data')[0];
+  // The Standard section ends at the next heading: Fast and Ultrafast tables
+  // (2x/3x the same models) now sit between it and Batch.
+  const section = markdown.split('### Standard pricing data')[1]?.split(/^#{1,3} /m)[0];
   if (!section) throw new Error('OpenAI pricing table changed');
   const rows = []; let columns = null;
   for (const line of section.split('\n')) {
