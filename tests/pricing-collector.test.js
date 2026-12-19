@@ -200,9 +200,52 @@ test('Google adapter parses the Markdoc page, scheduled changes and context tier
   expect(() => parseGoogle('## Gemini X  {% id="gemini-x" %}\n\nNo table yet.')).toThrow('Google pricing table incomplete');
 });
 
-test('Google scheduled changes and context tiers stay in review until a reviewed rule covers them', async () => {
+// The Markdown page served since 2026-12: `{#id}` anchors, a bare tier line
+// before each HTML table, <th> cells in body rows and unescaped `<=` / `>`.
+const htmlCell = (tag, lines) => `<${tag}>\n\n${[].concat(lines).join('   \n')}\n\n</${tag}>`;
+const htmlTable = rows => '<table>\n<thead>\n<tr>\n' + ['Feature', 'Free Tier', 'Paid Tier, per 1M tokens in USD'].map(cell => htmlCell('th', cell)).join('\n')
+  + '\n</tr>\n</thead>\n<tbody>\n' + rows.map((row, i) => '<tr>\n' + row.map(cell => htmlCell(i ? 'td' : 'th', cell)).join('\n') + '\n</tr>').join('\n') + '\n</tbody>\n</table>';
+const markdownSection = (id, title, rows, tiers = ['Standard', 'Batch']) => `## ${title} {#${id}}\n\n*[\`${id}\`](/docs/models/${id})*\n\nAbout the model.\n\n`
+  + (tiers.length ? tiers.map(tier => `${tier}\n\n${htmlTable(tier === 'Standard' ? rows : [['Input price', 'Not available', '$0.01'], ['Output price', 'Not available', '$0.02']])}`).join('\n\n') : htmlTable(rows)) + '\n';
+const googleMarkdown = [
+  '> ## AI Agent Context\n> - Full documentation index: https://aistudio.google.com/llms.txt\n\n# Gemini Developer API pricing\n',
+  markdownSection('gemini-3.8-flash', 'Gemini 3.8 Flash', [
+    ['Input price', 'Free of charge', ['$0.75 through December 31, 2026.', '$1.50 starting January 1, 2027.']],
+    ['Output price (including thinking tokens)', 'Free of charge', ['$3.75 through December 31, 2026.', '$7.50 starting January 1, 2027.']],
+    ['Context caching price', 'Free of charge', ['$0.075 through December 31, 2026.', '$0.15 starting January 1, 2027.',
+      '$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.', '$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027.']],
+    ['Grounding with Google Search', 'Not available', 'then $14 per 1,000 requests (subject to a [daily cap](/docs/pricing#pricing-for-tools))']
+  ], ['Standard', 'Batch', 'Flex', 'Priority']),
+  '## Genie 4 {#genie-4}\n\n' + htmlTable([['Input price', 'Free', '$9'], ['Output price', 'Free', '$9']]) + '\n',
+  markdownSection('gemini-next-pro', 'Gemini Next Pro', [
+    ['Input price', 'Not available', ['$2.00, prompts <= 200k tokens', '$4.00, prompts > 200k tokens']],
+    ['Output price (including thinking tokens)', 'Not available', ['$12.00, prompts <= 200k tokens', '$18.00, prompts > 200k']],
+    ['Context caching price', 'Not available', ['$0.20, prompts <= 200k tokens', '$0.40, prompts > 200k', '$4.50 / 1,000,000 tokens per hour (storage price)']]
+  ]) + '\n### How billing works {#next-billing}\n\nBilled per token.\n',
+  markdownSection('gemini-next-flash', 'Gemini Next Flash', [
+    ['Input price', 'Free of charge', '$1.00'],
+    ['Output price (including thinking tokens)', 'Free of charge', '$5.00'],
+    ['Context caching price', 'Free of charge', ['$0.10', 'Implicit caching only (explicit caching is not supported).']]
+  ], []),
+  // Only a Batch table: no Standard price to monitor.
+  markdownSection('gemini-batch-only', 'Gemini Batch Only', [], ['Batch']),
+  '## Pricing for tools {#pricing-for-tools}\n'
+].join('\n');
+
+test('Google adapter parses the Markdown page: Standard tables, scheduled changes and context tiers', () => {
+  expect(parseGoogle(googleMarkdown)).toEqual([
+    { model: 'gemini-3.8-flash', display: 'Gemini 3.8 Flash', rates: { uncached: 0.75, cacheWrite: 0.75, cacheRead: 0.075, output: 3.75 },
+      scheduled: [{ effectiveFrom: '2027-01-01T00:00:00.000Z', rates: { uncached: 1.5, cacheWrite: 1.5, cacheRead: 0.15, output: 7.5 } }] },
+    { model: 'gemini-next-pro', display: 'Gemini Next Pro', rates: { uncached: 2, cacheWrite: 2, cacheRead: 0.2, output: 12 }, tiered: true },
+    { model: 'gemini-next-flash', display: 'Gemini Next Flash', rates: { uncached: 1, cacheWrite: 1, cacheRead: 0.1, output: 5 } }
+  ]);
+  expect(() => parseGoogle('## Gemini X {#gemini-x}\n\nNo table yet.')).toThrow('Google pricing table incomplete');
+  expect(() => parseGoogle('# Gemini Developer API pricing\n\n## Overview {#overview}\n')).toThrow('Google pricing page changed');
+});
+
+test.each([['Markdoc', googleMarkdoc], ['Markdown', googleMarkdown]])('Google scheduled changes and context tiers stay in review until a reviewed rule covers them (%s page)', async (_, googlePage) => {
   const fetchSource = async url => url.includes('openrouter') ? { data: Array.from({ length: 10 }, (_, i) => model('vendor/new-' + i)) }
-    : url.includes('deepseek') ? deepSeekHtml : url.includes('claude.com') ? anthropicMd : url.includes('google') ? googleMarkdoc : markdown;
+    : url.includes('deepseek') ? deepSeekHtml : url.includes('claude.com') ? anthropicMd : url.includes('google') ? googlePage : markdown;
   // Independent of the bundled catalog: start from gemini-3.8-flash without its 2027 rule.
   const base = structuredClone(pricing.BUILTIN);
   base.rules = base.rules.filter(r => !(r.canonical === 'gemini-3.8-flash' && r.effectiveFrom));

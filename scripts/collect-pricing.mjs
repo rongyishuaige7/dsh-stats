@@ -9,7 +9,8 @@ import trust from '../src/pricing-trust.cjs';
 const OPENAI = 'https://developers.openai.com/api/docs/pricing.md';
 const ANTHROPIC = 'https://platform.claude.com/docs/en/about-claude/pricing.md';
 // The Gemini pricing page moved off ai.google.dev (which now redirects across
-// origins, rejected by get()); the new address serves Markdoc source directly.
+// origins, rejected by get()); the new address serves Markdown (earlier Markdoc)
+// source directly.
 const GOOGLE = 'https://aistudio.google.com/docs/pricing?hl=en';
 const GOOGLE_SOURCE = 'https://aistudio.google.com/docs/pricing';
 const OPENROUTER = 'https://openrouter.ai/api/v1/models';
@@ -186,10 +187,39 @@ function parseGoogleMarkdoc(source) {
   }
   return rows;
 }
+// Markdown page (served since 2026-12): `## Name {#gemini-id}` headings, and a
+// bare "Standard" / "Batch" / "Flex" / "Priority" line before each HTML table.
+// Cells keep raw `<=` and `>` ("prompts <= 200k tokens"), so only real tags
+// are stripped; a header row may use <th> cells like the rest of the table.
+const GOOGLE_TIERS = new Set(['standard', 'batch', 'flex', 'priority']);
+const markdownCell = value => markdocText(String(value).replace(/<\/?[a-z][a-z0-9]*\b[^>]*>/gi, ' ')
+  .replace(/&nbsp;|&#160;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&'));
+function parseGoogleMarkdown(source) {
+  const headings = [...source.matchAll(/^## (.+?)\s*\{#([^}\s]+)\}[ \t]*$/gm)];
+  const rows = [];
+  for (const heading of headings) {
+    const id = heading[2].toLowerCase();
+    if (!/^gemini-[a-z0-9.-]+$/.test(id)) continue;
+    const start = heading.index + heading[0].length;
+    const next = /^## /m.exec(source.slice(start));
+    const section = source.slice(start, next ? start + next.index : source.length);
+    const tables = [...section.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)].map(match => ({
+      label: section.slice(0, match.index).trim().split('\n').at(-1).trim().toLowerCase(), body: match[1] }));
+    const tiered = tables.some(table => GOOGLE_TIERS.has(table.label));
+    const table = tiered ? tables.find(item => item.label === 'standard') : tables[0];
+    if (!table) continue;
+    const cellRows = [...table.body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)]
+      .map(tr => [...tr[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(match => markdownCell(match[1])));
+    const row = googleRow(id, markdocText(heading[1]), cellRows);
+    if (row) rows.push(row);
+  }
+  return rows;
+}
 export function parseGoogle(page) {
   const source = String(page);
-  if (/^## .+\{%\s*id="gemini-/m.test(source)) {
-    const rows = parseGoogleMarkdoc(source);
+  const markdoc = /^## .+\{%\s*id="gemini-/m.test(source);
+  if (markdoc || /^## .+\{#gemini-[^}]*\}[ \t]*$/m.test(source)) {
+    const rows = markdoc ? parseGoogleMarkdoc(source) : parseGoogleMarkdown(source);
     if (!rows.length) throw new Error('Google pricing table incomplete');
     return rows;
   }
