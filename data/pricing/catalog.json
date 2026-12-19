@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101884,
-  "publishedAt": "2026-12-19T08:45:05.055Z",
+  "version": 2026101885,
+  "publishedAt": "2026-12-19T14:46:53.946Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -28055,6 +28055,26 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-19T08:45:05.055Z"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4.1-flash-1214@2026-12-19T14:46:53.946Z",
+      "family": "openrouter",
+      "canonical": "deepseek/deepseek-v4.1-flash-1214",
+      "aliases": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-19",
+      "observedFrom": "2026-12-19T14:46:53.946Z",
+      "rates": {
+        "uncached": 0.034,
+        "output": 0.6,
+        "cacheRead": 0.016499999999999997,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
     }
   ],
   "fx": [
