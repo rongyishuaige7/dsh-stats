@@ -2326,7 +2326,7 @@ try {
   try {
     await focus('.dss-kpis .dss-saved');
     const savedTip = await evaluate('document.querySelector("#dss-tooltip.show")?.textContent || ""');
-    assert(/^命中缓存的 [\d.]+[KM]? 输入 Token，按未命中价计要多付 ¥[\d.]+。按用量发生时的价格估算(，待计价的用量不算在内)?。$/.test(savedTip), 'the cache saving states its basis on focus: ' + savedTip);
+    assert(/^命中缓存的 [\d.]+[KMB]? 输入 Token，按未命中价计要多付 ¥[\d.]+。按用量发生时的价格估算(，待计价的用量不算在内)?。$/.test(savedTip), 'the cache saving states its basis on focus: ' + savedTip);
     await evaluate('document.activeElement.blur()');
   } finally {
     await command('Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});

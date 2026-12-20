@@ -8,12 +8,16 @@ var EMPTY_VIEW = { projects: [], timeline: { days: [] }, remote: false };
 // ------------------------------------------------------------------
 // 格式化
 // ------------------------------------------------------------------
+var TOKEN_UNITS = [["K", 1e3], ["M", 1e6], ["B", 1e9]];
+// A value that rounds to 1000 moves up a unit, so 999,960 reads 1M, not 1000K.
 function fmtTokens(n) {
 	if (n == null || !Number.isFinite(n)) return "—";
-	var scaled = (v) => (v >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
-	if (n < 1e3) return String(Math.round(n));
-	if (n < 1e6) return `${scaled(n / 1e3)}K`;
-	return `${scaled(n / 1e6)}M`;
+	if (n < 999.5) return String(Math.round(n));
+	var scaled = (v) => (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10);
+	for (var i = 0; i < TOKEN_UNITS.length; i++) {
+		var value = scaled(n / TOKEN_UNITS[i][1]);
+		if (value < 1000 || i === TOKEN_UNITS.length - 1) return value + TOKEN_UNITS[i][0];
+	}
 }
 // One rule for every duration column: whole seconds under a minute, seconds
 // dropped from 10 minutes on, so values in one column line up.

@@ -474,12 +474,24 @@ test('fmtN uses en-US locale grouping', () => {
 	expect(fmtN(1000000)).toBe('1,000,000');
 });
 
-test('fmtTokens formats with K/M suffix', () => {
+test('fmtTokens formats with K/M/B suffix', () => {
 	expect(fmtTokens(0)).toBe('0');
 	expect(fmtTokens(500)).toBe('500');
 	expect(fmtTokens(1200)).toBe('1.2K');
 	expect(fmtTokens(1500000)).toBe('1.5M');
+	expect(fmtTokens(318000000)).toBe('318M');
+	expect(fmtTokens(5407000000)).toBe('5.4B');
+	expect(fmtTokens(1085000000)).toBe('1.1B');
+	expect(fmtTokens(2e12)).toBe('2000B');
 	expect(fmtTokens(null)).toBe('—');
+});
+
+test('fmtTokens moves up a unit when the rounded value reaches 1000', () => {
+	expect(fmtTokens(999.4)).toBe('999');
+	expect(fmtTokens(999.6)).toBe('1K');
+	expect(fmtTokens(999960)).toBe('1M');
+	expect(fmtTokens(999960000)).toBe('1B');
+	expect(fmtTokens(999400)).toBe('999K');
 });
 
 test('fmtCost formats RMB correctly', () => {
