@@ -1,12 +1,18 @@
 # 0.6.1 release
 
-Patch release, prepared 2026-12-20. It changes how numbers, costs and
-export files read, remembers the project sort, and fetches a fresh balance
-after a top-up. It also adds npm keywords and market assets. The host code,
-RPC schemas and session reads are unchanged from `0.6.0`.
+Prepared 2026-12-20. It changes how numbers, costs and export files read,
+remembers the project sort, and fetches a fresh balance after a top-up. It
+also adds npm keywords and market assets. A second batch reads the DeepSeek
+sign-in wallet, keeps balance alert lines on the host, and lets the sidebar
+entry show the last balance read.
 
-**Status: prepared, not published.** The version bump, the `v0.6.1` tag and
-the npm publish wait for the owner's approval.
+**Status: prepared, not published.** The version bump, the tag and the npm
+publish wait for the owner's approval.
+
+**Version number.** The second batch adds a host RPC (`stats/alerts`) and a
+host-side file, so `0.7.0` fits semantic versioning better than `0.6.1`. The
+owner picks the number before the release commit; this file is renamed to
+match.
 
 ## Why
 
@@ -22,6 +28,12 @@ A December review against the top usage plugins found a few small problems:
 The same review found two distribution gaps. The plugin did not appear in
 searches for the `dsh-plugin` keyword, and the market card had no icon or
 screenshots.
+
+It also found three balance gaps:
+
+- Users who signed in to DeepSeek without an API key saw no balance.
+- Alert lines lived in one browser, so desktop and Web disagreed.
+- Nothing outside the panel said a balance was low.
 
 ## What changed
 
@@ -69,6 +81,39 @@ screenshots.
 - The host API has a single `force` flag, so every connected account is
   re-read, not only the one whose link was opened.
 
+**DeepSeek sign-in balance**
+
+- On hosts that provide the DeepSeek account service, a signed-in account
+  without an API key gets its own row (`deepseek-account`), with top-up and
+  granted amounts and a 充值 link.
+- When a DeepSeek API key is configured, only the API-key row is listed.
+- Signing out removes the row and its cached balance. Hosts without the
+  service show no sign-in row.
+
+**Alert lines on the host**
+
+- Lines are saved in `$DSH_HOME/plugins/dsh-stats/balance-alerts.json`
+  (mode 0600), so the desktop app and Web share them.
+- The balance tab reads the file once per visit. Saving a line writes it at
+  once; a failed save re-reads the file.
+- Lines an earlier version kept in the browser move to the host the first
+  time the balance tab opens. A line the host already has for that account
+  wins.
+- At most 64 lines; a damaged or oversized file reads as no lines.
+
+**Sidebar entry**
+
+- The "用量" entry keeps the balance tab's last read in `localStorage`
+  (`dsh-stats.balanceGlance`).
+- A dot appears on the icon when an account is used up (red), below its
+  alert line, or under about 3 days left (yellow). The accessible name then
+  reads "用量，有账户需要关注".
+- Hover or keyboard focus shows each balance and when it was read. With a
+  DeepSeek account listed, one more row gives the peak or off-peak period
+  and when it ends, from the bundled price calendar.
+- The entry never queries, polls or pops anything up. It changes only when
+  the balance tab reads a new result.
+
 **Distribution**
 
 - npm keywords now include `dsh-plugin` and `deepseek-harness`. They take
@@ -97,14 +142,38 @@ commit records the final catalog.
 
 ## Compatibility
 
-The `0.6.0` compatibility table still applies. Since `0.6.0` only client files
-changed. `engines.dsh`, the peer ranges, the host code and the RPC schemas
-are unchanged. All 11 Harness contract jobs passed at `2f675cd`.
+The `0.6.0` compatibility table still applies. `engines.dsh` and the peer
+ranges are unchanged.
+
+Host changes since `0.6.0`:
+
+- New RPC method `stats/alerts` (`get`, `set`, `merge`). The panel
+  treats a missing method as an older host and keeps alert lines in the
+  browser, as before.
+- The host reads the optional `deepseekAccount` service. It is not declared
+  in `inject`, so hosts without it load the plugin unchanged.
+- Session reads and the closed-panel contract are unchanged: the sidebar dot
+  adds no aggregation and no RPC call.
+
+All 11 Harness contract jobs passed at `2f675cd` (first batch); the second
+batch's results are under Verification.
 
 ## Verification
 
-- Full test suite: **771 tests / 159 files** pass in the default timezone and
-  `TZ=UTC`.
+- Full test suite: **796 tests / 162 files** pass in the default timezone and
+  `TZ=UTC`. Locally, `tests/pricing-delivery.test.js` needs a longer
+  timeout because each `git` call takes about 2 s on this machine; it passes
+  with `--testTimeout=90000`.
+- Second batch, CI: `c6d1291` and `23e8728` passed all 14 jobs. The fixture
+  smoke now also checks:
+  - that a saved alert line reaches the host store and stays out of
+    `localStorage`;
+  - that browser lines move to the host once, and stay in the browser when
+    the host lacks `stats/alerts`;
+  - the sidebar dot, its accessible name and the quick view after a line is
+    set.
+- Second batch, unit tests: `tests/deepseek-account.test.js`,
+  `tests/alerts-store.test.js` and `tests/glance.test.js`.
 - CI at `2f675cd`: all 14 jobs passed. Its browser fixture smoke checks:
   - the export file names, read from the captured download;
   - that the project sort survives closing and reopening the panel;
@@ -139,6 +208,8 @@ Restart the host after replacing the plugin.
    - In both READMEs, update the version paragraph and the release links.
    - In both usage guides, update the version lines and §5.3 Export (file
      names), and add the saved sort and the refresh after a top-up link.
+     The sign-in balance, the host alert lines and the sidebar entry are
+     already documented.
 2. **Tag.** Put a lightweight `v0.6.1` tag on that commit and push it.
    `publish.yml` then publishes through npm trusted publishing with
    provenance.
@@ -151,6 +222,13 @@ Restart the host after replacing the plugin.
 - The forced read waits for the window to regain focus. If a link opens
   without the window losing focus, it happens on the next focus instead.
 - The market icon appears only after awesome-dsh-plugin#24808 is merged.
+- The sidebar shows the last read, not a live balance. Its copy lives in each
+  browser, so desktop and Web can show different reads even though they share
+  alert lines.
+- The sidebar does not show today's cost: computing it would break the
+  closed-panel no-aggregation contract.
+- The DeepSeek sign-in row needs the host's account service; the plugin
+  does not read DeepSeek web credentials itself.
 - Carried over from `0.6.0`:
   - `0.3.0-rc.4` has passed the contracts but not a Web run;
   - Gemini 4 cache writes (1.25x input from 2027-01-12) are not modelled.
