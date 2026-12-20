@@ -116,8 +116,14 @@ function fill(template, values) {
 // balance, and the DeepSeek peak state when a DeepSeek wallet is listed.
 // `named` puts the entry's name in the title, for the icon-only rail where the
 // quick view replaces the plain "Usage" tooltip.
+// Times are Beijing time, like the rest of the panel and the DeepSeek price
+// calendar. Outside UTC+8 the read time and the peak boundary say so;
+// `offsetMinutes` (east of UTC) overrides the local zone.
+const BEIJING_OFFSET_MINUTES = 8 * 60;
 function glanceView(glance, t, now, options) {
 	if (!glance) return null;
+	const offset = options && isFiniteNumber(options.offsetMinutes) ? options.offsetMinutes : -new Date(now).getTimezoneOffset();
+	const labelled = offset !== BEIJING_OFFSET_MINUTES;
 	const rows = glance.rows.map(function(row) {
 		const kindNote = row.kind === "out" ? t("balance.chip.balanceOut")
 			: row.kind === "low" ? t("balance.chip.balanceLow")
@@ -132,10 +138,11 @@ function glanceView(glance, t, now, options) {
 		const peak = peakStatus(now);
 		if (peak) rows.push([t("glance.peak"), peak.until == null
 			? t(peak.peak ? "glance.peakNow" : "glance.offPeakNow")
-			: fill(t(peak.peak ? "glance.peakUntil" : "glance.offPeakUntil"), [fmtSyncClock(peak.until, now)])]);
+			: fill(t((peak.peak ? "glance.peakUntil" : "glance.offPeakUntil") + (labelled ? "Beijing" : "")), [fmtSyncClock(peak.until, now)])]);
 	}
 	const titleKey = options && options.named ? "glance.titleNamed" : "glance.title";
-	return { title: fill(t(titleKey), [fmtSyncClock(glance.at, now)]), rows: rows };
+	const at = fmtSyncClock(glance.at, now);
+	return { title: fill(t(titleKey), [labelled ? fill(t("glance.beijing"), [at]) : at]), rows: rows };
 }
 
 module.exports = { balanceGlance, createGlanceStore, glanceView, normalizeGlance, peakStatus };

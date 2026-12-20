@@ -8,6 +8,8 @@ const { zh, en } = require('../src/client-locale.cjs');
 const { StatsTrigger } = require('../src/client.cjs').__test;
 
 const NOW = Date.parse('2026-12-21T10:00:00+08:00'); // Monday, peak hours
+// The panel's times are Beijing time; in UTC+8 they need no label.
+const BEIJING = { offsetMinutes: 480 };
 const t = (key) => zh[key] ?? key;
 
 function account(overrides = {}) {
@@ -76,13 +78,13 @@ test('the DeepSeek peak state follows the bundled calendar, weekends and holiday
 
 test('the quick view lists the last read with its time and adds the peak state for DeepSeek wallets', () => {
 	const glance = balanceGlance({ generatedAt: NOW - 3600000, accounts: [account(), account({ id: 'openrouter', displayName: 'OpenRouter', providerFamily: 'openrouter', balance: balance({ currency: 'USD', remaining: 3 }) })] }, {}, spend);
-	expect(glanceView(glance, t, NOW)).toEqual({ title: '余额 · 09:00', rows: [
+	expect(glanceView(glance, t, NOW, BEIJING)).toEqual({ title: '余额 · 09:00', rows: [
 		['DeepSeek', '¥25.00 · 约可用 2 天'],
 		['OpenRouter', '$3.00'],
 		['DeepSeek 价格', '高峰价至 12:00'],
 	] });
 	const other = balanceGlance({ generatedAt: NOW, accounts: [account({ providerFamily: 'openrouter', balance: balance({ remaining: 0 }) })] }, {}, null);
-	expect(glanceView(other, (key) => en[key] ?? key, NOW + 86400000)).toEqual({ title: 'Balances · 2026-12-21 10:00', rows: [['DeepSeek', '¥0.00 · Balance used up']] });
+	expect(glanceView(other, (key) => en[key] ?? key, NOW + 86400000, BEIJING)).toEqual({ title: 'Balances · 2026-12-21 10:00', rows: [['DeepSeek', '¥0.00 · Balance used up']] });
 	expect(glanceView(null, t, NOW)).toBeNull();
 });
 
@@ -92,18 +94,40 @@ test('a balance kept from an earlier read after a failed refresh says when it wa
 	// The kept read still decides the dot; the stale row has no days-left estimate.
 	expect(glance.tone).toBe('danger');
 	expect(glance.rows.map((row) => [row.kind, row.stale, row.staleAt])).toEqual([['out', true, NOW - 2 * 3600000], [null, true, null]]);
-	expect(glanceView(glance, t, NOW).rows.slice(0, 2)).toEqual([
+	expect(glanceView(glance, t, NOW, BEIJING).rows.slice(0, 2)).toEqual([
 		['DeepSeek', '¥0.00 · 余额已用完 · 刷新失败，显示的是 08:00 的结果'],
 		['Other', '¥25.00 · 数据过期'],
 	]);
-	expect(glanceView(glance, (key) => en[key] ?? key, NOW).rows[0][1]).toBe('¥0.00 · Balance used up · Refresh failed; showing the result from 08:00');
+	expect(glanceView(glance, (key) => en[key] ?? key, NOW, BEIJING).rows[0][1]).toBe('¥0.00 · Balance used up · Refresh failed; showing the result from 08:00');
 });
 
 test('the icon-only rail names the entry in its quick view', () => {
 	const glance = balanceGlance({ generatedAt: NOW, accounts: [account({ providerFamily: 'openrouter' })] }, {}, null);
-	expect(glanceView(glance, t, NOW, { named: true }).title).toBe('用量 · 余额 10:00');
-	expect(glanceView(glance, (key) => en[key] ?? key, NOW, { named: true }).title).toBe('Usage · Balances 10:00');
-	expect(glanceView(glance, t, NOW, { named: false }).title).toBe('余额 · 10:00');
+	expect(glanceView(glance, t, NOW, { named: true, ...BEIJING }).title).toBe('用量 · 余额 10:00');
+	expect(glanceView(glance, (key) => en[key] ?? key, NOW, { named: true, ...BEIJING }).title).toBe('Usage · Balances 10:00');
+	expect(glanceView(glance, t, NOW, { named: false, ...BEIJING }).title).toBe('余额 · 10:00');
+});
+
+test('outside UTC+8 the quick view says its times are Beijing time', () => {
+	const glance = balanceGlance({ generatedAt: NOW - 3600000, accounts: [account()] }, {}, spend);
+	const offPeak = balanceGlance({ generatedAt: NOW, accounts: [account()] }, {}, spend);
+	const failed = balanceGlance({ generatedAt: NOW, accounts: [account({ stale: true, lastSuccessAt: NOW - 2 * 3600000 })] }, {}, spend);
+	for (const offsetMinutes of [0, -300, 540]) {
+		expect(glanceView(glance, t, NOW, { offsetMinutes })).toEqual({ title: '余额 · 北京时间 09:00', rows: [
+			['DeepSeek', '¥25.00 · 约可用 2 天'],
+			['DeepSeek 价格', '高峰价至北京时间 12:00'],
+		] });
+	}
+	expect(glanceView(offPeak, t, Date.parse('2026-12-21T12:30:00+08:00'), { offsetMinutes: 0 }).rows[1][1]).toBe('低峰价至北京时间 14:00');
+	const english = glanceView(glance, (key) => en[key] ?? key, NOW, { offsetMinutes: 0 });
+	expect(english.title).toBe('Balances · 09:00 Beijing time');
+	expect(english.rows[1][1]).toBe('Peak until 12:00 Beijing time');
+	expect(glanceView(glance, t, NOW, { named: true, offsetMinutes: 0 }).title).toBe('用量 · 余额 北京时间 09:00');
+	// The stale note sits in a row already read as Beijing time; it stays short.
+	expect(glanceView(failed, t, NOW, { offsetMinutes: 0 }).rows[0][1]).toBe('¥25.00 · 刷新失败，显示的是 08:00 的结果');
+	// Without an override the local zone decides.
+	const local = -new Date(NOW).getTimezoneOffset() === 480 ? '余额 · 09:00' : '余额 · 北京时间 09:00';
+	expect(glanceView(glance, t, NOW).title).toBe(local);
 });
 
 test('the trigger shows a dot and says so only when the last read needs attention', () => {
