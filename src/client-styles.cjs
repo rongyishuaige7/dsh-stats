@@ -26,7 +26,8 @@ const css = `
   --dss-accent-strong: #2563eb;
   --dss-accent-strong-hover: #1d4ed8;
   --dss-on-accent: #fff;
-  --dss-cost: #ff922b;
+  /* Amounts read as plain text; orange and amber are kept for warnings. */
+  --dss-cost: var(--dss-text);
   --dss-warn: #fbbf24;
   --dss-warn-soft: rgba(251,191,36,.12);
   --dss-warn-line: rgba(251,191,36,.22);
@@ -106,7 +107,6 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
   --dss-accent-strong: #2563eb;
   --dss-accent-strong-hover: #1d4ed8;
   --dss-on-accent: #ffffff;
-  --dss-cost: #c2510f;
   --dss-warn: #92400e;
   --dss-warn-soft: #fdf4e3;
   --dss-warn-line: #efd3a0;
@@ -442,7 +442,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
 .dss-cost-amt{color:var(--dss-cost);font-weight:650}
 .dss-share{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:3px}
 .dss-share-bar{width:64px;height:4px;border-radius:2px;background:var(--dss-line-soft);overflow:hidden;display:block}
-.dss-share-bar i{display:block;height:100%;background:var(--dss-cost);opacity:.75;border-radius:2px}
+.dss-share-bar i{display:block;height:100%;background:var(--dss-text-3);opacity:.75;border-radius:2px}
 .dss-share-pct{font-size:var(--dss-fs-xs);color:var(--dss-text-3);min-width:28px}
 .dss-prow td.c-last{color:var(--dss-text-2)}
 .dss-prow td.c-meta{display:none}
