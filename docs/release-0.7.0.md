@@ -7,8 +7,14 @@ sign-in wallet, keeps balance alert lines on the host, and lets the sidebar
 entry show the last balance read. On DSH 0.3.0 the host also reads cold
 sessions with much less disk I/O.
 
-**Status: prepared, not published.** The `v0.7.0` tag and the npm publish
-follow once CI passes on the release commit.
+**Status: published 2026-12-20 as `v0.7.0` (tag on `6c64618`) through npm
+trusted publishing, with SLSA v1 provenance; npm `latest` points at it.**
+
+The publish run succeeded on its first attempt. The tarball (shasum
+`8f47ebcd`, 10 files) matches `6c64618` byte for byte. Its provenance is in the
+Sigstore transparency log at index `4505895680`.
+
+CI at `6c64618` passed all 14 jobs before the tag was pushed.
 
 **Version number.** The owner chose `0.7.0` on 2026-12-20. The second batch
 adds a host RPC (`stats/alerts`) and a host-side file, so this is a minor
