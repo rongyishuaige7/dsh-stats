@@ -107,7 +107,7 @@ npm 上的稳定版是 `0.6.0`（2026-12-19 发布），桌面端和 Web 都可�
 
 ### 账户余额
 
-一屏列出所有已接入账户，按紧急程度排序：额度或余额快用完、凭证失效、快照过期的账户排在最前面。多账户时顶部按币种合计可用余额，并给出最紧的额度和需要关注的账户数。余额账户按近 7 天的日均费用显示大约还能用几天。每个余额账户可以设一条提醒线，只保存在当前浏览器。
+一屏列出所有已接入账户，按紧急程度排序：额度或余额快用完、凭证失效、快照过期的账户排在最前面。多账户时顶部按币种合计可用余额，并给出最紧的额度和需要关注的账户数。余额账户按近 7 天的日均费用显示大约还能用几天。每个余额账户可以设一条提醒线，保存在宿主上，桌面端和 Web 共用。
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/balance.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/balance.png" alt="多账户余额列表、摘要条和未接入组（演示数据）" width="100%"></a>

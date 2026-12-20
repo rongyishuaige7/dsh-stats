@@ -2,8 +2,9 @@ let react = require("react");
 let primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 let { parsePricingResult, parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult } = require("./rpc-client.js");
 const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, exportFileName, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
-const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
-const { NS, STATS_REMOTE_CONTRIBUTION, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
+const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
+const { NS, STATS_REMOTE_CONTRIBUTION, alertsRemote, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
+const { alertEntries, alertsFromEntries } = require("./balance-alerts.cjs");
 const { LayerContext, createLayerStack, escapeAction, trapTab, useDialogFocus } = require("./client-dialog.cjs");
 const { StatusIndicator, StatusBanner, ExportMenu, PricingDrawer } = require("./client-header.cjs");
 const { BalanceView } = require("./client-balance.cjs");
@@ -240,15 +241,36 @@ function StatsPanel(props) {
 			return normalizeTimelinePrefs(Object.assign({}, normalizeTimelinePrefs(current), patch));
 		});
 	}, [timelinePair[1]]);
-	var alertsPair = usePref("balanceAlerts", {});
-	var balanceAlerts = normalizeBalanceAlerts(alertsPair[0]);
-	var setBalanceAlert = useCallback(function(id, value) {
-		alertsPair[1](function(current) {
-			var next = Object.assign({}, normalizeBalanceAlerts(current));
-			if (value) next[id] = value; else delete next[id];
-			return next;
+	// Alert lines live on the host, so desktop and Web share them. Until the host
+	// answers, or on a host without the store, the lines kept in this browser apply.
+	var alertStore = props.alertStore;
+	var [localAlerts, setLocalAlerts] = useState(function() { return normalizeBalanceAlerts(loadPref("balanceAlerts", {})); });
+	var [hostAlerts, setHostAlerts] = useState(null);
+	var balanceAlerts = hostAlerts || localAlerts;
+	var alertSeqRef = useRef(0);
+	// Only the newest request may update the lines; an older answer arriving late is dropped.
+	var requestAlerts = useCallback(function(request) {
+		var seq = ++alertSeqRef.current;
+		return alertStore(request).then(function(result) {
+			if (result && seq === alertSeqRef.current) setHostAlerts(alertsFromEntries(result.entries));
+			return result;
 		});
-	}, [alertsPair[1]]);
+	}, [alertStore]);
+	var setBalanceAlert = useCallback(function(id, value) {
+		var next = Object.assign({}, balanceAlerts);
+		if (value) next[id] = value; else delete next[id];
+		if (!hostAlerts || !alertStore) {
+			setLocalAlerts(next);
+			savePref("balanceAlerts", next);
+			return;
+		}
+		setHostAlerts(next);
+		requestAlerts({ action: "set", id: id, alert: value || null }).catch(function(error) {
+			console.warn("[dsh-stats] 余额提醒保存失败:", error);
+			// Show what the host actually kept.
+			requestAlerts({ action: "get" }).catch(function() {});
+		});
+	}, [balanceAlerts, hostAlerts, alertStore, requestAlerts]);
 	// 旧版本曾保存 7/30/90 模式；这些模式已从界面移除，统一回退到按日。
 	var navMode = storedNav.mode === "all" || storedNav.mode === "month" ? storedNav.mode : "day";
 	var nav = { mode: navMode, date: storedNav.date || null, month: typeof storedNav.month === "string" ? storedNav.month : null };
@@ -375,6 +397,19 @@ function StatsPanel(props) {
 		});
 		return function() { cancelled = true; setBalanceSyncing(false); };
 	}, [balanceActive, balanceRemote, balanceRefreshRequest.tick]);
+	// Each visit to the balance tab reads the shared lines once. Lines this browser
+	// kept before the host store existed are handed over first; the host keeps its
+	// own line for an account that already has one.
+	useEffect(() => {
+		if (!balanceActive || !alertStore) return;
+		var local = normalizeBalanceAlerts(loadPref("balanceAlerts", {}));
+		var handover = Object.keys(local).length > 0;
+		requestAlerts(handover ? { action: "merge", entries: alertEntries(local) } : { action: "get" }).then(function(result) {
+			if (result && handover) removePref("balanceAlerts");
+		}).catch(function(error) {
+			console.warn("[dsh-stats] 余额提醒读取失败:", error);
+		});
+	}, [balanceActive, alertStore, requestAlerts]);
 	useEffect(() => {
 		if (!balanceActive || typeof window === "undefined") return;
 		var onFocus = function() {
@@ -819,6 +854,7 @@ async function apply(ctx) {
 	let balanceRemote = null;
 	let providersRemote = null;
 	let pricingRemote = null;
+	let alertStore = null;
 	let remoteError = null;
 	let disposeRemote = () => {};
 	try {
@@ -833,6 +869,7 @@ async function apply(ctx) {
 			};
 			balanceRemote = (force) => readAccountRemote(childCtx.remote.stats, force);
 			providersRemote = () => readProvidersRemote(childCtx.remote.stats);
+			alertStore = (request) => alertsRemote(childCtx.remote.stats, request);
 			pricingRemote = async (request) => { const result = await childCtx.remote.stats.pricing(request); if (!result.ok) throw result.error || new Error("Price settings unavailable"); return parsePricingResult(result.value); };
 		});
 	} catch (err) {
@@ -851,7 +888,7 @@ async function apply(ctx) {
 		name: "shell.overlay",
 		id: "stats-panel",
 		locale: NS,
-		inject: () => ({ hooks: { statsOpen: openStore }, onClose: () => openStore.close(), onOpenSession, aggregate: aggregateRemote, balance: balanceRemote, providers: providersRemote, pricing: pricingRemote, remoteError })
+		inject: () => ({ hooks: { statsOpen: openStore }, onClose: () => openStore.close(), onOpenSession, aggregate: aggregateRemote, balance: balanceRemote, providers: providersRemote, pricing: pricingRemote, alertStore, remoteError })
 	}, StatsPanel));
 
 	return () => {

@@ -1,5 +1,5 @@
 // Host integration: Typert remote descriptors, account RPC adaptation and session navigation.
-let { parsePricingResult, pricingRequestSchema, parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult, forceSchema } = require("./rpc-client.js");
+let { parsePricingResult, pricingRequestSchema, parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult, forceSchema, alertsRequestSchema, parseAlertsResult } = require("./rpc-client.js");
 const inject = ["slots", "locale", "remote", "sessions"];
 const NS = "stats";
 
@@ -46,6 +46,20 @@ async function readAccountRemote(stats, force) {
 	const adapted = adaptLegacyBalance(parseBalanceResult(legacy.value));
 	adapted.warnings.push({ providerId: "deepseek-official", code: "LEGACY_ACCOUNT_API", message: "Legacy account service: only DeepSeek balances are available" });
 	return adapted;
+}
+
+// Alert lines live on the host. A host without the method answers null, and
+// the panel keeps its lines in this browser instead.
+async function alertsRemote(stats, request) {
+	if (typeof stats.alerts !== "function") return null;
+	try {
+		const answered = await stats.alerts(request);
+		if (!answered.ok) throw answered.error || new Error("stats/alerts failed");
+		return parseAlertsResult(answered.value);
+	} catch (error) {
+		if (["gateway/method-unavailable", "gateway/invocation-unavailable", "method-not-found", "METHOD_NOT_FOUND", -32601].includes(error?.code)) return null;
+		throw error;
+	}
 }
 
 async function readProvidersRemote(stats) {
@@ -100,7 +114,11 @@ const STATS_REMOTE_CONTRIBUTION = {
 				parameters: [{ name: "request", wire: "request", source: "json", codec: { mode: "strict", typeSymbol: "@rongyi7/dsh-stats#stats/pricing:request", schema: pricingRequestSchema } }],
 				result: { mode: "strict", typeSymbol: "@rongyi7/dsh-stats#stats/pricing:result", schema: { parse: parsePricingResult } },
 				sourceLocation: { file: "src/index.js", line: 1, column: 1 }
-
+			}, {
+				id: "@rongyi7/dsh-stats#stats/alerts", service: "stats", namespace: "stats", method: "alerts", invocation: { kind: "direct" },
+				parameters: [{ name: "request", wire: "request", source: "json", codec: { mode: "strict", typeSymbol: "@rongyi7/dsh-stats#stats/alerts:request", schema: alertsRequestSchema } }],
+				result: { mode: "strict", typeSymbol: "@rongyi7/dsh-stats#stats/alerts:result", schema: { parse: parseAlertsResult } },
+				sourceLocation: { file: "src/index.js", line: 1, column: 1 }
 			}]
 };
 // Harness 0.1.7 registries require codec.create(); 0.1.5 registries read codec.schema.
@@ -154,4 +172,4 @@ async function openStatsSession(sessions, session, uiWorkspace) {
 	}
 }
 
-module.exports = { NS, STATS_REMOTE_CONTRIBUTION, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor };
+module.exports = { NS, STATS_REMOTE_CONTRIBUTION, alertsRemote, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor };

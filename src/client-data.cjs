@@ -145,6 +145,9 @@ function loadPref(key, def) {
 function savePref(key, val) {
 	try { localStorage.setItem("dsh-stats." + key, JSON.stringify(val)); } catch (err) {}
 }
+function removePref(key) {
+	try { localStorage.removeItem("dsh-stats." + key); } catch (err) {}
+}
 
 // ------------------------------------------------------------------
 // 聚合（数据源：session.list 的 projectionValues）
@@ -830,4 +833,4 @@ function buildGlobals(projects) {
 	};
 }
 
-module.exports = { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildGlobals, buildTimeline, createOpenStore, dayStartMs, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, savePref, sessionDayTokens, streakAndActive, weeklyFromDays };
+module.exports = { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildGlobals, buildTimeline, createOpenStore, dayStartMs, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays };

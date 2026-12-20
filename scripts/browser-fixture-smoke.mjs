@@ -880,7 +880,8 @@ try {
 
   // 5c: per-account balance alerts.
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  await evaluate('localStorage.removeItem("dsh-stats.balanceAlerts")');
+  await evaluate('localStorage.removeItem("dsh-stats.balanceAlerts"); sessionStorage.removeItem("fixture.alerts")');
+  const hostAlerts = async () => JSON.parse(await evaluate('sessionStorage.getItem("fixture.alerts") || "{\"entries\":[]}"')).entries;
   await navigate('/?lang=zh');
   await click('.dss-trigger'); await tab(4);
   await until('document.querySelectorAll(".dss-bal-row").length === 6');
@@ -918,8 +919,10 @@ try {
   assert.equal(await evaluate(`document.querySelector('[data-account-id=deepseek-official] .dss-bal-alert-line.is-warn').textContent`), '提醒线 ¥200.00');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.dss-bal-row')].map(node => node.dataset.accountId)`), ['kimi-coding', 'deepseek-official', 'minimax-coding', 'moonshotai-cn', 'openrouter', 'yi-api'], 'alert moves the row');
   await delay(200);
-  const storedAlerts = await evaluate('localStorage.getItem("dsh-stats.balanceAlerts")');
-  assert.deepEqual(JSON.parse(storedAlerts), { 'deepseek-official': { amount: 200, currency: 'CNY' } });
+  assert.deepEqual(await hostAlerts(), [{ id: 'deepseek-official', amount: 200, currency: 'CNY' }], 'the alert line is saved on the host');
+  assert.equal(await evaluate('localStorage.getItem("dsh-stats.balanceAlerts")'), null, 'a host-saved line stays out of this browser');
+  assert.deepEqual(await evaluate('__fixture.calls.filter(call => call[0] === "alerts" && call[1] === "set").map(call => call[2])'),
+    [{ action: 'set', id: 'deepseek-official', alert: { amount: 200, currency: 'CNY' } }]);
   assert.equal(await evaluate('document.querySelector(".dss-bal-kpi:nth-child(3) .dss-bal-kpi-v").textContent'), '4');
 
   await click('[data-action=close]');
@@ -963,7 +966,7 @@ try {
   assert(await evaluate(`!document.querySelector('[data-account-id=deepseek-official] [data-action=balance-alert]').classList.contains('is-on')`), 'clear turns the bell off');
   assert(await evaluate(`!document.querySelector('[data-account-id=deepseek-official] .dss-bal-chip')`), 'clear removes the chip');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.dss-bal-row')].map(node => node.dataset.accountId)`), ['kimi-coding', 'minimax-coding', 'moonshotai-cn', 'deepseek-official', 'openrouter', 'yi-api'], 'clear restores the order');
-  assert(await evaluate('!("deepseek-official" in JSON.parse(localStorage.getItem("dsh-stats.balanceAlerts")))'), 'clear removes the stored alert');
+  assert(!(await hostAlerts()).some(entry => entry.id === 'deepseek-official'), 'clear removes the stored alert');
   await click('[data-account-id=deepseek-official] [data-action=balance-alert]');
   await until('document.querySelector(".dss-bal-alert")');
   await setAlertValue('200');
@@ -974,7 +977,7 @@ try {
   await setAlertValue('');
   await click('[data-action=balance-alert-save]');
   await until('!document.querySelector(".dss-bal-alert")');
-  assert(await evaluate('!("deepseek-official" in JSON.parse(localStorage.getItem("dsh-stats.balanceAlerts")))'), 'empty submit clears an existing alert');
+  assert(!(await hostAlerts()).some(entry => entry.id === 'deepseek-official'), 'empty submit clears an existing alert');
 
   await evaluate('localStorage.setItem("dsh-stats.balanceAlerts", JSON.stringify({ openrouter: { amount: 999, currency: "CNY" } }))');
   await navigate('/?lang=zh');
@@ -983,6 +986,21 @@ try {
   assert(await evaluate(`!document.querySelector('[data-account-id=openrouter] [data-action=balance-alert]').classList.contains('is-on')`), 'currency mismatch disables the alert');
   assert.equal(await evaluate(`document.querySelector('[data-account-id=openrouter] [data-action=balance-alert]').getAttribute('aria-label')`), 'OpenRouter 余额提醒：未设置');
   assert.equal(await evaluate('document.querySelector("[data-account-id=openrouter]").dataset.tone'), 'ok');
+  // Lines kept in this browser by earlier versions move to the host once.
+  await until('localStorage.getItem("dsh-stats.balanceAlerts") === null');
+  assert.deepEqual(await hostAlerts(), [{ id: 'openrouter', amount: 999, currency: 'CNY' }], 'browser lines are handed to the host');
+
+  // A host without the alert store keeps lines in this browser.
+  await navigate('/?lang=zh&noAlerts');
+  await click('.dss-trigger'); await tab(4);
+  await until('document.querySelectorAll(".dss-bal-row").length === 6');
+  await click('[data-account-id=deepseek-official] [data-action=balance-alert]');
+  await until('document.querySelector(".dss-bal-alert")');
+  await setAlertValue('50');
+  await click('[data-action=balance-alert-save]');
+  await until('!document.querySelector(".dss-bal-alert")');
+  assert.deepEqual(JSON.parse(await evaluate('localStorage.getItem("dsh-stats.balanceAlerts")')), { 'deepseek-official': { amount: 50, currency: 'CNY' } }, 'without the host store the line stays in this browser');
+  await evaluate('localStorage.removeItem("dsh-stats.balanceAlerts")');
 
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await navigate('/?lang=zh');

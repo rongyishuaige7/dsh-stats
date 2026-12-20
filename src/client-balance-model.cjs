@@ -3,7 +3,8 @@
 // callers pass `now` explicitly so results do not depend on the time zone.
 const QUOTA_WARN = 20;
 const QUOTA_DANGER = 5;
-const ALERT_MAX = 1e9;
+// B8: alert lines are normalized in one place for the host store and the panel.
+const { ALERT_MAX, normalizeBalanceAlerts } = require("./balance-alerts.cjs");
 
 const TONE_RANK = { ok: 0, warn: 1, danger: 2 };
 
@@ -59,23 +60,6 @@ function splitAccounts(accounts) {
 		else active.push(account);
 	});
 	return { active: active, idle: idle };
-}
-
-// B8: drop malformed stored entries instead of trusting localStorage.
-function normalizeBalanceAlerts(value) {
-	const out = {};
-	if (!isRecord(value)) return out;
-	Object.keys(value).forEach(function(id) {
-		if (!isNonEmptyString(id)) return;
-		// Keep the result a plain data object; never let a stored key touch the prototype.
-		if (id === "__proto__" || id === "constructor" || id === "prototype") return;
-		const entry = value[id];
-		if (!isRecord(entry)) return;
-		if (!isFiniteNumber(entry.amount) || entry.amount <= 0 || entry.amount > ALERT_MAX) return;
-		if (!isNonEmptyString(entry.currency)) return;
-		out[id] = { amount: entry.amount, currency: entry.currency };
-	});
-	return out;
 }
 
 // B8: an alert only applies to a readable, limited balance account whose

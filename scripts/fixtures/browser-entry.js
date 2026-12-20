@@ -76,6 +76,21 @@ window.__ModuleLoader__ = { async load({ factory }) {
         topUpUrl: 'https://platform.deepseek.com/top_up', errorCode: null }], warnings: [] } };
     }
   };
+  // The host alert store survives reloads like the real file does. ?noAlerts is an
+  // older host without the method, where the panel keeps lines in this browser.
+  if (!query.has('noAlerts')) {
+    stats.alerts = async (request = { action: 'get' }) => {
+      fixture.calls.push(['alerts', request.action, clone(request)]);
+      if (fixture.alertsFail === request.action) return { ok: false, error: { code: 'fixture/alerts-failed', message: 'fixture alerts failed' } };
+      const state = JSON.parse(sessionStorage.getItem('fixture.alerts') || '{"revision":0,"entries":[]}');
+      const lines = Object.fromEntries(state.entries.map(({ id, amount, currency }) => [id, { amount, currency }]));
+      if (request.action === 'set') { if (request.alert) lines[request.id] = request.alert; else delete lines[request.id]; }
+      if (request.action === 'merge') for (const { id, amount, currency } of request.entries) if (!lines[id]) lines[id] = { amount, currency };
+      const next = { revision: state.revision + (request.action === 'get' ? 0 : 1), entries: Object.keys(lines).sort().map(id => ({ id, ...lines[id] })) };
+      sessionStorage.setItem('fixture.alerts', JSON.stringify(next));
+      return { ok: true, value: next };
+    };
+  }
   if (!query.has('noProviders')) {
     stats.providers = async () => {
       fixture.calls.push(['providers']);

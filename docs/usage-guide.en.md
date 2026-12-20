@@ -223,8 +223,11 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
   without FX conversion. It turns to the warning color under 3 days; hover for the total and daily
   average. It is hidden with fewer than 3 active days in the last 7, unpriced usage, costs in another
   currency, or a stale balance.
-- Each balance account can have an alert line. It is saved in this browser only and compares amounts
-  in the account's own currency, without FX conversion.
+- Each balance account can have an alert line. It compares amounts in the account's own currency,
+  without FX conversion. Lines are saved in `$DSH_HOME/plugins/dsh-stats/balance-alerts.json`
+  (default `~/.dsh/...`) and shared by desktop and Web; the balance tab reads them once per visit,
+  without polling. Lines an earlier version kept in the browser move to the host the first time the
+  balance tab opens; where the host already has a line for that account, the host's line stays.
 - A failed refresh only affects its own row and marks it stale.
 - When the whole query fails and an earlier successful result exists, the header turns stale and a
   retryable banner appears while existing rows stay visible. With no earlier result, the header shows

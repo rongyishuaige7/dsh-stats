@@ -1,6 +1,7 @@
 // The host imports zod as ESM; the browser bundles it. Keep the schema
 // definitions independent of module-loading semantics in both artifacts.
 const { MAX_CATALOG_BYTES, MAX_OVERRIDES_BYTES, utf8ByteLength } = require('./pricing-validation.cjs');
+const { ALERT_MAX, ALERT_LIMIT, ALERT_ID_MAX, ALERT_CURRENCY_MAX } = require('./balance-alerts.cjs');
 module.exports = function createRpcSchemas(z) {
 const payloadString = limit => z.string().max(limit).refine(value => utf8ByteLength(value) <= limit, 'UTF-8 payload is too large');
 
@@ -103,6 +104,14 @@ const _accountResult$schema = z.object({
   warnings: z.array(z.object({ providerId: z.string(), code: z.string(), message: z.string() }).strict()),
 }).strict()
 const _accountForce$schema = z.boolean().optional()
+// Alert lines travel as a sorted entry list; balance-alerts.cjs owns the limits.
+const _alertValue$shape = { amount: z.number().positive().max(ALERT_MAX), currency: z.string().min(1).max(ALERT_CURRENCY_MAX) }
+const _alertEntry$schema = z.object({ id: z.string().min(1).max(ALERT_ID_MAX), ..._alertValue$shape }).strict()
+const alertsRequestSchema = z.object({
+  action: z.enum(['get', 'set', 'merge']), id: z.string().min(1).max(ALERT_ID_MAX).optional(),
+  alert: z.object(_alertValue$shape).strict().nullable().optional(), entries: z.array(_alertEntry$schema).max(ALERT_LIMIT).optional(),
+}).strict().optional()
+const alertsResultSchema = z.object({ revision: z.number().int().nonnegative(), entries: z.array(_alertEntry$schema).max(ALERT_LIMIT) }).strict()
 const pricingRequestSchema = z.object({ action: z.enum(['status', 'refresh', 'preview', 'save', 'rollback']), fingerprint: z.string().max(64).optional(), revision: z.number().int().nonnegative().optional(), version: z.number().int().positive().optional(), autoUpdate: z.boolean().optional(), overridesJson: payloadString(MAX_OVERRIDES_BYTES).optional() }).strict().optional();
 const pricingResultSchema = z.object({ version: z.number().int().positive(), publishedAt: z.string(), fingerprint: z.string(), lastCheckAt: z.number().nullable(), lastSuccessAt: z.number().nullable(), error: z.string().nullable(), errorDetail: z.string().max(200).nullable().optional(), errorAt: z.number().nullable().optional(), attempts: z.number().int().nonnegative().optional(), consecutiveFailures: z.number().int().nonnegative().optional(), nextCheckAt: z.number().nullable().optional(), checkSource: z.enum(['primary', 'mirror']).nullable().optional(), revision: z.number().int().nonnegative(), autoUpdate: z.boolean(), pinnedVersion: z.number().nullable(), catalogJson: payloadString(MAX_CATALOG_BYTES), overridesJson: payloadString(MAX_OVERRIDES_BYTES), history: z.array(z.number().int().positive()), previewJson: z.string().optional() }).strict();
 
@@ -140,6 +149,7 @@ return {
   pricingRequestSchema, pricingResultSchema, parsePricingResult: value => validate(pricingResultSchema, value),
   aggregateSchema: _result$schema, balanceSchema: _balanceResult$schema,
   accountSchema: _accountResult$schema, providersSchema: _providersResult$schema, forceSchema: _accountForce$schema,
+  alertsRequestSchema, alertsResultSchema, parseAlertsResult: value => validate(alertsResultSchema, value),
   parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult
 };
 };
