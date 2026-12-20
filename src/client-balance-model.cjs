@@ -271,10 +271,13 @@ const RUNWAY_WARN = 3;
 const RUNWAY_CAP = 90;
 
 // Usage rows carry the DSH provider id, which is also the account id. The
-// DeepSeek account is reached as either "deepseek-official" or "deepseek".
+// DeepSeek wallet is reached by API key ("deepseek-official" or "deepseek") or
+// by sign-in ("deepseek-account"). The panel lists that wallet once, so its
+// row counts the spend of every route into it.
+const DEEPSEEK_WALLET_ROUTES = ["deepseek-official", "deepseek", "deepseek-account"];
 function accountProviderIds(account) {
 	const id = String(account.id || "").toLowerCase();
-	if (account.adapter === "deepseek-balance" || id === "deepseek-official") return ["deepseek-official", "deepseek"];
+	if (account.adapter === "deepseek-balance" || account.adapter === "deepseek-account" || id === "deepseek-official" || id === "deepseek-account") return DEEPSEEK_WALLET_ROUTES;
 	return id ? [id] : [];
 }
 

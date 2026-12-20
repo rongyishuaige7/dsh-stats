@@ -222,7 +222,8 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
   average of the estimated cost through that account in the last 7 days, in its own currency
   without FX conversion. It turns to the warning color under 3 days; hover for the total and daily
   average. It is hidden with fewer than 3 active days in the last 7, unpriced usage, costs in another
-  currency, or a stale balance.
+  currency, or a stale balance. The DeepSeek wallet counts API-key and sign-in usage together,
+  whichever of the two rows lists it.
 - Each balance account can have an alert line. It compares amounts in the account's own currency,
   without FX conversion. Lines are saved in `$DSH_HOME/plugins/dsh-stats/balance-alerts.json`
   (default `~/.dsh/...`) and shared by desktop and Web; the balance tab reads them once per visit,

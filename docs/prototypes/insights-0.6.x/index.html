@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DSH 用量 · 第一组新功能原型</title>
+<link rel="stylesheet" href="proto.css">
+</head>
+<body>
+<header class="pv-intro">
+  <h1>第一组新功能原型 <small>只是演示，没有改动 src/</small></h1>
+  <p>面板直接用插件真实的 <code>src/client-styles.cjs</code> 样式，结构照抄 0.5.4 的组件。项目、金额、账户都是虚构的示例数据，规模参照 10-21 的真实截图。</p>
+  <p>「改前」是现在的 0.5.4；「改后」加上 1–5 这五项，新增的地方用<b class="pv-k is-change">紫色虚线</b>和编号标出。点编号跳到下方说明，点说明里的「定位」跳回界面。关掉「显示编号」就是干净的改后效果。</p>
+</header>
+<nav class="pv-bar" aria-label="原型控制">
+  <div class="pv-seg" role="group" aria-label="页面" id="pv-views"></div>
+  <div class="pv-seg" role="group" aria-label="版本" id="pv-vers"></div>
+  <div class="pv-seg" role="group" aria-label="面板宽度" id="pv-widths"></div>
+  <label class="pv-switch"><input type="checkbox" id="pv-anno" checked> 显示编号</label>
+  <span class="pv-bar-note" id="pv-bar-note"></span>
+</nav>
+<main class="pv-main" id="pv-main">
+  <div class="pv-css-error" id="pv-css-error" hidden>没有读到 <code>src/client-styles.cjs</code>。请在仓库里打开这个文件（<code>docs/prototypes/insights-0.6.x/index.html</code>），不要单独拷出去。</div>
+  <div class="pv-stage" id="pv-stage">
+    <div class="dss-overlay pv-overlay" id="pv-overlay"></div>
+    <div class="pv-badges" id="pv-badges"></div>
+  </div>
+  <section class="pv-extras dss-overlay pv-overlay" id="pv-extras"></section>
+</main>
+<section class="pv-notes" id="pv-notes" aria-label="改动说明"></section>
+<footer class="pv-foot">原型文件：<code>docs/prototypes/insights-0.6.x/</code>。确认后再按编号逐条改源码。</footer>
+<div class="pv-toast" id="pv-toast" role="status" hidden></div>
+<script>var module = { exports: {} };</script>
+<script src="../../../src/client-styles.cjs"></script>
+<script>
+(function () {
+  var css = module && module.exports && module.exports.css;
+  if (typeof css !== "string" || !css.length) { document.getElementById("pv-css-error").hidden = false; return; }
+  var style = document.createElement("style");
+  style.id = "pv-plugin-css";
+  style.textContent = css;
+  document.head.insertBefore(style, document.head.querySelector("link"));
+})();
+</script>
+<script src="core.js"></script>
+<script src="data.js"></script>
+<script src="data-days.js"></script>
+<script src="data-insights.js"></script>
+<script src="view-overview.js"></script>
+<script src="view-timeline.js"></script>
+<script src="view-trends.js"></script>
+<script src="view-balance.js"></script>
+<script src="notes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

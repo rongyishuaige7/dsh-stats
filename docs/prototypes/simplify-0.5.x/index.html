@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dsh-stats 界面减法原型（0.5.x）</title>
+<link rel="stylesheet" href="proto.css">
+</head>
+<body>
+<header class="pv-intro">
+  <h1>dsh-stats 界面减法原型 <small>纯前端演示，没有改动 src/</small></h1>
+  <p>面板直接使用插件真实的 <code>src/client-styles.cjs</code> 样式，结构照抄当前组件的 DOM。所有项目名、金额、账户、价格都是虚构的示例数据，规模参照 10-21 的真实截图。</p>
+  <p>切到「改前」看当前版本，每个问题点用<b class="pv-k is-issue">红色虚线</b>和编号标出；切到「改后」看建议版本，改动点用<b class="pv-k is-change">紫色虚线</b>标出，删掉的内容以<s class="pv-k is-ghost">删除线小签</s>留在原位，<b class="pv-k is-keep">灰色虚线</b>是你决定保持不变的地方。点编号可以跳到下方说明，点说明里的「定位」可以跳回界面。关掉「显示改动编号」就是干净的改后效果。</p>
+  <p class="pv-tip-line">面板里的「按日 / 全部」、项目行、时间线泳道、齿轮、刷新按钮都可以点。</p>
+</header>
+<nav class="pv-bar" aria-label="原型控制">
+  <div class="pv-seg" role="group" aria-label="页面" id="pv-views"></div>
+  <div class="pv-seg" role="group" aria-label="版本" id="pv-vers"></div>
+  <div class="pv-seg" role="group" aria-label="面板宽度" id="pv-widths"></div>
+  <label class="pv-switch"><input type="checkbox" id="pv-anno" checked> 显示改动编号</label>
+  <button type="button" class="pv-btn" id="pv-refresh">模拟后台刷新</button>
+  <span class="pv-bar-note" id="pv-bar-note"></span>
+</nav>
+<main class="pv-main" id="pv-main">
+  <div class="pv-css-error" id="pv-css-error" hidden>没有读到 <code>src/client-styles.cjs</code>。请从仓库内打开这个文件（路径 <code>docs/prototypes/simplify-0.5.x/index.html</code>），不要单独拷出去。</div>
+  <div class="pv-stage" id="pv-stage">
+    <div class="dss-overlay pv-overlay" id="pv-overlay"></div>
+    <div class="pv-badges" id="pv-badges" aria-hidden="false"></div>
+  </div>
+  <section class="pv-extras dss-overlay pv-overlay" id="pv-extras"></section>
+</main>
+<section class="pv-notes" id="pv-notes" aria-label="改动说明"></section>
+<footer class="pv-foot">原型文件：<code>docs/prototypes/simplify-0.5.x/</code>。确认后再按说明里的编号逐条改源码。</footer>
+<script>var module = { exports: {} };</script>
+<script src="../../../src/client-styles.cjs"></script>
+<script>
+(function () {
+  var css = module && module.exports && module.exports.css;
+  if (typeof css !== "string" || !css.length) { document.getElementById("pv-css-error").hidden = false; return; }
+  var style = document.createElement("style");
+  style.id = "pv-plugin-css";
+  style.textContent = css;
+  document.head.insertBefore(style, document.head.querySelector("link"));
+})();
+</script>
+<script src="core.js"></script>
+<script src="data.js"></script>
+<script src="data-days.js"></script>
+<script src="view-overview.js"></script>
+<script src="view-timeline.js"></script>
+<script src="view-trends.js"></script>
+<script src="view-balance.js"></script>
+<script src="view-pricing.js"></script>
+<script src="notes.js"></script>
+<script src="notes-2.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

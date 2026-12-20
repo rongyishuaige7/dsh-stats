@@ -1,0 +1,158 @@
+/* Prototype chrome only. The panel itself is styled by the real src/client-styles.cjs (injected before this file).
+   Light host vars mirror scripts/browser-fixture-smoke.mjs so the plugin resolves its light palette. */
+:root{
+  --pg:#eef0f3; --card:#fff; --tx:#111827; --tx2:#4b5563; --tx3:#6b7280; --ln:#e5e7eb;
+  --issue:#db2777; --issue-soft:rgba(219,39,119,.08); --change:#7c3aed; --change-soft:rgba(124,58,237,.08);
+  --keep:#64748b; --stage:#5f6670;
+  --ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+}
+body{
+  margin:0; background:var(--pg); color:var(--tx); font:14px/1.6 var(--ui);
+  --dsw-specific-menu:#fff; --dsw-alias-bg-layer-1:#fff; --dsw-alias-bg-layer-2:#fff;
+  --dsw-alias-label-primary:#20242b; --dsw-alias-label-secondary:#565e6b; --dsw-alias-label-tertiary:#707986;
+  --dsw-alias-border:#dce0e5; --dsw-alias-border-inverted:#dce0e5;
+}
+code{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(15,23,42,.06);padding:1px 4px;border-radius:4px}
+.pv-intro{max-width:1180px;margin:0 auto;padding:28px 24px 8px}
+.pv-intro h1{margin:0 0 8px;font-size:22px}
+.pv-intro h1 small{font-size:13px;font-weight:500;color:var(--tx3);margin-left:8px}
+.pv-intro p{margin:4px 0;color:var(--tx2);max-width:980px}
+.pv-tip-line{font-size:13px;color:var(--tx3)!important}
+.pv-k{font-weight:600;padding:0 3px;border-radius:3px}
+.pv-k.is-issue{color:var(--issue);outline:1.5px dashed var(--issue)}
+.pv-k.is-change{color:var(--change);outline:1.5px dashed var(--change)}
+.pv-k.is-keep{color:var(--keep);outline:1.5px dashed var(--keep)}
+.pv-k.is-ghost{color:var(--tx3);font-weight:500}
+.pv-bar{position:sticky;top:0;z-index:2000;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 24px;
+  background:rgba(238,240,243,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--ln)}
+.pv-seg{display:inline-flex;background:#fff;border:1px solid var(--ln);border-radius:9px;padding:2px;gap:2px}
+.pv-seg button{border:0;background:none;font:inherit;font-size:13px;color:var(--tx2);padding:4px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.pv-seg button:hover{background:#f3f4f6}
+.pv-seg button.on{background:var(--tx);color:#fff}
+.pv-seg button.on.is-after{background:var(--change)}
+.pv-seg button.on.is-before{background:var(--issue)}
+.pv-switch{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--tx2);cursor:pointer}
+.pv-btn{border:1px solid var(--ln);background:#fff;font:inherit;font-size:13px;color:var(--tx2);padding:4px 10px;border-radius:8px;cursor:pointer}
+.pv-btn:hover{border-color:#cbd0d8;color:var(--tx)}
+.pv-bar-note{font-size:12px;color:var(--tx3)}
+.pv-main{max-width:1232px;margin:0 auto;padding:16px 24px 8px}
+.pv-css-error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px 14px;border-radius:10px;margin-bottom:12px}
+.pv-stage{position:relative;background:var(--stage);border-radius:16px;padding:28px 26px}
+.pv-stage.is-phone{display:flex;justify-content:center}
+/* Neutralise the fixed full-screen overlay; keep it only as the token scope. */
+.dss-overlay.pv-overlay{position:static;inset:auto;z-index:auto;display:block;padding:0;background:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible;font-size:var(--dss-fs-md)}
+.pv-stage.is-phone .pv-overlay{width:390px;flex:none}
+.pv-overlay .dss-panel{width:100%;max-width:1180px;margin:0 auto;border-radius:16px;min-height:0;height:auto}
+/* 抽屉打开时还原插件的固定高度，正文在面板内滚动，抽屉铺满面板高度 */
+.pv-overlay .dss-panel.pv-has-drawer{height:900px}
+.pv-overlay .dss-panel.pv-has-drawer .dss-body{overflow:hidden;flex:1}
+.pv-overlay .dss-body{overflow:visible;flex:none}
+/* Annotation outlines: data-pm (changed or problem spot) and data-pk (deliberately kept). */
+.pv-stage.is-annos.is-before [data-pm]:not(.pv-ghost),.pv-extras.is-annos.is-before [data-pm]:not(.pv-ghost){outline:1.5px dashed var(--issue);outline-offset:2px;border-radius:4px}
+.pv-stage.is-annos.is-after [data-pm]:not(.pv-ghost),.pv-extras.is-annos.is-after [data-pm]:not(.pv-ghost){outline:1.5px dashed var(--change);outline-offset:2px;border-radius:4px}
+.pv-stage.is-annos [data-pk],.pv-extras.is-annos [data-pk]{outline:1.5px dashed var(--keep);outline-offset:2px;border-radius:4px}
+.pv-ghost{display:inline-flex;align-items:center;gap:2px;margin:0 3px;padding:0 5px;border:1px dashed #b9c0cb;border-radius:4px;
+  font-size:11px;line-height:16px;font-weight:500;color:#8a93a1;text-decoration:line-through;white-space:nowrap;vertical-align:middle;background:rgba(148,163,184,.08)}
+.pv-ghost.is-block{display:flex;width:max-content;max-width:100%;margin:4px 0;white-space:normal}
+/* Badge layer sits over the stage; badges are positioned from element rects by app.js. */
+.pv-badges{position:absolute;inset:0;pointer-events:none;z-index:40} /* above .dss-drawer (31) */
+.pv-badge{position:absolute;pointer-events:auto;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;border:0;
+  font:700 11px/18px var(--ui);color:#fff;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.25);white-space:nowrap;z-index:5}
+.pv-badge.is-before{background:var(--issue)}
+.pv-badge.is-after{background:var(--change)}
+.pv-badge.is-keep{background:var(--keep)}
+.pv-badge:hover{transform:scale(1.12)}
+.pv-badge.is-extra{z-index:6}
+/* Small hover tip used for the new "*" explanation and for moved details. */
+.pv-tip{position:relative;cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+.pv-tip::after{content:attr(data-tip);display:none;position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);z-index:40;
+  width:max-content;max-width:240px;white-space:normal;text-align:left;background:#20242b;color:#f3f5f8;font-size:12px;font-weight:400;line-height:1.5;
+  padding:6px 9px;border-radius:7px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.pv-tip:hover::after,.pv-tip:focus::after{display:block}
+@keyframes pv-spin{to{transform:rotate(360deg)}}
+.pv-spin svg{animation:pv-spin .9s linear infinite}
+.pv-flag{display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;font-size:11px;line-height:16px;font-weight:600;
+  color:var(--dss-warn,#92400e);background:var(--dss-warn-soft,#fdf4e3);vertical-align:1px;white-space:nowrap}
+/* Extras: supplementary mini-mocks for states the main panel does not show. */
+.pv-extras{max-width:1180px;margin:18px auto 0!important}
+.pv-extras:empty{display:none}
+.pv-extra{position:relative;background:#fff;border:1px solid var(--ln);border-radius:14px;padding:14px 16px 16px;margin-bottom:14px}
+.pv-extra h4{margin:0 0 4px;font-size:14px}
+.pv-extra>p{margin:0 0 10px;color:var(--tx3);font-size:12.5px}
+.pv-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pv-pair>div{min-width:0}
+.pv-pair-k{font-size:12px;font-weight:600;color:var(--tx3);margin-bottom:6px}
+.pv-pair-k.is-before{color:var(--issue)}
+.pv-pair-k.is-after{color:var(--change)}
+.pv-mini{border:1px solid var(--dss-line,#e5e7eb);border-radius:10px;background:var(--dss-panel,#fff);overflow:hidden}
+@media (max-width:860px){.pv-pair{grid-template-columns:1fr}}
+.pv-overlay .dss-panel.pv-mini-panel{margin:0;box-shadow:none;border-radius:12px}
+.pv-extras.is-annos .pv-side.is-before [data-pm]{outline:1.5px dashed var(--issue);outline-offset:2px;border-radius:4px}
+.pv-extras.is-annos .pv-side.is-after [data-pm]:not(.pv-ghost){outline:1.5px dashed var(--change);outline-offset:2px;border-radius:4px}
+/* Proposed session row (item 5): title, time, duration, tokens, [model], cost. */
+.dss-ptable .dss-sess.pv-lite{grid-template-columns:minmax(0,1fr) 54px 62px 70px 72px}
+.dss-ptable .dss-sess.pv-lite.has-model{grid-template-columns:minmax(0,1fr) 54px 62px 70px minmax(110px,150px) 72px}
+.dss-ptable .dss-sess.pv-lite .dss-sess-time{text-align:right}
+.dss-ptable .dss-sess.pv-lite.has-model .dss-sess-model{padding-left:14px;text-align:left!important;transform:none!important}
+@container dss-panel (max-width:640px){
+  .dss-ptable .dss-sess.pv-lite,.dss-ptable .dss-sess.pv-lite.has-model{grid-template-columns:minmax(0,1fr) auto}
+}
+/* Item 14: the 7/30/90-day range drawn on the fixed 26-week heatmap. */
+.dss-tr-cell.pv-in-range{box-shadow:0 0 0 1.5px var(--dss-accent)}
+.pv-range-sw{display:inline-block;width:10px;height:10px;border-radius:2px;box-shadow:inset 0 0 0 1.5px var(--dss-accent);vertical-align:-1px;margin-right:4px}
+/* Item 13: tool-only day in the all-history matrix. */
+/* 13: 窄屏日期列放不下「仅工具」，改成日期后的小圆点，图例里说明 */
+.pv-tool-dot,.pv-tool-key{display:none}
+@container dss-panel (max-width:640px){.pv-tool-tag{display:none}.pv-tool-dot{display:inline-block;width:5px;height:5px;border-radius:50%;border:1px solid var(--dss-text-3);margin-left:3px;vertical-align:1px}.pv-tool-key{display:inline-flex;align-items:center;gap:3px;font-size:var(--dss-fs-xs);color:var(--dss-text-3)}}
+.pv-tool-tag{margin-left:4px;font-size:10px;color:var(--dss-text-3);border:1px solid var(--dss-line);border-radius:3px;padding:0 3px;line-height:14px}
+/* Item 22: bell with a text label. */
+.pv-bal-foot-i{display:none;align-items:center;gap:4px}
+@container dss-panel (max-width:640px){.pv-bal-foot-i{display:flex}}
+.dss-bal-bell.pv-bell-label{width:auto;padding:0 7px;gap:4px;display:inline-flex;align-items:center;font-size:var(--dss-fs-xs)}
+/* 22: 铃铛带文字后，操作列从 92px 放宽到 128px（窄屏仍按内容宽度） */
+.pv-bal-wide .dss-bal-cols,.pv-bal-wide .dss-bal-row{grid-template-columns:minmax(170px,1.15fr) minmax(0,3.4fr) 128px}
+.pv-bal-wide .dss-bal-act{grid-template-columns:auto 52px}
+@container dss-panel (max-width:860px){.pv-bal-wide .dss-bal-cols,.pv-bal-wide .dss-bal-row{grid-template-columns:minmax(140px,1fr) minmax(0,3.2fr) 120px}}
+@container dss-panel (max-width:640px){.pv-bal-wide .dss-bal-row{grid-template-columns:minmax(0,1fr) auto}}
+/* Notes */
+.pv-notes{max-width:1180px;margin:0 auto;padding:12px 24px 24px}
+.pv-notes h2{font-size:18px;margin:18px 0 6px}
+.pv-notes>p{margin:4px 0 10px;color:var(--tx2);max-width:980px}
+.pv-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0 16px}
+.pv-summary>div{background:#fff;border:1px solid var(--ln);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--tx2)}
+.pv-summary b{display:block;color:var(--tx);font-size:13px;margin-bottom:4px}
+.pv-filter{display:flex;align-items:center;gap:10px;margin:6px 0 10px;font-size:13px;color:var(--tx2)}
+.pv-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pv-note{background:#fff;border:1px solid var(--ln);border-radius:12px;padding:12px 14px 12px;scroll-margin-top:70px;transition:box-shadow .2s,border-color .2s,opacity .2s}
+.pv-note.is-off{opacity:.5}
+.pv-notes.only-here .pv-note.is-off{display:none}
+.pv-note.is-flash{border-color:var(--change);box-shadow:0 0 0 3px var(--change-soft)}
+.pv-note-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.pv-num{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;border-radius:11px;background:var(--change);color:#fff;font-weight:700;font-size:12px}
+.pv-note.is-keep .pv-num{background:var(--keep)}
+.pv-note-h b{font-size:14px}
+.pv-chip{font-size:11px;line-height:18px;padding:0 6px;border-radius:9px;background:#f3f4f6;color:var(--tx2);white-space:nowrap}
+.pv-chip.t-display{background:#eef2ff;color:#3730a3}
+.pv-chip.t-copy{background:#ecfdf5;color:#065f46}
+.pv-chip.t-interaction{background:#fff7ed;color:#9a3412}
+.pv-chip.t-metric{background:#fdf2f8;color:#9d174d}
+.pv-chip.t-keep{background:#f1f5f9;color:#475569}
+.pv-chip.t-first{background:var(--change);color:#fff}
+.pv-note-go{margin-left:auto;border:1px solid var(--ln);background:#fff;font:inherit;font-size:12px;color:var(--tx2);padding:1px 8px;border-radius:7px;cursor:pointer}
+.pv-note-go:hover{color:var(--change);border-color:var(--change)}
+.pv-note dl{margin:0;display:grid;grid-template-columns:40px minmax(0,1fr);gap:3px 8px;font-size:13px}
+.pv-note dt{color:var(--tx3);font-size:12px;padding-top:1px}
+.pv-note dd{margin:0;color:var(--tx2)}
+.pv-note dd b{color:var(--tx)}
+.pv-note .is-b{color:var(--issue)}
+.pv-note .is-a{color:var(--change)}
+.pv-foot{max-width:1180px;margin:0 auto;padding:0 24px 40px;color:var(--tx3);font-size:12px}
+@media (max-width:980px){.pv-list,.pv-summary{grid-template-columns:1fr}}
+
+/* 关闭标注时，删除示意和角标一起隐藏 */
+.pv-stage:not(.is-annos) .pv-ghost,.pv-extras:not(.is-annos) .pv-ghost{display:none}
+.pv-stage.is-annos .pv-hit,.pv-extras.is-annos .pv-hit{animation:pv-hit 1.6s ease-out}
+@keyframes pv-hit{0%,40%{box-shadow:0 0 0 6px rgba(124,58,237,.35)}100%{box-shadow:0 0 0 0 rgba(124,58,237,0)}}
+/* 20: strip 标签和数值之间补 5px，与时间线汇总 .dss-tl-sum b 一致（改后版本） */
+.pv-stage.is-after .dss-strip b{margin-left:5px}

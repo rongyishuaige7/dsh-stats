@@ -71,6 +71,21 @@ test('accountRunway divides the balance by the 7-day daily average', () => {
 	expect(accountRunway(account({ balance: { ...account().balance, remaining: 300 } }), spend)).toMatchObject({ kind: 'cap', warn: false });
 });
 
+test('the DeepSeek wallet counts API-key and sign-in spend, whichever row lists it', () => {
+	// ¥7 by API key and ¥14 by sign-in on three days: ¥21 over 7 days from one wallet.
+	const spend = providerSpend(projects([
+		session('deepseek-official', [row(day(0), cny(7))]),
+		session('deepseek-account', [row(day(2), cny(7)), row(day(4), cny(7))]),
+		session('openrouter', [row(day(1), cny(50))]),
+	]), TODAY, 7);
+	const byKey = accountRunway(account(), spend);
+	expect(byKey).toMatchObject({ total: 21, perDay: 3, whole: 23 });
+	const signIn = account({ id: 'deepseek-account', adapter: 'deepseek-account' });
+	expect(accountRunway(signIn, spend)).toEqual(byKey);
+	// Sign-in usage alone is enough for the sign-in row.
+	expect(accountRunway(signIn, spendFor('deepseek-account', [row(day(0), cny(7)), row(day(2), cny(7)), row(day(4), cny(7))])).whole).toBe(23);
+});
+
 test('OpenRouter compares dollars with dollars', () => {
 	const spend = spendFor('openrouter', [row(day(0), usd(1)), row(day(1), usd(1)), row(day(3), usd(1.2))]);
 	const openrouter = account({ id: 'openrouter', displayName: 'OpenRouter', adapter: 'openrouter-balance', balance: { currency: 'USD', remaining: 1.9, unlimited: false } });
