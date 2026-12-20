@@ -2321,12 +2321,12 @@ try {
   assert.deepEqual(smallFonts, [], 'all direct text must be >= 11px: ' + JSON.stringify(smallFonts));
   const legend = await evaluate(`[...document.querySelectorAll('.dss-tok-legend > span')].map(node => ({ text: node.textContent, dots: node.querySelectorAll('.dot').length }))`);
   assert.equal(legend.length, 3, 'token legend keeps three items');
-  assert(/^命中 \d+%省 ¥\d+(\.\d+)?$/.test(legend[0].text) && legend[0].dots === 1, 'cache legend dot belongs to hit, followed by the cache saving: ' + JSON.stringify(legend));
+  assert(/^命中 \d+%省 ¥[\d,]+(\.\d+)?$/.test(legend[0].text) && legend[0].dots === 1, 'cache legend dot belongs to hit, followed by the cache saving: ' + JSON.stringify(legend));
   await command('Emulation.setFocusEmulationEnabled', { enabled: true });
   try {
     await focus('.dss-kpis .dss-saved');
     const savedTip = await evaluate('document.querySelector("#dss-tooltip.show")?.textContent || ""');
-    assert(/^命中缓存的 [\d.]+[KMB]? 输入 Token，按未命中价计要多付 ¥[\d.]+。按用量发生时的价格估算(，待计价的用量不算在内)?。$/.test(savedTip), 'the cache saving states its basis on focus: ' + savedTip);
+    assert(/^命中缓存的 [\d.]+[KMB]? 输入 Token，按未命中价计要多付 ¥[\d,.]+。按用量发生时的价格估算(，待计价的用量不算在内)?。$/.test(savedTip), 'the cache saving states its basis on focus: ' + savedTip);
     await evaluate('document.activeElement.blur()');
   } finally {
     await command('Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
@@ -2449,7 +2449,7 @@ try {
   assert(wideSession.dur && wideSession.tip.includes('轮 · 步 ') && wideSession.tip.includes('输入 '), 'session row shows duration and keeps the rest in its tooltip: ' + JSON.stringify(wideSession));
   assert(await evaluate('!!document.querySelector(".dss-pdetail-meta")'), 'expanded row exposes project detail metrics');
   const detailMeta = await evaluate('document.querySelector(".dss-pdetail-meta").textContent');
-  assert(/^缓存命中 [\d.]+%缓存省 ¥[\d.]+轮 \/ 步/.test(detailMeta), 'detail meta follows the cache hit with the project saving: ' + detailMeta);
+  assert(/^缓存命中 [\d.]+%缓存省 ¥[\d,.]+轮 \/ 步/.test(detailMeta), 'detail meta follows the cache hit with the project saving: ' + detailMeta);
   assert(detailMeta.startsWith('缓存命中') && detailMeta.includes('轮 / 步') && detailMeta.includes('工具') && detailMeta.includes('首 token') && detailMeta.includes('tok/s'), 'detail meta leads with cache hit and keeps turns/steps, tool, ttft and tps: ' + detailMeta);
   assert(!detailMeta.includes('/fixture/large-0'), 'detail meta does not repeat the project path: ' + detailMeta);
   await focus('[data-project-id=large-0] [data-action=expand]');
@@ -2948,7 +2948,7 @@ try {
     await until('!document.querySelector(".dss-tt.show")');
     return text;
   };
-  assert(/^\d{2}:\d{2}–\d{2}:\d{2} · ¥[\d.]+ · 高峰价$/.test(await barTipAt(peakDay.peakSlots[0])), 'a peak bar tooltip ends with 高峰价');
+  assert(/^\d{2}:\d{2}–\d{2}:\d{2} · ¥[\d,.]+ · 高峰价$/.test(await barTipAt(peakDay.peakSlots[0])), 'a peak bar tooltip ends with 高峰价');
   assert(!(await barTipAt(peakDay.calmSlot)).includes('高峰价'), 'an off-peak bar tooltip has no peak tag');
   await click(`.dss-tl-bar[data-slot="${peakDay.peakSlots[0]}"]`);
   await until('document.querySelector(".dss-tl-pop[role=dialog]")');

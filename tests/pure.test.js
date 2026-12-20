@@ -499,7 +499,10 @@ test('fmtCost formats RMB correctly', () => {
 	expect(fmtCost(0.005)).toBe('¥0.0050');
 	expect(fmtCost(0.5)).toBe('¥0.50');
 	expect(fmtCost(50)).toBe('¥50.00');
-	expect(fmtCost(1500)).toBe('¥1500');
+	expect(fmtCost(1500)).toBe('¥1,500.00');
+	expect(fmtCost(1348.5)).toBe('¥1,348.50');
+	expect(fmtCost(999.996)).toBe('¥1,000.00');
+	expect(fmtCost(1234567.891)).toBe('¥1,234,567.89');
 	expect(fmtCost(-1)).toBe('¥0');
 	expect(fmtCost(NaN)).toBe('—');
 	expect(fmtCost(null)).toBe('—');

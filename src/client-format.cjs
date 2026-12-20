@@ -96,18 +96,20 @@ function costOf(stats, price) {
 	var out = stats.output * price.out / 1e6;
 	return miss + write + hit + out;
 }
+// Two decimals with thousands separators (1,348.50); four decimals keep sub-cent costs visible.
+function fmtRmbAmount(value) {
+	if (value <= 0) return "0";
+	if (value >= 0.01) return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+	return value.toFixed(4);
+}
 function fmtCost(rmb) {
 	if (rmb == null || !Number.isFinite(rmb)) return "—";
-	if (rmb <= 0) return "¥0";
-	if (rmb >= 1000) return "¥" + rmb.toFixed(0);
-	if (rmb >= 0.01) return "¥" + rmb.toFixed(2);
-	return "¥" + rmb.toFixed(4);
+	return "¥" + fmtRmbAmount(rmb);
 }
 function fmtCurrencyAmount(value, currency) {
 	if (value == null || !Number.isFinite(value)) return "—";
 	if (currency !== "CNY") return "—";
-	var amount = value <= 0 ? "0" : value >= 1000 ? value.toFixed(0) : value >= 0.01 ? value.toFixed(2) : value.toFixed(4);
-	return "¥" + amount;
+	return "¥" + fmtRmbAmount(value);
 }
 // options.mark === false drops the partial "*" (CostText draws its own).
 function fmtCostSummary(summary, t, options) {
