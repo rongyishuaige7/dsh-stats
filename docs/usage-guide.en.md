@@ -232,7 +232,10 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
   (default `~/.dsh/...`) and shared by desktop and Web; the balance tab reads them once per visit,
   without polling. Lines an earlier version kept in the browser move to the host the first time the
   balance tab opens; where the host already has a line for that account, the host's line stays,
-  and a line cleared on the host is not brought back by an old copy.
+  and a line cleared on the host is not brought back by an old copy. After Save the popover closes
+  once the host has kept the line; when the host refuses it or cannot be reached, the popover keeps
+  the typed amount and says why (for example, all 64 lines are in use), and the row goes back to the
+  host's line.
 - The sidebar “Usage” entry keeps the balance tab's last read (stored in this browser). When an
   account is used up, below its alert line or under about 3 days left, a dot appears on the icon:
   red when used up, yellow otherwise. Hover or keyboard focus shows each balance and when it was

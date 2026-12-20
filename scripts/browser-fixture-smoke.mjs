@@ -912,7 +912,21 @@ try {
   await setAlertValue('');
   await click('[data-action=balance-alert-save]');
   await until('document.querySelector(".dss-bal-alert-error")?.textContent === "请输入金额"');
+  // A refused save keeps the popover open with the typed amount and says why;
+  // the row goes back to the host's line.
+  await evaluate('window.__fixture.alertsFail = "set"');
   await setAlertValue('200');
+  await click('[data-action=balance-alert-save]');
+  await until('document.querySelector(".dss-bal-alert-error")?.textContent === "没能保存到宿主，请稍后再试"');
+  assert.equal(await evaluate('document.querySelector(".dss-bal-alert input").value'), '200', 'a refused save keeps the typed amount');
+  assert.equal(await evaluate('document.querySelector(".dss-bal-alert-error").getAttribute("role")'), 'alert');
+  assert(await evaluate(`!document.querySelector('[data-account-id=deepseek-official] [data-action=balance-alert]').classList.contains('is-on')`), 'a refused line is undone on the row');
+  assert(await evaluate('document.activeElement === document.querySelector(".dss-bal-alert input")'), 'a refused save returns focus to the field');
+  assert(await evaluate('!document.querySelector("[data-action=balance-alert-save]").hasAttribute("aria-disabled")'), 'save is offered again after a refusal');
+  await evaluate('window.__fixture.alertsFail = "full"');
+  await click('[data-action=balance-alert-save]');
+  await until('document.querySelector(".dss-bal-alert-error")?.textContent === "最多保存 64 条提醒线，请先清除一条不用的"');
+  await evaluate('window.__fixture.alertsFail = null');
   await click('[data-action=balance-alert-save]');
   await until('!document.querySelector(".dss-bal-alert")');
   assert(await evaluate(`document.querySelector('[data-account-id=deepseek-official] [data-action=balance-alert]').classList.contains('is-on')`), 'saved bell is on');
@@ -923,8 +937,9 @@ try {
   await delay(200);
   assert.deepEqual(await hostAlerts(), [{ id: 'deepseek-official', amount: 200, currency: 'CNY' }], 'the alert line is saved on the host');
   assert.equal(await evaluate('localStorage.getItem("dsh-stats.balanceAlerts")'), null, 'a host-saved line stays out of this browser');
+  // Two refused tries, then the one that landed.
   assert.deepEqual(await evaluate('__fixture.calls.filter(call => call[0] === "alerts" && call[1] === "set").map(call => call[2])'),
-    [{ action: 'set', id: 'deepseek-official', alert: { amount: 200, currency: 'CNY' } }]);
+    Array(3).fill({ action: 'set', id: 'deepseek-official', alert: { amount: 200, currency: 'CNY' } }));
   assert.equal(await evaluate('document.querySelector(".dss-bal-kpi:nth-child(3) .dss-bal-kpi-v").textContent'), '4');
 
   await click('[data-action=close]');

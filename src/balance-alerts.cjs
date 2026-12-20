@@ -5,6 +5,9 @@ const ALERT_MAX = 1e9;
 const ALERT_LIMIT = 64;
 const ALERT_ID_MAX = 128;
 const ALERT_CURRENCY_MAX = 8;
+// The host store's refusal when it already keeps ALERT_LIMIT lines. Host
+// errors reach the panel as a gateway error carrying this message.
+const ALERTS_FULL = "alerts-full";
 
 function isRecord(value) {
 	return !!value && typeof value === "object" && !Array.isArray(value);
@@ -52,4 +55,8 @@ function alertsFromEntries(entries) {
 	return out;
 }
 
-module.exports = { ALERT_MAX, ALERT_LIMIT, ALERT_ID_MAX, ALERT_CURRENCY_MAX, validAlertId, validAlert, normalizeBalanceAlerts, alertEntries, alertsFromEntries };
+function alertsFull(error) {
+	return !!error && (error.message === ALERTS_FULL || error.code === ALERTS_FULL);
+}
+
+module.exports = { ALERT_MAX, ALERT_LIMIT, ALERTS_FULL, alertsFull, ALERT_ID_MAX, ALERT_CURRENCY_MAX, validAlertId, validAlert, normalizeBalanceAlerts, alertEntries, alertsFromEntries };

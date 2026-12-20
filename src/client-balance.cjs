@@ -11,6 +11,7 @@ const { tipProps, tipRows } = require("./client-tip.cjs");
 const { Popover } = require("./client-dialog.cjs");
 const { IconBell } = require("./client-icons.cjs");
 const { InfoTip } = require("./client-overview.cjs");
+const { ALERT_LIMIT, alertsFull } = require("./balance-alerts.cjs");
 
 const e = react.createElement;
 
@@ -258,14 +259,41 @@ function BalanceAlert(props) {
 	const value = valueState[0], setValue = valueState[1];
 	const errorState = react.useState(null);
 	const error = errorState[0], setError = errorState[1];
+	const savingState = react.useState(false);
+	const saving = savingState[0], setSaving = savingState[1];
 	const inputRef = react.useRef(null);
+	// While a save is out, and after one failed, the line behind the popover
+	// moves (the edit shows at once, a failure puts the host's line back); the
+	// field keeps what the user typed until they type again.
+	const holdRef = react.useRef(false);
+	const mountedRef = react.useRef(true);
+	react.useEffect(function() {
+		mountedRef.current = true;
+		return function() { mountedRef.current = false; };
+	}, []);
 
 	// Keep the field in sync when the stored alert changes (for example after
 	// an external refresh or a clear), instead of keeping the first value.
 	react.useEffect(function() {
+		if (holdRef.current) return;
 		setValue(alert ? String(alert.amount) : "");
 		setError(null);
 	}, [alert ? alert.amount : null, alert ? alert.currency : null]);
+
+	// The popover stays open until the line is kept, so a refusal is said here.
+	const save = function(next) {
+		holdRef.current = true;
+		setSaving(true);
+		setError(null);
+		Promise.resolve().then(function() { return props.onChange(account.id, next); }).then(function() {
+			if (mountedRef.current) props.close(true);
+		}, function(failure) {
+			if (!mountedRef.current) return;
+			setSaving(false);
+			setError(alertsFull(failure) ? fill(t("balance.alert.full"), [ALERT_LIMIT]) : t("balance.alert.saveFailed"));
+			if (inputRef.current) inputRef.current.focus();
+		});
+	};
 
 	// If the row disappears while focus is still inside the popover, hand focus
 	// to the panel instead of letting it fall to the body.
@@ -282,16 +310,15 @@ function BalanceAlert(props) {
 
 	const submit = function(event) {
 		if (event) event.preventDefault();
+		if (saving) return;
 		const result = validateAlertAmount(value);
 		if (result.kind === "ok") {
-			props.onChange(account.id, { amount: result.amount, currency: currency });
-			props.close(true);
+			save({ amount: result.amount, currency: currency });
 			return;
 		}
 		if (result.kind === "empty") {
 			if (alert) {
-				props.onChange(account.id, null);
-				props.close(true);
+				save(null);
 				return;
 			}
 			setError(t("balance.alert.required"));
@@ -304,6 +331,7 @@ function BalanceAlert(props) {
 	return e("form", {
 		className: "dss-bal-alert-form",
 		noValidate: true,
+		"aria-busy": saving ? "true" : undefined,
 		onSubmit: submit
 	},
 		e("h3", { className: "dss-bal-alert-title" }, fill(t("balance.alert.title"), [account.displayName || account.id])),
@@ -321,23 +349,24 @@ function BalanceAlert(props) {
 				"aria-invalid": error ? "true" : undefined,
 				"aria-describedby": error ? "dss-bal-alert-error" : undefined,
 				value: value,
+				readOnly: saving,
 				onChange: function(event) {
+					holdRef.current = false;
 					setValue(event.target.value);
 					if (error) setError(null);
 				}
 			})
 		),
-		error ? e("div", { className: "dss-bal-alert-error", id: "dss-bal-alert-error" }, error) : null,
+		error ? e("div", { className: "dss-bal-alert-error", id: "dss-bal-alert-error", role: "alert" }, error) : null,
 		e("p", { className: "dss-bal-alert-hint" }, fill(t("balance.alert.hint"), [currency])),
 		e("div", { className: "dss-bal-alert-btns" },
 			alert ? e("button", {
 				type: "button",
 				className: "dss-bal-alert-btn dss-bal-alert-clear",
 				"data-action": "balance-alert-clear",
-				onClick: function() {
-					props.onChange(account.id, null);
-					props.close(true);
-				}
+				// aria-disabled rather than disabled: a disabled button drops focus to the page.
+				"aria-disabled": saving ? "true" : undefined,
+				onClick: function() { if (!saving) save(null); }
 			}, t("balance.alert.clear")) : null,
 			e("button", {
 				type: "button",
@@ -348,8 +377,9 @@ function BalanceAlert(props) {
 			e("button", {
 				type: "submit",
 				className: "dss-bal-alert-btn dss-bal-alert-primary",
-				"data-action": "balance-alert-save"
-			}, t("balance.alert.save"))
+				"data-action": "balance-alert-save",
+				"aria-disabled": saving ? "true" : undefined
+			}, t(saving ? "balance.alert.saving" : "balance.alert.save"))
 		)
 	);
 }

@@ -53,8 +53,8 @@ function createAlertSync(store, hooks) {
 	 *   restored when the host can neither save nor answer.
 	 * @param shown.lines - the lines on screen.
 	 * @returns "host" or "local" by where the line was kept; rejects when the
-	 *   host could not save it, after showing what the host kept (or undoing
-	 *   the edit when it cannot answer).
+	 *   host could not save it, once the lines on screen show what the host
+	 *   kept (or the edit is undone because it cannot answer).
 	 */
 	function edit(id, value, shown) {
 		const next = Object.assign({}, shown.lines);
@@ -80,8 +80,10 @@ function createAlertSync(store, hooks) {
 		}).catch(function(error) {
 			const retry = request({ action: "get" });
 			const mine = seq;
-			retry.catch(function() { if (seq === mine) hooks.onHostLines(shown.host); });
-			throw error;
+			return retry.then(function() { throw error; }, function() {
+				if (seq === mine) hooks.onHostLines(shown.host);
+				throw error;
+			});
 		});
 	}
 

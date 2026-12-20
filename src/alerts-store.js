@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import alerts from "./balance-alerts.cjs";
 
-const { alertEntries, alertsFromEntries, validAlert, validAlertId, ALERT_LIMIT } = alerts;
+const { alertEntries, alertsFromEntries, validAlert, validAlertId, ALERT_LIMIT, ALERTS_FULL } = alerts;
 const MAX_FILE_BYTES = 64 * 1024;
 
 function alertsDir(home) {
@@ -69,7 +69,7 @@ function balanceAlerts(home, request = { action: "get" }) {
 		if (request.alert) {
 			const alert = validAlert(request.id, request.alert);
 			if (!alert) throw new Error("alerts-entry-invalid");
-			if (!Object.hasOwn(next, request.id) && Object.keys(next).length >= ALERT_LIMIT) throw new Error("alerts-full");
+			if (!Object.hasOwn(next, request.id) && Object.keys(next).length >= ALERT_LIMIT) throw new Error(ALERTS_FULL);
 			next[request.id] = alert;
 		} else {
 			if (!validAlertId(request.id)) throw new Error("alerts-entry-invalid");

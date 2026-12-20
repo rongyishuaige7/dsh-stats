@@ -82,6 +82,8 @@ window.__ModuleLoader__ = { async load({ factory }) {
     stats.alerts = async (request = { action: 'get' }) => {
       fixture.calls.push(['alerts', request.action, clone(request)]);
       if (fixture.alertsFail === request.action) return { ok: false, error: { code: 'fixture/alerts-failed', message: 'fixture alerts failed' } };
+      // A full host store: the gateway wraps the host's plain Error like this.
+      if (fixture.alertsFail === 'full' && request.action === 'set' && request.alert) return { ok: false, error: { code: 'gateway/internal', message: 'alerts-full' } };
       const state = JSON.parse(sessionStorage.getItem('fixture.alerts') || '{"revision":0,"entries":[]}');
       const lines = Object.fromEntries(state.entries.map(({ id, amount, currency }) => [id, { amount, currency }]));
       if (request.action === 'set') { if (request.alert) lines[request.id] = request.alert; else delete lines[request.id]; }

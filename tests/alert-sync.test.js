@@ -7,6 +7,7 @@ import { balanceAlerts } from '../src/alerts-store.js';
 
 const require = createRequire(import.meta.url);
 const { createAlertSync } = require('../src/client-alert-sync.cjs');
+const { ALERT_LIMIT, alertsFull } = require('../src/balance-alerts.cjs');
 
 const homes = [];
 afterEach(() => { while (homes.length) rmSync(homes.pop(), { recursive: true, force: true }); });
@@ -47,7 +48,6 @@ function browser(local = {}) {
 }
 
 const cny = (amount) => ({ amount, currency: 'CNY' });
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test('a visit hands browser lines over once and shows the host lines', async () => {
 	const host = hostStore();
@@ -115,8 +115,9 @@ test('a failed save shows what the host kept, or undoes the edit when the host c
 	const sync = createAlertSync(host.store, page.hooks);
 	await sync.visit();
 	host.fail = 'set';
+	// The refusal arrives once the host's line is back on screen, so the
+	// popover's message and the restored line show together.
 	await expect(sync.edit('deepseek-official', cny(50), page.view())).rejects.toThrow('alerts-failed');
-	await flush();
 	expect(page.host).toEqual({ 'deepseek-official': cny(200) });
 
 	// The host can neither save nor answer: the edit is undone on screen.
@@ -124,7 +125,6 @@ test('a failed save shows what the host kept, or undoes the edit when the host c
 	const clearing = sync.edit('deepseek-official', null, page.view());
 	expect(page.host).toEqual({});
 	await expect(clearing).rejects.toThrow('alerts-failed');
-	await flush();
 	expect(page.host).toEqual({ 'deepseek-official': cny(200) });
 	expect(host.calls.slice(-2)).toEqual(['set', 'get']);
 });
@@ -144,4 +144,21 @@ test('a second edit before an old host answers still stays in this browser', asy
 	await expect(second).resolves.toBe('local');
 	expect(page.local).toEqual({ 'deepseek-official': cny(30), openrouter: cny(5) });
 	expect(page.host).toBeNull();
+});
+
+test('a full host store refuses a new line with a code the panel can name', async () => {
+	const host = hostStore();
+	for (let index = 0; index < ALERT_LIMIT; index++) balanceAlerts(host.dir, { action: 'set', id: 'route-' + index, alert: cny(1) });
+	const page = browser();
+	const sync = createAlertSync(host.store, page.hooks);
+	await sync.visit();
+	const refusal = await sync.edit('deepseek-official', cny(50), page.view()).catch((error) => error);
+	// The host's message survives the gateway, which wraps it as gateway/internal.
+	expect(alertsFull(refusal)).toBe(true);
+	expect(alertsFull({ code: 'gateway/internal', message: refusal.message })).toBe(true);
+	expect(alertsFull(new Error('alerts-failed'))).toBe(false);
+	expect(alertsFull(null)).toBe(false);
+	expect(page.host['deepseek-official']).toBeUndefined();
+	// Changing a line the host already keeps still works.
+	await expect(sync.edit('route-0', cny(2), page.view())).resolves.toBe('host');
 });

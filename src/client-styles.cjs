@@ -829,6 +829,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
 .dss-bal-alert-primary:hover{background:var(--dss-accent-strong);border-color:var(--dss-accent-strong)}
 .dss-bal-alert-clear{margin-right:auto;border-color:transparent;background:none;color:var(--dss-text-2);padding:0 4px}
 .dss-bal-alert-clear:hover{color:var(--dss-danger);border-color:transparent}
+.dss-bal-alert-btn[aria-disabled=true]{opacity:.6;cursor:default;pointer-events:none}
 
 .dss-bal-row.is-skeleton{pointer-events:none}
 .dss-bal-row.is-skeleton:hover{background:none}

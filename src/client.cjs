@@ -283,16 +283,20 @@ function StatsPanel(props) {
 			onHostLines: setHostAlerts
 		}) : null;
 	}, [alertStore, saveLocalAlerts]);
+	// Resolves once the line is kept; rejects when the host refused it, for the
+	// alert popover to say so.
 	var setBalanceAlert = useCallback(function(id, value) {
 		if (!alertSync) {
 			var next = Object.assign({}, balanceAlerts);
 			if (value) next[id] = value; else delete next[id];
 			saveLocalAlerts(next);
-			return;
+			return Promise.resolve("local");
 		}
-		alertSync.edit(id, value, { host: hostAlerts, lines: balanceAlerts }).catch(function(error) {
+		var saving = alertSync.edit(id, value, { host: hostAlerts, lines: balanceAlerts });
+		saving.catch(function(error) {
 			console.warn("[dsh-stats] 余额提醒保存失败:", error);
 		});
+		return saving;
 	}, [alertSync, balanceAlerts, hostAlerts, saveLocalAlerts]);
 	// 旧版本曾保存 7/30/90 模式；这些模式已从界面移除，统一回退到按日。
 	var navMode = storedNav.mode === "all" || storedNav.mode === "month" ? storedNav.mode : "day";
