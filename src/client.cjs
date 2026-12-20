@@ -172,6 +172,9 @@ function requestStartState(prev, hasData, background) {
 	if (background && hasData) return prev;
 	return { kind: hasData ? "refreshing" : "loading", error: null, at: prev.at };
 }
+function documentHasFocus() {
+	return typeof document !== "undefined" && typeof document.hasFocus === "function" && document.hasFocus();
+}
 function autoRefreshScheduler(refresh, doc, now) {
 	var last = now();
 	return {
@@ -259,6 +262,10 @@ function StatsPanel(props) {
 	var [balanceRefreshRequest, setBalanceRefreshRequest] = useState({ tick: 0, force: false });
 	var [balanceProviders, setBalanceProviders] = useState(null);
 	var providersAskedRef = useRef(false);
+	// Set when a top-up / manage link opens the provider console; the first balance
+	// read once the window has focus again skips the host cache.
+	var balanceLinkRef = useRef(false);
+	var onBalanceLink = useCallback(function() { balanceLinkRef.current = true; }, []);
 	var markDismiss = useDialogFocus(panelRef, isOpen);
 	var dismiss = useCallback(function() { markDismiss(); onClose("dismiss"); }, [markDismiss, onClose]);
 	var closeDrawer = useCallback(function() { setDrawer({ open: false, focusModel: null }); }, []);
@@ -350,10 +357,13 @@ function StatsPanel(props) {
 		var force = balanceRefreshRequest.force;
 		// A manual refresh bypasses the host cache once; re-entering the tab uses it again.
 		if (force) setBalanceRefreshRequest(function(request) { return { tick: request.tick, force: false }; });
+		// Back from a top-up / manage link: also fresh, but in the background.
+		var returned = balanceLinkRef.current && documentHasFocus();
+		if (returned) balanceLinkRef.current = false;
 		// Timer ticks and tab re-entry refresh in the background once rows exist.
 		setBalanceState(function(prev) { return requestStartState(prev, !!balanceData, !force); });
 		setBalanceSyncing(true);
-		balanceRemote(force).then(function(result) {
+		balanceRemote(force || returned).then(function(result) {
 			if (cancelled) return;
 			setBalanceData(result);
 			setBalanceState({ kind: "exact", error: null });
@@ -365,6 +375,14 @@ function StatsPanel(props) {
 		});
 		return function() { cancelled = true; setBalanceSyncing(false); };
 	}, [balanceActive, balanceRemote, balanceRefreshRequest.tick]);
+	useEffect(() => {
+		if (!balanceActive || typeof window === "undefined") return;
+		var onFocus = function() {
+			if (balanceLinkRef.current) setBalanceRefreshRequest((request) => ({ tick: request.tick + 1, force: request.force }));
+		};
+		window.addEventListener("focus", onFocus);
+		return () => window.removeEventListener("focus", onFocus);
+	}, [balanceActive]);
 
 	// The first-load skeleton asks the host for its configured providers once per
 	// mount. It is decoration only: account data stays authoritative.
@@ -659,6 +677,7 @@ function StatsPanel(props) {
 						alerts: balanceAlerts,
 						spend: balanceSpend,
 						onAlertChange: setBalanceAlert,
+						onLinkOpen: onBalanceLink,
 						onRetry: refreshCurrent,
 						t
 					}) : e(Fragment, null,

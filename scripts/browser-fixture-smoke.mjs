@@ -380,6 +380,16 @@ try {
   await tab(1); await tab(4); await until('document.querySelector(".dss-bal-row")'); await delay(300);
   assert.deepEqual(await accountCalls(), [false, true, false], 'forced refresh applies once; re-entry uses the host cache');
   assert.equal(await providerCalls(), 1, 'providers is not queried again on refresh or re-entry');
+  // A top-up / manage link: the read once the window has focus again skips the host cache, once.
+  // Navigation is cancelled and focus is simulated, since headless Chrome has no real window to leave.
+  await evaluate(`(() => { window.__dssStopLinks = (ev) => { if (ev.target.closest && ev.target.closest('[data-action=balance-link]')) ev.preventDefault(); }; document.addEventListener('click', window.__dssStopLinks, true); document.hasFocus = () => true; return true; })()`);
+  await click('.dss-bal-row [data-action=balance-link]'); await delay(200);
+  assert.deepEqual(await accountCalls(), [false, true, false], 'opening a balance link does not query by itself');
+  await evaluate('window.dispatchEvent(new Event("focus"))'); await delay(300);
+  await evaluate('window.dispatchEvent(new Event("focus"))'); await delay(300);
+  assert.deepEqual(await accountCalls(), [false, true, false, true], 'returning after a balance link forces one fresh read');
+  await evaluate(`(() => { document.removeEventListener('click', window.__dssStopLinks, true); delete document.hasFocus; return true; })()`);
+  report.checks.push('returning from a top-up / manage link forces one fresh balance read');
   await tab(1);
   report.checks.push('closed panel skips aggregation; balance queried only on its tab, forced refresh once');
   // 1b/2: export-menu Escape order, then panel Escape order.

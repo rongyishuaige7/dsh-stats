@@ -427,7 +427,8 @@ function AccountRow(props) {
 				"data-action": "balance-link",
 				href: link,
 				target: "_blank",
-				rel: "noreferrer"
+				rel: "noreferrer",
+				onClick: props.onLinkOpen
 			},
 				account.mode === "balance" ? props.t("balance.topUp") : props.t("balance.manage"),
 				e("span", { className: "dss-sr" }, props.t("balance.newTab"))
@@ -481,7 +482,8 @@ function IdleAccounts(props) {
 					"data-action": "balance-link",
 					href: link,
 					target: "_blank",
-					rel: "noreferrer"
+					rel: "noreferrer",
+					onClick: props.onLinkOpen
 				},
 					t("balance.console"),
 					e("span", { className: "dss-sr" }, t("balance.newTab"))
@@ -665,6 +667,7 @@ function BalanceView(props) {
 							alerts: alerts,
 							spend: props.spend,
 							onAlertChange: props.onAlertChange,
+							onLinkOpen: props.onLinkOpen,
 							now: now,
 							t: t
 						});
@@ -675,6 +678,7 @@ function BalanceView(props) {
 				idle: idle,
 				open: idleOpen || active.length === 0,
 				onToggle: function(event) { setIdleOpen(event.currentTarget.open); },
+				onLinkOpen: props.onLinkOpen,
 				t: t
 			}),
 			// Narrow layouts hide the column header, so its ⓘ moves here; without
