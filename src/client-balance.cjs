@@ -48,9 +48,9 @@ function reasonText(reason, t, now) {
 	return t("balance." + reason.key);
 }
 
-// The official DeepSeek account carries its own blue skin.
+// The official DeepSeek wallet carries its own blue skin, read by API key or sign-in.
 function isDeepSeekOfficial(account) {
-	return account.adapter === "deepseek-balance" || account.id === "deepseek-official";
+	return account.adapter === "deepseek-balance" || account.adapter === "deepseek-account" || account.id === "deepseek-official";
 }
 
 function metaText(meta, t) {

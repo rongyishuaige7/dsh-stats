@@ -305,3 +305,11 @@ test('the skeleton summary has two cells when no provider is a subscription', ()
 	expect(html).toContain('dss-bal-kpis is-skeleton is-two');
 	expect(html.match(/dss-bal-kpi-k/g)).toHaveLength(2);
 });
+
+test('the DeepSeek sign-in row wears the DeepSeek skin and names its route', () => {
+	const signIn = account({ id: 'deepseek-account', adapter: 'deepseek-account' });
+	const html = render({ data: { generatedAt: NOW, accounts: [signIn], warnings: [] } });
+	expect(html).toContain('<li class="dss-bal-row is-ds" data-account-id="deepseek-account"');
+	expect(rowHtml(html, 'deepseek-account')).toContain('余额 · deepseek-account');
+	expect(rowHtml(html, 'deepseek-account')).toContain('<span>充值 ¥100.00</span> · <span>赠送 ¥23.45</span>');
+});

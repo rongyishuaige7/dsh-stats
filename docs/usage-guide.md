@@ -342,8 +342,9 @@ dsh plugin --profile web remove @rongyi7/dsh-stats
 - 单个账户遇到网络错误、限流或异常响应时，会保留该账户上一次成功快照并标为「数据过期」。
 - 整次查询失败时：已有上次成功结果则标题变「快照已过期」，上方出现可重试的横幅，账户行保持可见；
   首次失败则标题显示「读取失败」，重试在账户区里。
-- Harness 0.1.7 新增的 DeepSeek 账户登录方式（`deepseek-account`）不使用 API Key，
-  官方余额接口无法查询，账户页不会列出它；API Key 方式照常查询。
+- DeepSeek 账户登录（`deepseek-account`，Harness 0.1.7 起）不使用 API Key。登录后，余额通过宿主的
+  DeepSeek 账户服务读取，显示充值和赠送两部分，缓存规则和其他账户相同；退出登录后这一行消失。
+  同时配置了 API Key 时，两者通常是同一个钱包，账户页只列 API Key 那一行。宿主没有这个服务时不显示。
 - 未声明账户类型的 MiniMax 旧配置继续默认使用 Coding Plan；显式配置 `accountType: api`
   时不会当作订阅额度查询。
 - 没有公开余额接口的 Provider 仍会统计 Token，账户页把它们列在「未接入」组并说明原因；

@@ -150,7 +150,7 @@ The primary total only includes amounts that can be confirmed and converted to R
 <details>
 <summary><strong>Why is an account missing from the balance tab?</strong></summary>
 
-Account queries use each provider's official balance endpoint. Providers without a public endpoint appear in the “not connected” group with a reason, and token statistics are unaffected; an account with an endpoint but no credential shows the missing variable name. DeepSeek's `deepseek-account` sign-in has no API key to query. Credential variables and overrides are in the [accounts section of the guide](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.en.md#4-accounts-and-credentials).
+Account queries use each provider's official balance endpoint. Providers without a public endpoint appear in the “not connected” group with a reason, and token statistics are unaffected; an account with an endpoint but no credential shows the missing variable name. DeepSeek's account sign-in (`deepseek-account`) has no API key; its balance is read through the host's DeepSeek account service, and when an API key is also configured only the API-key row is listed. Credential variables and overrides are in the [accounts section of the guide](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.en.md#4-accounts-and-credentials).
 </details>
 
 <details>

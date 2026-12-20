@@ -152,7 +152,7 @@ npm 上的稳定版是 `0.6.0`（2026-12-19 发布），桌面端和 Web 都可�
 <details>
 <summary><strong>为什么账户页查不到某个账户？</strong></summary>
 
-账户查询走各 Provider 的官方余额接口。没有公开接口的 Provider 会列在账户页的「未接入」组并说明原因，Token 统计不受影响；已配置接口但缺少凭证的账户会单独标出缺少的变量名。DeepSeek 的 `deepseek-account` 登录方式没有 API Key，查不到余额。凭证变量和覆盖方式见[使用指南的账户部分](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md#4-账户与凭证)。
+账户查询走各 Provider 的官方余额接口。没有公开接口的 Provider 会列在账户页的「未接入」组并说明原因，Token 统计不受影响；已配置接口但缺少凭证的账户会单独标出缺少的变量名。DeepSeek 账户登录（`deepseek-account`）没有 API Key，余额通过宿主的 DeepSeek 账户服务读取；同时配了 API Key 时只列 API Key 那一行。凭证变量和覆盖方式见[使用指南的账户部分](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md#4-账户与凭证)。
 </details>
 
 <details>

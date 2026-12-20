@@ -388,9 +388,11 @@ to paste into a README or chat.
 - If the whole query fails while an earlier successful result exists, the header turns stale and a
   retryable banner appears while existing rows stay visible. On a first failure with no data, the
   header shows “Read failed” and the retry lives in the account area instead.
-- The DeepSeek account sign-in provider added in Harness 0.1.7 (`deepseek-account`) has no API key
-  for the official balance endpoint, so the account page does not list it; the API-key provider is
-  queried as before.
+- The DeepSeek account sign-in (`deepseek-account`, Harness 0.1.7 and later) has no API key. While
+  signed in, its balance is read through the host's DeepSeek account service, with top-up and granted
+  parts and the same caching as other accounts; the row disappears after signing out. When an API key
+  is also configured, both usually reach the same wallet, so only the API-key row is listed. Hosts
+  without the service do not show it.
 - MiniMax configurations without an account type keep the historical Coding Plan default; an explicit
   `accountType: api` is not queried as a subscription.
 - Providers without a public balance endpoint still contribute token usage and are listed in the
