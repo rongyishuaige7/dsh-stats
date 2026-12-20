@@ -49,6 +49,36 @@ test('merge hands browser lines over once; lines already on the host win', () =>
 	expect(balanceAlerts(dir, { action: 'merge', entries: [{ id: 'openrouter', amount: 9, currency: 'USD' }] }).revision).toBe(2);
 });
 
+test('a line cleared on the host is not brought back by a browser that still keeps it', () => {
+	const dir = home();
+	// Web hands its lines over, then clears one.
+	balanceAlerts(dir, { action: 'merge', entries: [{ id: 'deepseek-official', amount: 200, currency: 'CNY' }, { id: 'openrouter', amount: 5, currency: 'USD' }] });
+	balanceAlerts(dir, { action: 'set', id: 'deepseek-official', alert: null });
+	expect(JSON.parse(readFileSync(file(dir), 'utf8')).cleared).toEqual(['deepseek-official']);
+	// The desktop app upgrades later and hands over its own old copy.
+	const merged = balanceAlerts(dir, { action: 'merge', entries: [{ id: 'deepseek-official', amount: 200, currency: 'CNY' }, { id: 'kimi', amount: 1, currency: 'CNY' }] });
+	expect(merged.entries.map((entry) => entry.id)).toEqual(['kimi', 'openrouter']);
+	// Setting the line again lifts the mark; the RPC result never carries it.
+	const again = balanceAlerts(dir, { action: 'set', id: 'deepseek-official', alert: { amount: 50, currency: 'CNY' } });
+	expect(again.entries.map((entry) => entry.id)).toEqual(['deepseek-official', 'kimi', 'openrouter']);
+	expect(Object.keys(again)).toEqual(['revision', 'entries']);
+	expect(JSON.parse(readFileSync(file(dir), 'utf8')).cleared).toBeUndefined();
+	rpc.result.schema.parse(again);
+});
+
+test('the cleared marks keep the newest 64 and drop malformed ids', () => {
+	const dir = home();
+	for (let i = 0; i < 70; i++) balanceAlerts(dir, { action: 'set', id: 'acct-' + i, alert: null });
+	const cleared = JSON.parse(readFileSync(file(dir), 'utf8')).cleared;
+	expect(cleared).toHaveLength(64);
+	expect(cleared[0]).toBe('acct-6');
+	expect(cleared.at(-1)).toBe('acct-69');
+	writeFileSync(file(dir), JSON.stringify({ version: 1, revision: 1, entries: [], cleared: ['ok', 'ok', '', 7, '__proto__', 'x'.repeat(129)] }));
+	balanceAlerts(dir, { action: 'set', id: 'other', alert: null });
+	expect(JSON.parse(readFileSync(file(dir), 'utf8')).cleared).toEqual(['ok', 'other']);
+	expect(() => balanceAlerts(dir, { action: 'set', id: '__proto__', alert: null })).toThrow('alerts-entry-invalid');
+});
+
 test('invalid lines and actions are rejected without touching the file', () => {
 	const dir = home();
 	for (const alert of [{ amount: 0, currency: 'CNY' }, { amount: 1e9 + 1, currency: 'CNY' }, { amount: 5, currency: '' }, { amount: '5', currency: 'CNY' }]) {

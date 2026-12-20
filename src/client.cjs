@@ -4,7 +4,7 @@ let { parsePricingResult, parseAggregateResult, parseBalanceResult, parseAccount
 const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, exportFileName, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
 const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
 const { NS, STATS_REMOTE_CONTRIBUTION, alertsRemote, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
-const { alertEntries, alertsFromEntries } = require("./balance-alerts.cjs");
+const { createAlertSync } = require("./client-alert-sync.cjs");
 const { balanceGlance, createGlanceStore, glanceView } = require("./client-glance.cjs");
 const { LayerContext, createLayerStack, escapeAction, trapTab, useDialogFocus } = require("./client-dialog.cjs");
 const { StatusIndicator, StatusBanner, ExportMenu, PricingDrawer } = require("./client-header.cjs");
@@ -271,30 +271,29 @@ function StatsPanel(props) {
 	var [localAlerts, setLocalAlerts] = useState(function() { return normalizeBalanceAlerts(loadPref("balanceAlerts", {})); });
 	var [hostAlerts, setHostAlerts] = useState(null);
 	var balanceAlerts = hostAlerts || localAlerts;
-	var alertSeqRef = useRef(0);
-	// Only the newest request may update the lines; an older answer arriving late is dropped.
-	var requestAlerts = useCallback(function(request) {
-		var seq = ++alertSeqRef.current;
-		return alertStore(request).then(function(result) {
-			if (result && seq === alertSeqRef.current) setHostAlerts(alertsFromEntries(result.entries));
-			return result;
-		});
-	}, [alertStore]);
+	var saveLocalAlerts = useCallback(function(next) {
+		setLocalAlerts(next);
+		savePref("balanceAlerts", next);
+	}, []);
+	var alertSync = useMemo(function() {
+		return alertStore ? createAlertSync(alertStore, {
+			readLocal: function() { return normalizeBalanceAlerts(loadPref("balanceAlerts", {})); },
+			saveLocal: saveLocalAlerts,
+			clearLocal: function() { removePref("balanceAlerts"); },
+			onHostLines: setHostAlerts
+		}) : null;
+	}, [alertStore, saveLocalAlerts]);
 	var setBalanceAlert = useCallback(function(id, value) {
-		var next = Object.assign({}, balanceAlerts);
-		if (value) next[id] = value; else delete next[id];
-		if (!hostAlerts || !alertStore) {
-			setLocalAlerts(next);
-			savePref("balanceAlerts", next);
+		if (!alertSync) {
+			var next = Object.assign({}, balanceAlerts);
+			if (value) next[id] = value; else delete next[id];
+			saveLocalAlerts(next);
 			return;
 		}
-		setHostAlerts(next);
-		requestAlerts({ action: "set", id: id, alert: value || null }).catch(function(error) {
+		alertSync.edit(id, value, { host: hostAlerts, lines: balanceAlerts }).catch(function(error) {
 			console.warn("[dsh-stats] 余额提醒保存失败:", error);
-			// Show what the host actually kept.
-			requestAlerts({ action: "get" }).catch(function() {});
 		});
-	}, [balanceAlerts, hostAlerts, alertStore, requestAlerts]);
+	}, [alertSync, balanceAlerts, hostAlerts, saveLocalAlerts]);
 	// 旧版本曾保存 7/30/90 模式；这些模式已从界面移除，统一回退到按日。
 	var navMode = storedNav.mode === "all" || storedNav.mode === "month" ? storedNav.mode : "day";
 	var nav = { mode: navMode, date: storedNav.date || null, month: typeof storedNav.month === "string" ? storedNav.month : null };
@@ -421,19 +420,13 @@ function StatsPanel(props) {
 		});
 		return function() { cancelled = true; setBalanceSyncing(false); };
 	}, [balanceActive, balanceRemote, balanceRefreshRequest.tick]);
-	// Each visit to the balance tab reads the shared lines once. Lines this browser
-	// kept before the host store existed are handed over first; the host keeps its
-	// own line for an account that already has one.
+	// Each visit to the balance tab reads the shared lines once.
 	useEffect(() => {
-		if (!balanceActive || !alertStore) return;
-		var local = normalizeBalanceAlerts(loadPref("balanceAlerts", {}));
-		var handover = Object.keys(local).length > 0;
-		requestAlerts(handover ? { action: "merge", entries: alertEntries(local) } : { action: "get" }).then(function(result) {
-			if (result && handover) removePref("balanceAlerts");
-		}).catch(function(error) {
+		if (!balanceActive || !alertSync) return;
+		alertSync.visit().catch(function(error) {
 			console.warn("[dsh-stats] 余额提醒读取失败:", error);
 		});
-	}, [balanceActive, alertStore, requestAlerts]);
+	}, [balanceActive, alertSync]);
 	useEffect(() => {
 		if (!balanceActive || typeof window === "undefined") return;
 		var onFocus = function() {

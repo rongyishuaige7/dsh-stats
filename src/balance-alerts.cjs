@@ -10,10 +10,14 @@ function isRecord(value) {
 	return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
-function validAlert(id, entry) {
-	if (typeof id !== "string" || id.trim() === "" || id.length > ALERT_ID_MAX) return null;
+function validAlertId(id) {
+	if (typeof id !== "string" || id.trim() === "" || id.length > ALERT_ID_MAX) return false;
 	// Keep the result a plain data object; never let a stored key touch the prototype.
-	if (id === "__proto__" || id === "constructor" || id === "prototype") return null;
+	return id !== "__proto__" && id !== "constructor" && id !== "prototype";
+}
+
+function validAlert(id, entry) {
+	if (!validAlertId(id)) return null;
 	if (!isRecord(entry)) return null;
 	const amount = entry.amount, currency = entry.currency;
 	if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || amount > ALERT_MAX) return null;
@@ -48,4 +52,4 @@ function alertsFromEntries(entries) {
 	return out;
 }
 
-module.exports = { ALERT_MAX, ALERT_LIMIT, ALERT_ID_MAX, ALERT_CURRENCY_MAX, validAlert, normalizeBalanceAlerts, alertEntries, alertsFromEntries };
+module.exports = { ALERT_MAX, ALERT_LIMIT, ALERT_ID_MAX, ALERT_CURRENCY_MAX, validAlertId, validAlert, normalizeBalanceAlerts, alertEntries, alertsFromEntries };
