@@ -881,7 +881,7 @@ try {
   // 5c: per-account balance alerts.
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await evaluate('localStorage.removeItem("dsh-stats.balanceAlerts"); sessionStorage.removeItem("fixture.alerts")');
-  const hostAlerts = async () => JSON.parse(await evaluate('sessionStorage.getItem("fixture.alerts") || "{\"entries\":[]}"')).entries;
+  const hostAlerts = async () => JSON.parse(await evaluate('sessionStorage.getItem("fixture.alerts")') || '{"entries":[]}').entries;
   await navigate('/?lang=zh');
   await click('.dss-trigger'); await tab(4);
   await until('document.querySelectorAll(".dss-bal-row").length === 6');
