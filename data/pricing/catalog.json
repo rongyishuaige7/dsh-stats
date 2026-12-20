@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101889,
-  "publishedAt": "2026-12-20T10:57:55.370Z",
+  "version": 2026101890,
+  "publishedAt": "2026-12-20T15:55:44.844Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -26179,7 +26179,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-12T03:56:27.495Z"
+      "effectiveFrom": "2026-12-12T03:56:27.495Z",
+      "effectiveTo": "2026-12-20T15:55:44.844Z"
     },
     {
       "id": "openrouter/google/gemma-4-26b-a4b-it@2026-12-12T03:56:27.495Z",
@@ -27497,7 +27498,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-19T03:18:12.029Z"
+      "effectiveFrom": "2026-12-19T03:18:12.029Z",
+      "effectiveTo": "2026-12-20T15:55:44.844Z"
     },
     {
       "id": "openrouter/google/gemma-4-26b-a4b-it@2026-12-19T03:18:12.029Z",
@@ -28273,7 +28275,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-20T10:57:55.370Z"
+      "effectiveFrom": "2026-12-20T10:57:55.370Z",
+      "effectiveTo": "2026-12-20T15:55:44.844Z"
     },
     {
       "id": "openrouter/qwen/qwen3.5-35b-a3b@2026-12-20T10:57:55.370Z",
@@ -28295,6 +28298,69 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-20T10:57:55.370Z"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.1@2026-12-20T15:55:44.844Z",
+      "family": "openrouter",
+      "canonical": "z-ai/glm-5.1",
+      "aliases": [
+        "z-ai/glm-5.1"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-20",
+      "observedFrom": "2026-12-20T15:55:44.844Z",
+      "rates": {
+        "uncached": 0.966,
+        "output": 3.036,
+        "cacheRead": 0.1794,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-20T15:55:44.844Z"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.1:tee@2026-12-20T15:55:44.844Z",
+      "family": "openrouter",
+      "canonical": "z-ai/glm-5.1:tee",
+      "aliases": [
+        "z-ai/glm-5.1:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-20",
+      "observedFrom": "2026-12-20T15:55:44.844Z",
+      "rates": {
+        "uncached": 1.25,
+        "output": 4,
+        "cacheRead": 0.19999999999999998,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-20T15:55:44.844Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.5-9b@2026-12-20T15:55:44.844Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.5-9b",
+      "aliases": [
+        "qwen/qwen3.5-9b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-20",
+      "observedFrom": "2026-12-20T15:55:44.844Z",
+      "rates": {
+        "uncached": 0.08499999999999999,
+        "output": 0.125,
+        "cacheRead": 0.0765,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-20T15:55:44.844Z"
     }
   ],
   "fx": [
