@@ -33,9 +33,9 @@ test('the glance keeps readable balances and names why the trigger shows a dot',
 	] };
 	const glance = balanceGlance(data, { openrouter: { amount: 5, currency: 'USD' } }, spend);
 	expect(glance).toEqual({ at: NOW, tone: 'danger', rows: [
-		{ id: 'deepseek-official', name: 'DeepSeek', family: 'deepseek', currency: 'CNY', remaining: 25, kind: 'runway', days: 2 },
-		{ id: 'openrouter', name: 'OpenRouter', family: 'openrouter', currency: 'USD', remaining: 3, kind: 'low', days: null },
-		{ id: 'moonshotai-cn', name: 'Moonshot', family: 'moonshot', currency: 'CNY', remaining: 0, kind: 'out', days: null },
+		{ id: 'deepseek-official', name: 'DeepSeek', family: 'deepseek', currency: 'CNY', remaining: 25, kind: 'runway', days: 2, stale: false, staleAt: null },
+		{ id: 'openrouter', name: 'OpenRouter', family: 'openrouter', currency: 'USD', remaining: 3, kind: 'low', days: null, stale: false, staleAt: null },
+		{ id: 'moonshotai-cn', name: 'Moonshot', family: 'moonshot', currency: 'CNY', remaining: 0, kind: 'out', days: null, stale: false, staleAt: null },
 	] });
 	expect(balanceGlance({ generatedAt: NOW, accounts: [account()] }, {}, null).tone).toBe('ok');
 	expect(balanceGlance({ generatedAt: NOW, accounts: [account()] }, {}, spend).tone).toBe('warn');
@@ -52,7 +52,13 @@ test('a stored glance is checked before the trigger trusts it', () => {
 		{ id: 'c', name: 'C', family: 'deepseek', currency: 'CNY', remaining: 1, kind: null, days: null, extra: true },
 	] };
 	// The tone is recomputed from the rows that survive, never read from storage.
-	expect(normalizeGlance(stored)).toEqual({ at: NOW, tone: 'ok', rows: [{ id: 'c', name: 'C', family: 'deepseek', currency: 'CNY', remaining: 1, kind: null, days: null }] });
+	// A copy kept before stale rows were marked reads as fresh.
+	expect(normalizeGlance(stored)).toEqual({ at: NOW, tone: 'ok', rows: [{ id: 'c', name: 'C', family: 'deepseek', currency: 'CNY', remaining: 1, kind: null, days: null, stale: false, staleAt: null }] });
+	const marked = (fields) => normalizeGlance({ at: NOW, rows: [{ id: 'd', name: 'D', family: 'deepseek', currency: 'CNY', remaining: 1, kind: null, days: null, ...fields }] }).rows;
+	expect(marked({ stale: true, staleAt: NOW - 1 })[0]).toMatchObject({ stale: true, staleAt: NOW - 1 });
+	expect(marked({ stale: false, staleAt: NOW - 1 })[0]).toMatchObject({ stale: false, staleAt: null });
+	expect(marked({ stale: 'yes' })).toEqual([]);
+	expect(marked({ stale: true, staleAt: 'x' })).toEqual([]);
 	const store = createGlanceStore(stored);
 	const seen = [];
 	store.subscribe(() => seen.push(store.getSnapshot().tone));
@@ -78,6 +84,26 @@ test('the quick view lists the last read with its time and adds the peak state f
 	const other = balanceGlance({ generatedAt: NOW, accounts: [account({ providerFamily: 'openrouter', balance: balance({ remaining: 0 }) })] }, {}, null);
 	expect(glanceView(other, (key) => en[key] ?? key, NOW + 86400000)).toEqual({ title: 'Balances · 2026-12-21 10:00', rows: [['DeepSeek', '¥0.00 · Balance used up']] });
 	expect(glanceView(null, t, NOW)).toBeNull();
+});
+
+test('a balance kept from an earlier read after a failed refresh says when it was read', () => {
+	const failed = account({ status: 'unavailable', stale: true, lastSuccessAt: NOW - 2 * 3600000, balance: balance({ remaining: 0 }) });
+	const glance = balanceGlance({ generatedAt: NOW, accounts: [failed, account({ id: 'nolast', displayName: 'Other', providerFamily: 'openrouter', stale: true, lastSuccessAt: null })] }, {}, spend);
+	// The kept read still decides the dot; the stale row has no days-left estimate.
+	expect(glance.tone).toBe('danger');
+	expect(glance.rows.map((row) => [row.kind, row.stale, row.staleAt])).toEqual([['out', true, NOW - 2 * 3600000], [null, true, null]]);
+	expect(glanceView(glance, t, NOW).rows.slice(0, 2)).toEqual([
+		['DeepSeek', '¥0.00 · 余额已用完 · 刷新失败，显示的是 08:00 的结果'],
+		['Other', '¥25.00 · 数据过期'],
+	]);
+	expect(glanceView(glance, (key) => en[key] ?? key, NOW).rows[0][1]).toBe('¥0.00 · Balance used up · Refresh failed; showing the result from 08:00');
+});
+
+test('the icon-only rail names the entry in its quick view', () => {
+	const glance = balanceGlance({ generatedAt: NOW, accounts: [account({ providerFamily: 'openrouter' })] }, {}, null);
+	expect(glanceView(glance, t, NOW, { named: true }).title).toBe('用量 · 余额 10:00');
+	expect(glanceView(glance, (key) => en[key] ?? key, NOW, { named: true }).title).toBe('Usage · Balances 10:00');
+	expect(glanceView(glance, t, NOW, { named: false }).title).toBe('余额 · 10:00');
 });
 
 test('the trigger shows a dot and says so only when the last read needs attention', () => {

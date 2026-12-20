@@ -232,7 +232,7 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
 - The sidebar “Usage” entry keeps the balance tab's last read (stored in this browser). When an
   account is used up, below its alert line or under about 3 days left, a dot appears on the icon:
   red when used up, yellow otherwise. Hover or keyboard focus shows each balance and when it was
-  read; with a DeepSeek account listed, one more row says whether the peak or off-peak price applies
+  read; an account whose refresh failed says which earlier read it shows. With a DeepSeek account listed, one more row says whether the peak or off-peak price applies
   and until when (from the bundled price calendar). The entry never queries or refreshes on a timer;
   it updates when the balance tab reads a new result.
 - A failed refresh only affects its own row and marks it stale.

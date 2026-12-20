@@ -65,12 +65,13 @@ function StatsTrigger(props) {
 		return tipProps(function() {
 			var now = Date.now(), minute = Math.floor(now / 60000);
 			if (cache.minute !== minute) {
-				var view = glanceView(glance, t, now);
+				// The rail shows no label, so its quick view also names the entry.
+				var view = glanceView(glance, t, now, { named: !wide });
 				cache = { minute: minute, html: tipRows(view.title, view.rows) };
 			}
 			return cache.html;
 		});
-	}, [glance, t]);
+	}, [glance, t, wide]);
 	var label = dot ? t("glance.attention") : t("trigger");
 	return e("button", Object.assign({
 		type: "button",

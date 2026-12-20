@@ -19,7 +19,9 @@ function isFiniteNumber(value) {
 }
 
 // One row per readable, limited balance. `kind` names the reason the trigger
-// shows its dot: used up, below the alert line, or under 3 days left.
+// shows its dot: used up, below the alert line, or under 3 days left. A stale
+// row is the last successful read of an account whose refresh failed; it keeps
+// that read's verdict and says when it was taken.
 function glanceRow(account, alerts, spend) {
 	if (!isRecord(account) || account.mode !== "balance" || !isRecord(account.balance)) return null;
 	const balance = account.balance;
@@ -34,6 +36,7 @@ function glanceRow(account, alerts, spend) {
 			if (runway && runway.warn) { kind = runway.kind === "lt1" ? "lt1" : "runway"; days = runway.whole; }
 		}
 	}
+	const stale = account.stale === true;
 	return {
 		id: String(account.id || ""),
 		name: String(account.displayName || account.id || ""),
@@ -41,7 +44,9 @@ function glanceRow(account, alerts, spend) {
 		currency: balance.currency.toUpperCase(),
 		remaining: balance.remaining,
 		kind: kind,
-		days: days
+		days: days,
+		stale: stale,
+		staleAt: stale && isFiniteNumber(account.lastSuccessAt) ? account.lastSuccessAt : null
 	};
 }
 
@@ -58,9 +63,13 @@ function normalizeGlance(value) {
 		return isRecord(row) && typeof row.id === "string" && typeof row.name === "string" && typeof row.family === "string"
 			&& typeof row.currency === "string" && isFiniteNumber(row.remaining)
 			&& (row.kind === null || GLANCE_KINDS.indexOf(row.kind) >= 0)
-			&& (row.days === null || isFiniteNumber(row.days));
+			&& (row.days === null || isFiniteNumber(row.days))
+			// Copies kept before stale rows were marked have neither field.
+			&& (row.stale === undefined || typeof row.stale === "boolean")
+			&& (row.staleAt === undefined || row.staleAt === null || isFiniteNumber(row.staleAt));
 	}).map(function(row) {
-		return { id: row.id, name: row.name, family: row.family, currency: row.currency, remaining: row.remaining, kind: row.kind, days: row.days };
+		const stale = row.stale === true;
+		return { id: row.id, name: row.name, family: row.family, currency: row.currency, remaining: row.remaining, kind: row.kind, days: row.days, stale: stale, staleAt: stale && isFiniteNumber(row.staleAt) ? row.staleAt : null };
 	});
 	const tone = rows.some(function(row) { return row.kind === "out"; }) ? "danger"
 		: rows.some(function(row) { return row.kind !== null; }) ? "warn" : "ok";
@@ -105,14 +114,19 @@ function fill(template, values) {
 
 // The quick view under the trigger: the last read with its time, one row per
 // balance, and the DeepSeek peak state when a DeepSeek wallet is listed.
-function glanceView(glance, t, now) {
+// `named` puts the entry's name in the title, for the icon-only rail where the
+// quick view replaces the plain "Usage" tooltip.
+function glanceView(glance, t, now, options) {
 	if (!glance) return null;
 	const rows = glance.rows.map(function(row) {
-		const note = row.kind === "out" ? t("balance.chip.balanceOut")
+		const kindNote = row.kind === "out" ? t("balance.chip.balanceOut")
 			: row.kind === "low" ? t("balance.chip.balanceLow")
 				: row.kind === "lt1" ? t("balance.runway.lt1")
 					: row.kind === "runway" ? fill(t("balance.runway.days"), [row.days]) : null;
-		return [row.name, fmtBalanceAmount(row.remaining, row.currency) + (note ? " · " + note : "")];
+		const staleNote = !row.stale ? null
+			: row.staleAt != null ? fill(t("balance.reason.stale"), [fmtSyncClock(row.staleAt, now)]) : t("balance.chip.stale");
+		const notes = [kindNote, staleNote].filter(Boolean);
+		return [row.name, [fmtBalanceAmount(row.remaining, row.currency)].concat(notes).join(" · ")];
 	});
 	if (glance.rows.some(function(row) { return row.family === "deepseek"; })) {
 		const peak = peakStatus(now);
@@ -120,7 +134,8 @@ function glanceView(glance, t, now) {
 			? t(peak.peak ? "glance.peakNow" : "glance.offPeakNow")
 			: fill(t(peak.peak ? "glance.peakUntil" : "glance.offPeakUntil"), [fmtSyncClock(peak.until, now)])]);
 	}
-	return { title: fill(t("glance.title"), [fmtSyncClock(glance.at, now)]), rows: rows };
+	const titleKey = options && options.named ? "glance.titleNamed" : "glance.title";
+	return { title: fill(t(titleKey), [fmtSyncClock(glance.at, now)]), rows: rows };
 }
 
 module.exports = { balanceGlance, createGlanceStore, glanceView, normalizeGlance, peakStatus };
