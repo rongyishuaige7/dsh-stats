@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101890,
-  "publishedAt": "2026-12-20T15:55:44.844Z",
+  "version": 2026101891,
+  "publishedAt": "2026-12-20T19:41:26.089Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -28360,7 +28360,29 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-20T15:55:44.844Z"
+      "effectiveFrom": "2026-12-20T15:55:44.844Z",
+      "effectiveTo": "2026-12-20T19:41:26.089Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.5-9b@2026-12-20T19:41:26.089Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.5-9b",
+      "aliases": [
+        "qwen/qwen3.5-9b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-20",
+      "observedFrom": "2026-12-20T19:41:26.089Z",
+      "rates": {
+        "uncached": 0.075,
+        "output": 0.11,
+        "cacheRead": 0.067,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-20T19:41:26.089Z"
     }
   ],
   "fx": [
