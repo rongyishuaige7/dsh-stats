@@ -5,8 +5,9 @@ Patch release, prepared 2026-12-20. It fixes four problems that a review of
 saves, and where the host side looks for the DSH home. No RPC method or schema
 changes, and `engines.dsh` and the peer ranges are unchanged.
 
-**Status: prepared, not published.** The version bump, the `v0.7.1` tag and
-the npm publish wait for the owner's approval.
+**Status: prepared, not published.** The owner approved `0.7.1` on
+2026-12-20. The `v0.7.1` tag and the npm publish follow once CI passes on the
+release commit.
 
 ## What changed
 
@@ -100,7 +101,7 @@ dsh plugin --profile web add -w @rongyi7/dsh-stats@0.7.1
 
 Restart the host after replacing the plugin.
 
-## Release steps (after approval)
+## Release steps
 
 1. **Release commit.**
    - Set the version to `0.7.1` in `package.json`, `package-lock.json` and

@@ -68,7 +68,7 @@ dsh plugin --profile web add -w @rongyi7/dsh-stats
 
 插件要求 Node.js 22.15 或更高；桌面端自带运行时，不需要另外安装 Node。
 
-npm 上的稳定版是 `0.7.0`（2026-12-20 发布），桌面端和 Web 都可以直接安装，下面的界面说明按这个版本写。`0.7.0` 新增 DeepSeek 登录账号余额、保存在宿主上的余额提醒线（桌面端和 Web 共用）和侧栏余额状态点，导出文件按范围命名，项目表记住排序；在提供 DSH 0.3.0 投影缓存接口的宿主上，冷会话直接从内存缓存读取，不再打开日志。`engines.dsh` 仍是 `<0.4.0-0`。DSH `0.2.2-rc.5` 和 `0.3.0-rc.1` 上的真实 Web 验证来自 `0.5.4`，没有这些接口的宿主上 `0.7.0` 沿用同一读取路径；新的读取路径只通过了单元测试和模块契约，还没有在 Web 上跑过。npm `latest`/`next` 现为 `0.3.0-rc.4`，它和 `0.3.0-alpha.1` 一样可以加载，但只通过了模块契约。插件要求 Node.js 22.15 或更高。详见 [0.7.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md)。
+npm 上的稳定版是 `0.7.1`（2026-12-20 发布），桌面端和 Web 都可以直接安装，下面的界面说明按这个版本写。`0.7.1` 修正了 DeepSeek 登录余额读取时带的版本号、提醒线保存失败时的提示、侧栏速览的北京时间标注和宿主侧 DSH 主目录的解析。`0.7.0` 新增 DeepSeek 登录账号余额、保存在宿主上的余额提醒线（桌面端和 Web 共用）和侧栏余额状态点，导出文件按范围命名，项目表记住排序；在提供 DSH 0.3.0 投影缓存接口的宿主上，冷会话直接从内存缓存读取，不再打开日志。`engines.dsh` 仍是 `<0.4.0-0`。DSH `0.2.2-rc.5` 和 `0.3.0-rc.1` 上的真实 Web 验证来自 `0.5.4`，没有这些接口的宿主上 `0.7.x` 沿用同一读取路径；新的读取路径只通过了单元测试和模块契约，还没有在 Web 上跑过。npm `latest`/`next` 现为 `0.3.0-rc.4`，它和 `0.3.0-alpha.1` 一样可以加载，但只通过了模块契约。插件要求 Node.js 22.15 或更高。详见 [0.7.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.1.md) 和 [0.7.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md)。
 
 固定版本、本地 tarball、注册验证、升级卸载和 pnpm 排错，见[使用指南的安装部分](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md#1-安装)。
 
@@ -183,7 +183,7 @@ npm test
 - [使用指南](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md)（中文）· [Usage guide](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.en.md)（English）
 - [动态价格设计与维护](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/pricing-updates.md)
 - [兼容性矩阵](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/compatibility.md)
-- [0.7.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md) · [0.6.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.6.0.md) · [0.5.4 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.4.md) · [0.5.3 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md) · [0.5.2 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
+- [0.7.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.1.md) · [0.7.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md) · [0.6.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.6.0.md) · [0.5.4 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.4.md) · [0.5.3 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md) · [0.5.2 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
 
 ## 🙌 参与与许可
 
