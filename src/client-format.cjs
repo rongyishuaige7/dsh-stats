@@ -128,6 +128,12 @@ function costIsPartial(summary) {
 	var display = convertCostSummaryToCny(summary);
 	return !!display && Array.isArray(display.totals) && display.totals.length > 0 && display.status === "partial";
 }
+// Export file names carry the window they cover: one day, one month, the last N days, or everything up to today.
+function exportFileName(scope, ext) {
+	var s = scope || {};
+	var part = s.date || s.month || [s.range ? "last" + s.range + "d" : "all", s.today].filter(Boolean).join("-");
+	return "dsh-usage-" + part + "." + ext;
+}
 function fmtBalanceAmount(value, currency) {
 	if (value == null || !Number.isFinite(value)) return "—";
 	// B13: always two decimals, with thousands separators, so 1234.5 reads 1,234.50.
@@ -287,4 +293,4 @@ function sessionExportUsages(session) {
 	return [usage];
 }
 
-module.exports = { BEIJING_OFFSET_MS, EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, addCounts, cacheSavings, costIsPartial, costOf, esc, fmtBalanceAmount, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtSyncClock, fmtTokens, fmtTps, identityForUsage, mergeCostSummaries, pad, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, summarizeCosts, usageCacheSaving, usageCost, usageCostDetail, usagePeakDetail, peakSlotsOfDay };
+module.exports = { BEIJING_OFFSET_MS, EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, addCounts, cacheSavings, costIsPartial, costOf, esc, exportFileName, fmtBalanceAmount, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtSyncClock, fmtTokens, fmtTps, identityForUsage, mergeCostSummaries, pad, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, summarizeCosts, usageCacheSaving, usageCost, usageCostDetail, usagePeakDetail, peakSlotsOfDay };

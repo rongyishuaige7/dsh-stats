@@ -1,7 +1,7 @@
 let react = require("react");
 let primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 let { parsePricingResult, parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult } = require("./rpc-client.js");
-const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
+const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, exportFileName, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
 const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
 const { NS, STATS_REMOTE_CONTRIBUTION, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
 const { LayerContext, createLayerStack, escapeAction, trapTab, useDialogFocus } = require("./client-dialog.cjs");
@@ -85,8 +85,8 @@ function download(filename, content, mime) {
 	a.href = url; a.download = filename; document.body.appendChild(a); a.click();
 	setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 0);
 }
-function exportJSON(projects) {
-	download("dsh-stats.json", JSON.stringify(projects, null, 2), "application/json");
+function exportJSON(projects, scope) {
+	download(exportFileName(scope, "json"), JSON.stringify(projects, null, 2), "application/json");
 }
 function csvField(value) {
 	if (value == null) return "";
@@ -158,9 +158,9 @@ function projectCsvTable(projects, t) {
 	return rows;
 }
 
-function exportCSV(projects, t) {
+function exportCSV(projects, t, scope) {
 	var lines = projectCsvTable(projects, t).map(function(row) { return row.map(csvField).join(","); });
-	download("dsh-stats.csv", "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8");
+	download(exportFileName(scope, "csv"), "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8");
 }
 
 // Periodic refresh re-reads every session and queries account providers. Skip
@@ -512,6 +512,7 @@ function StatsPanel(props) {
 	var toggle = (id) => setHidden((h) => ({ ...(h && typeof h === "object" && !Array.isArray(h) ? h : {}), [id]: !(h && h[id]) }));
 	var showAll = function() { setHidden({}); };
 	var exportProjects = tab === "trends" ? (trendsRangeProjects || []) : dateProjects;
+	var exportScope = tab === "trends" ? { range: trendsPrefs.range, today: todayKey } : { date: effectiveDate, month: effectiveMonth, today: todayKey };
 	var isRefreshing = tab === "balance"
 		? balanceState.kind === "loading" || balanceState.kind === "refreshing"
 		: sourceState.kind === "loading" || sourceState.kind === "refreshing";
@@ -616,8 +617,8 @@ function StatsPanel(props) {
 							tab !== "balance" ? e(ExportMenu, {
 								projects: exportProjects,
 								t,
-								onExportCSV: function() { exportCSV(exportProjects, t); },
-								onExportJSON: function() { exportJSON(exportProjects); }
+								onExportCSV: function() { exportCSV(exportProjects, t, exportScope); },
+								onExportJSON: function() { exportJSON(exportProjects, exportScope); }
 							}) : null,
 							e("button", {
 								type: "button",

@@ -508,6 +508,15 @@ test('fmtCost formats RMB correctly', () => {
 	expect(fmtCost(null)).toBe('—');
 });
 
+test('export file names carry the window they cover', () => {
+	const { exportFileName } = require('../src/client-format.cjs');
+	expect(exportFileName({ date: '2026-12-18', today: '2026-12-19' }, 'csv')).toBe('dsh-usage-2026-12-18.csv');
+	expect(exportFileName({ date: null, month: '2026-11', today: '2026-12-19' }, 'json')).toBe('dsh-usage-2026-11.json');
+	expect(exportFileName({ date: null, month: null, today: '2026-12-19' }, 'csv')).toBe('dsh-usage-all-2026-12-19.csv');
+	expect(exportFileName({ range: 30, today: '2026-12-19' }, 'csv')).toBe('dsh-usage-last30d-2026-12-19.csv');
+	expect(exportFileName(undefined, 'json')).toBe('dsh-usage-all.json');
+});
+
 test('fmtDuration formats ms to h/m/s', () => {
 	expect(fmtDuration(0)).toBe('—');
 	expect(fmtDuration(200)).toBe('1s');

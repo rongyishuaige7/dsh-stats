@@ -393,6 +393,17 @@ try {
   assert(await evaluate('document.activeElement === document.querySelector("[data-action=export]")'), 'export menu Escape returns focus to the export button');
   assert(await evaluate('document.querySelector(".dss-panel") !== null'), 'export menu Escape must not close the panel');
   assert.equal(await evaluate('document.querySelector("[data-action=export]").getAttribute("aria-expanded")'), 'false', 'export menu closes');
+  // Export file names carry the window on screen; the anchor click is captured so nothing is saved.
+  await evaluate(`(() => { window.__dssDownloads = []; const original = HTMLAnchorElement.prototype.click; window.__dssRestoreClick = () => { HTMLAnchorElement.prototype.click = original; }; HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__dssDownloads.push(this.download); return; } return original.call(this); }; return true; })()`);
+  for (const action of ['export-csv', 'export-json']) {
+    if (!(await evaluate('!!document.querySelector("[role=menu]")'))) await click('[data-action=export]');
+    await click('[data-action=' + action + ']');
+  }
+  const downloads = await evaluate('(() => { window.__dssRestoreClick(); return window.__dssDownloads; })()');
+  assert(downloads.length === 2 && /^dsh-usage-(\d{4}-\d{2}(-\d{2})?|all-\d{4}-\d{2}-\d{2})\.csv$/.test(downloads[0]) && downloads[1] === downloads[0].replace(/\.csv$/, '.json'), 'export file names carry the window: ' + JSON.stringify(downloads));
+  if (await evaluate('!!document.querySelector("[role=menu]")')) { await press('Escape'); await until('!document.querySelector("[role=menu]")'); }
+  await focus('[data-action=export]');
+  report.checks.push('export file names carry the window: ' + downloads.join(', '));
   await press('Escape');
   await until('!document.querySelector(".dss-panel")');
   assert(await evaluate('document.activeElement === document.querySelector(".dss-trigger")'), 'panel Escape returns focus to the trigger');
