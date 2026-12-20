@@ -1,9 +1,9 @@
 // Overview rework: tools, KPIs, strip, filter menu and the project table.
 const react = require("react");
 const { Popover } = require("./client-dialog.cjs");
-const { costShares, cnyAmount, costDelta, pendingFocus, defaultSortDir, sortProjects } = require("./client-overview-model.cjs");
+const { costShares, cnyAmount, costDelta, pendingFocus, defaultSortDir, normalizeProjectSort, sortProjects } = require("./client-overview-model.cjs");
 const { cacheSavings, costIsPartial, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, projectCostSummary, sessionCostSummary, sessionCounts } = require("./client-format.cjs");
-const { localDayKey, modelNameOnly } = require("./client-data.cjs");
+const { loadPref, localDayKey, modelNameOnly, savePref } = require("./client-data.cjs");
 const { sessionActiveMs } = require("./client-timeline-model.cjs");
 const { tipProps, tipRows } = require("./client-tip.cjs");
 const { IconChevronDown, IconFilter, IconInfo } = require("./client-icons.cjs");
@@ -430,8 +430,9 @@ function ProjectDetailMeta({ project, t }) {
 
 function ProjectTable(props) {
 	var t = props.t, projects = props.projects || [], hiddenCount = Math.max(0, (props.totalCount || projects.length) - projects.length);
-	var sortPair = useState({ key: "cost", dir: -1 });
+	var sortPair = useState(function() { return normalizeProjectSort(loadPref("projectSort", null)); });
 	var sort = sortPair[0], setSort = sortPair[1];
+	useEffect(function() { savePref("projectSort", sort); }, [sort.key, sort.dir]);
 	var projectPagePair = useState(0);
 	var projectPage = projectPagePair[0], setProjectPage = projectPagePair[1];
 	var expandedPair = useState(null);

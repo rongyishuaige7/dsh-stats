@@ -158,6 +158,14 @@ function defaultSortDir(key) {
 	return key === "name" ? 1 : -1;
 }
 
+// The project table's sort is stored; anything unreadable falls back to cost, highest first.
+var PROJECT_SORT_KEYS = ["name", "sessions", "tokens", "llm", "cost", "last"];
+function normalizeProjectSort(input) {
+	var key = input && PROJECT_SORT_KEYS.indexOf(input.key) >= 0 ? input.key : "cost";
+	var dir = input && input.key === key && (input.dir === 1 || input.dir === -1) ? input.dir : defaultSortDir(key);
+	return { key: key, dir: dir };
+}
+
 function nameOf(project) {
 	return String((project && project.name) || "");
 }
@@ -227,6 +235,6 @@ function pendingFocus(projects) {
 
 module.exports = {
 	overviewTotals, previousActiveDate, activityMonths, monthComparison, cnyAmount, costDelta, costShares,
-	activeDayCount, tokenDates, sortProjects, defaultSortDir, pendingFocus,
+	activeDayCount, tokenDates, sortProjects, defaultSortDir, normalizeProjectSort, pendingFocus,
 	compareProjectCost, missingModels, createSingleFlight
 };

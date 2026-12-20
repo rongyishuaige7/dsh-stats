@@ -2477,7 +2477,14 @@ try {
   assert(sessionIds.includes(await evaluate('window.__fixture.openedSession')), 'paged sessions retain navigation');
   assert(await evaluate('document.activeElement !== document.querySelector(".dss-trigger")'), 'opening a session must not restore focus to the trigger');
   assert.equal(await evaluate('document.querySelector(".dss-trigger").getAttribute("aria-expanded")'), 'false', 'trigger closes its expanded state');
-  await click('.dss-trigger'); await tab(2);
+  // The project sort survives closing the panel; it is then cleared so the steps below start from the default.
+  assert.deepEqual(await evaluate('JSON.parse(localStorage.getItem("dsh-stats.projectSort"))'), { key: 'name', dir: 1 }, 'project sort is stored');
+  await click('.dss-trigger');
+  await until('document.querySelector("th[data-sort-key=name]")');
+  assert.equal(await evaluate('document.querySelector("th[data-sort-key=name]").getAttribute("aria-sort")'), 'ascending', 'reopened panel restores the project sort');
+  await evaluate('localStorage.removeItem("dsh-stats.projectSort")');
+  report.checks.push('project sort persists across closing and reopening the panel');
+  await tab(2);
   await click('[data-action=mode-all]');
   await until('document.querySelector(".dss-tl-pager")');
   const recentDay = await evaluate('document.querySelector(".dss-mx-row.is-day").dataset.date');

@@ -137,6 +137,17 @@ test('sortProjects covers every key, direction and stable name tie-break', () =>
 	expect(defaultSortDir('cost')).toBe(-1);
 });
 
+test('normalizeProjectSort keeps a stored sort and falls back to cost descending', () => {
+	const { normalizeProjectSort } = require('../src/client-overview-model.cjs');
+	expect(normalizeProjectSort({ key: 'name', dir: -1 })).toEqual({ key: 'name', dir: -1 });
+	expect(normalizeProjectSort({ key: 'last', dir: 1 })).toEqual({ key: 'last', dir: 1 });
+	expect(normalizeProjectSort({ key: 'tokens', dir: 0 })).toEqual({ key: 'tokens', dir: -1 });
+	expect(normalizeProjectSort({ key: 'name' })).toEqual({ key: 'name', dir: 1 });
+	expect(normalizeProjectSort({ key: 'hit', dir: 1 })).toEqual({ key: 'cost', dir: -1 });
+	expect(normalizeProjectSort(null)).toEqual({ key: 'cost', dir: -1 });
+	expect(normalizeProjectSort('cost')).toEqual({ key: 'cost', dir: -1 });
+});
+
 test('pendingFocus returns the highest-token unpriced model and ignores subscriptions', () => {
 	const projects = [project('a', 'Alpha', stats(1, 0, 0), [{ slotUsage: [
 		{ providerId: 'p', modelRaw: 'm1', cost: { unpricedTokens: 3, status: 'estimated' } },
