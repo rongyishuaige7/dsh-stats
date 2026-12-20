@@ -5,9 +5,14 @@ Patch release, prepared 2026-12-20. It fixes four problems that a review of
 saves, and where the host side looks for the DSH home. No RPC method or schema
 changes, and `engines.dsh` and the peer ranges are unchanged.
 
-**Status: prepared, not published.** The owner approved `0.7.1` on
-2026-12-20. The `v0.7.1` tag and the npm publish follow once CI passes on the
-release commit.
+**Status: published 2026-12-20 as `v0.7.1` (tag on `b48d420`) through npm
+trusted publishing, with SLSA v1 provenance; npm `latest` points at it.**
+
+The publish run succeeded on its first attempt. The tarball (shasum
+`a53ef419`, 10 files) matches `b48d420` byte for byte. Its provenance is in the
+Sigstore transparency log at index `4506523089`.
+
+CI at `b48d420` passed all 14 jobs before the tag was pushed.
 
 ## What changed
 
