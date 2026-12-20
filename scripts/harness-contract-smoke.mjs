@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -257,6 +257,22 @@ try {
   assert.notEqual(protocolVersion, '0.0.0');
   assert.equal(accountClients[0]?.version, protocolVersion, 'the sign-in read must carry the Harness version');
   report.checks.push('DeepSeek sign-in balance read carries Harness version ' + protocolVersion);
+  // Harness boot provides its home resolver as the root `dshHomePath` service;
+  // the plugin keeps its files under that home, read through this release's cordis.
+  const homePaths = await optionalUpstream('dsh-home-paths');
+  if (typeof homePaths?.dshHomePath === 'function') {
+    const hostHome = join(scratch, 'host-home');
+    const homeCtx = new Context();
+    homeCtx.provide('dshHomePath', (...segments) => join(hostHome, ...segments));
+    try {
+      await StatsService.prototype.alerts.call({ ctx: homeCtx }, { action: 'set', id: 'deepseek-official', alert: { amount: 20, currency: 'CNY' } });
+    } finally {
+      await homeCtx.fiber.dispose();
+    }
+    assert(existsSync(join(hostHome, 'plugins', 'dsh-stats', 'balance-alerts.json')), 'alert lines follow the host dshHomePath');
+    assert(!existsSync(join(process.env.DSH_HOME, 'plugins', 'dsh-stats', 'balance-alerts.json')), 'alert lines stay out of $DSH_HOME when the host home differs');
+    report.checks.push('alert lines follow the host dshHomePath service');
+  }
   report.status = 'passed';
   console.log(JSON.stringify(report, null, 2));
 } finally {

@@ -65,6 +65,9 @@ on a Web profile that is signed in to DeepSeek and has no DeepSeek API key, with
 `DSH_SMOKE_EXPECT_DEEPSEEK_ACCOUNT=1`. The `deepseek-account` row must show an
 amount, with no stale, credential or service chip. The contract smoke below
 checks that this read carries the Harness version in `x-client-version`.
+It also checks that the plugin keeps its files under the home the host's
+`dshHomePath` service names, read through that release's cordis; without the
+service the plugin resolves `$DSH_HOME` with the same rules as Harness.
 
 For each version, pin the entire upstream module closure in a fresh directory:
 

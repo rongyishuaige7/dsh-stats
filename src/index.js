@@ -181,7 +181,7 @@ let StatsService = (() => {
 			// 触发 @Remote 装饰器 initializer，把 aggregate 标记注册到 Typert（mark 幂等）。
 			__runInitializers(this, _instanceExtraInitializers);
 			if (typeof ctx?.effect === "function") ctx.effect(() => {
-				const store = pricingStore(this, dshHome());
+				const store = pricingStore(this, dshHome(ctx));
 				this._pricingAuto = true;
 				// The app's network stack is still warming up right after launch; wait a
 				// little so the first check is not wasted on a cold resolver. Every
@@ -221,7 +221,7 @@ let StatsService = (() => {
 		}
 
 		async aggregate(overridePricing) {
-				const home = dshHome();
+				const home = dshHome(this.ctx);
 				const priceStore = pricingStore(this, home);
 				const priceEngine = overridePricing || priceStore.snapshot();
 				const pricingFingerprint = priceStore.fingerprint;
@@ -961,7 +961,7 @@ let StatsService = (() => {
 		}
 
 		async pricing(request = { action: "status" }) {
-			const store = pricingStore(this, dshHome());
+			const store = pricingStore(this, dshHome(this.ctx));
 			if (request.action === "refresh") return store.refresh({ force: true });
 			if (request.action === "rollback") return store.rollback(request.version, request.revision);
 			if (request.action === "preview" || request.action === "save") {
@@ -992,7 +992,7 @@ let StatsService = (() => {
 		}
 
 		async alerts(request = { action: "get" }) {
-			return balanceAlerts(dshHome(), request);
+			return balanceAlerts(dshHome(this.ctx), request);
 		}
 
 		async current() {

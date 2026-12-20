@@ -1,6 +1,6 @@
 // Shared host constants and small date, identity and file helpers.
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import pricing from "./pricing.cjs";
 import routeData from "./route-data.cjs";
@@ -47,8 +47,31 @@ function credentialsService(ctx) {
 	}
 }
 
-function dshHome() {
-	return process.env.DSH_HOME || join(homedir(), ".dsh");
+// The Harness home, where sessions, pricing and alert lines live. The host
+// provides its resolver as the `dshHomePath` service; without it the same
+// rules apply here: $DSH_HOME unless blank, a leading "~" expanded, otherwise
+// ~/.dsh, always absolute.
+function dshHome(ctx) {
+	const fromHost = hostHome(ctx);
+	if (fromHost) return fromHost;
+	const fromEnv = process.env.DSH_HOME;
+	return resolve(expandHome(fromEnv !== undefined && fromEnv.trim() ? fromEnv : join(homedir(), ".dsh")));
+}
+
+function hostHome(ctx) {
+	try {
+		const homePath = ctx?.reflect?.get?.("dshHomePath", false) || ctx?.get?.("dshHomePath");
+		const home = typeof homePath === "function" ? homePath() : null;
+		return typeof home === "string" && isAbsolute(home) ? home : null;
+	} catch {
+		return null;
+	}
+}
+
+function expandHome(path) {
+	if (path === "~") return homedir();
+	if (path.startsWith("~/") || path.startsWith("~\\")) return join(homedir(), path.slice(2));
+	return path;
 }
 
 function* scanZstdFrameSteps(buffer) {
