@@ -933,13 +933,19 @@ try {
   assert(await evaluate('!!document.querySelector(".dss-trigger .dss-trigger-dot")'), 'a low balance leaves a dot on the trigger');
   assert.equal(await evaluate('document.querySelector(".dss-trigger").getAttribute("aria-label")'), '用量，有账户需要关注');
   assert.equal(await evaluate('JSON.parse(localStorage.getItem("dsh-stats.balanceGlance")).rows.find(row => row.id === "deepseek-official").kind'), 'low', 'the glance is kept for the next start');
-  // Closing the panel already returned focus to the trigger; refocus so the focus event fires.
-  await evaluate('document.activeElement.blur()');
-  await focus('.dss-trigger');
-  const glanceTip = await evaluate('document.querySelector("#dss-tooltip.show")?.textContent || ""');
-  assert(glanceTip.startsWith('余额 · ') && glanceTip.includes('余额偏低') && glanceTip.includes('DeepSeek 价格'), 'the quick view names the read time, the low balance and the DeepSeek price period: ' + glanceTip);
-  await evaluate('document.activeElement.blur()');
-  assert.equal(await evaluate('document.querySelector("#dss-tooltip.show")?.textContent || ""'), '', 'the quick view hides on blur');
+  // Headless Chrome fires focus events only with focus emulation on. Closing the
+  // panel already returned focus to the trigger, so blur first.
+  await command('Emulation.setFocusEmulationEnabled', { enabled: true });
+  try {
+    await evaluate('document.activeElement.blur()');
+    await focus('.dss-trigger');
+    const glanceTip = await evaluate('document.querySelector("#dss-tooltip.show")?.textContent || ""');
+    assert(glanceTip.startsWith('余额 · ') && glanceTip.includes('余额偏低') && glanceTip.includes('DeepSeek 价格'), 'the quick view names the read time, the low balance and the DeepSeek price period: ' + glanceTip);
+    await evaluate('document.activeElement.blur()');
+    assert.equal(await evaluate('document.querySelector("#dss-tooltip.show")?.textContent || ""'), '', 'the quick view hides on blur');
+  } finally {
+    await command('Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
+  }
   await click('.dss-trigger'); await tab(4);
   await until('document.querySelectorAll(".dss-bal-row").length === 6');
   assert(await evaluate(`document.querySelector('[data-account-id=deepseek-official] [data-action=balance-alert]').classList.contains('is-on')`), 'alert survives reopening');
