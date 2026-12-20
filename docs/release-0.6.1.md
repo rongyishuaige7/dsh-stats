@@ -155,8 +155,8 @@ Host changes since `0.6.0`:
 - Session reads and the closed-panel contract are unchanged: the sidebar dot
   adds no aggregation and no RPC call.
 
-All 11 Harness contract jobs passed at `2f675cd` (first batch); the second
-batch's results are under Verification.
+All 11 Harness contract jobs passed at `69c8d56`, the last code commit of the
+second batch.
 
 ## Verification
 
@@ -164,8 +164,8 @@ batch's results are under Verification.
   `TZ=UTC`. Locally, `tests/pricing-delivery.test.js` needs a longer
   timeout because each `git` call takes about 2 s on this machine; it passes
   with `--testTimeout=90000`.
-- Second batch, CI: `c6d1291` and `23e8728` passed all 14 jobs. The fixture
-  smoke now also checks:
+- Second batch, CI: `c6d1291`, `23e8728` and `69c8d56` passed all 14 jobs.
+  The fixture smoke now also checks:
   - that a saved alert line reaches the host store and stays out of
     `localStorage`;
   - that browser lines move to the host once, and stay in the browser when
