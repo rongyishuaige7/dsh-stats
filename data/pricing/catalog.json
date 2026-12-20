@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101891,
-  "publishedAt": "2026-12-20T19:41:26.089Z",
+  "version": 2026101892,
+  "publishedAt": "2026-12-20T22:55:37.973Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -28254,7 +28254,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-20T10:57:55.370Z"
+      "effectiveFrom": "2026-12-20T10:57:55.370Z",
+      "effectiveTo": "2026-12-20T22:55:37.973Z"
     },
     {
       "id": "openrouter/qwen/qwen3.5-9b@2026-12-20T10:57:55.370Z",
@@ -28382,7 +28383,50 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-20T19:41:26.089Z"
+      "effectiveFrom": "2026-12-20T19:41:26.089Z",
+      "effectiveTo": "2026-12-20T22:55:37.973Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.6-35b-a3b@2026-12-20T22:55:37.973Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.6-35b-a3b",
+      "aliases": [
+        "qwen/qwen3.6-35b-a3b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-20",
+      "observedFrom": "2026-12-20T22:55:37.973Z",
+      "rates": {
+        "uncached": 0.111,
+        "output": 0.8350000000000001,
+        "cacheRead": 0.09999999999999999,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-20T22:55:37.973Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.5-9b@2026-12-20T22:55:37.973Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.5-9b",
+      "aliases": [
+        "qwen/qwen3.5-9b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-20",
+      "observedFrom": "2026-12-20T22:55:37.973Z",
+      "rates": {
+        "uncached": 0.08499999999999999,
+        "output": 0.125,
+        "cacheRead": 0.0765,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-20T22:55:37.973Z"
     }
   ],
   "fx": [
