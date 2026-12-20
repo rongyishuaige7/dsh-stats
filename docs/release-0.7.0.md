@@ -1,4 +1,4 @@
-# 0.6.1 release
+# 0.7.0 release
 
 Prepared 2026-12-20. It changes how numbers, costs and export files read,
 remembers the project sort, and fetches a fresh balance after a top-up. It
@@ -7,13 +7,12 @@ sign-in wallet, keeps balance alert lines on the host, and lets the sidebar
 entry show the last balance read. On DSH 0.3.0 the host also reads cold
 sessions with much less disk I/O.
 
-**Status: prepared, not published.** The version bump, the tag and the npm
-publish wait for the owner's approval.
+**Status: prepared, not published.** The `v0.7.0` tag and the npm publish
+follow once CI passes on the release commit.
 
-**Version number.** The second batch adds a host RPC (`stats/alerts`) and a
-host-side file, so `0.7.0` fits semantic versioning better than `0.6.1`. The
-owner picks the number before the release commit; this file is renamed to
-match.
+**Version number.** The owner chose `0.7.0` on 2026-12-20. The second batch
+adds a host RPC (`stats/alerts`) and a host-side file, so this is a minor
+release rather than `0.6.1`.
 
 ## Why
 
@@ -241,26 +240,26 @@ fixes after it.
 
 ```bash
 # Web
-dsh plugin --profile web add -w @rongyi7/dsh-stats@0.6.1
+dsh plugin --profile web add -w @rongyi7/dsh-stats@0.7.0
 
 # Desktop app: use the CLI bundled with the app
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin \
-  --profile desktop add -w @rongyi7/dsh-stats@0.6.1
+  --profile desktop add -w @rongyi7/dsh-stats@0.7.0
 ```
 
 Restart the host after replacing the plugin.
 
-## Release steps (after approval)
+## Release steps
 
 1. **Release commit.**
-   - Set the version to `0.6.1` in `package.json`, `package-lock.json` and
+   - Set the version to `0.7.0` in `package.json`, `package-lock.json` and
      `lib/client.js`.
    - In both READMEs, update the version paragraph and the release links.
    - In both usage guides, update the version lines and §5.3 Export (file
      names), and add the saved sort and the refresh after a top-up link.
      The sign-in balance, the host alert lines and the sidebar entry are
      already documented.
-2. **Tag.** Put a lightweight `v0.6.1` tag on that commit and push it.
+2. **Tag.** Put a lightweight `v0.7.0` tag on that commit and push it.
    `publish.yml` then publishes through npm trusted publishing with
    provenance.
 3. **Record.** Mark this file as published, with the shasum, the file count
