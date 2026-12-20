@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101886,
-  "publishedAt": "2026-12-19T21:48:36.892Z",
+  "version": 2026101887,
+  "publishedAt": "2026-12-20T00:14:14.301Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -27266,7 +27266,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-19T03:18:12.029Z"
+      "effectiveFrom": "2026-12-19T03:18:12.029Z",
+      "effectiveTo": "2026-12-20T00:14:14.301Z"
     },
     {
       "id": "openrouter/z-ai/glm-5.3-flash@2026-12-19T03:18:12.029Z",
@@ -27538,7 +27539,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-19T03:18:12.029Z"
+      "effectiveFrom": "2026-12-19T03:18:12.029Z",
+      "effectiveTo": "2026-12-20T00:14:14.301Z"
     },
     {
       "id": "openrouter/qwen/qwen3.5-35b-a3b@2026-12-19T03:18:12.029Z",
@@ -27559,7 +27561,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-19T03:18:12.029Z"
+      "effectiveFrom": "2026-12-19T03:18:12.029Z",
+      "effectiveTo": "2026-12-20T00:14:14.301Z"
     },
     {
       "id": "openrouter/qwen/qwen3.5-27b:tee@2026-12-19T03:18:12.029Z",
@@ -28096,7 +28099,92 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-19T21:48:36.892Z"
+      "effectiveFrom": "2026-12-19T21:48:36.892Z",
+      "effectiveTo": "2026-12-20T00:14:14.301Z"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4.1-flash-1017@2026-12-20T00:14:14.301Z",
+      "family": "openrouter",
+      "canonical": "deepseek/deepseek-v4.1-flash-1017",
+      "aliases": [
+        "deepseek/deepseek-v4.1-flash-1017"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-20",
+      "observedFrom": "2026-12-20T00:14:14.301Z",
+      "rates": {
+        "uncached": 0.098,
+        "output": 0.29400000000000004,
+        "cacheRead": 0.0029400000000000003,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-20T00:14:14.301Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.6-35b-a3b@2026-12-20T00:14:14.301Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.6-35b-a3b",
+      "aliases": [
+        "qwen/qwen3.6-35b-a3b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-20",
+      "observedFrom": "2026-12-20T00:14:14.301Z",
+      "rates": {
+        "uncached": 0.12,
+        "output": 0.8999999999999999,
+        "cacheRead": 0.108,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-20T00:14:14.301Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.5-9b@2026-12-20T00:14:14.301Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.5-9b",
+      "aliases": [
+        "qwen/qwen3.5-9b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-20",
+      "observedFrom": "2026-12-20T00:14:14.301Z",
+      "rates": {
+        "uncached": 0.06,
+        "output": 0.088,
+        "cacheRead": 0.054,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-20T00:14:14.301Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.5-35b-a3b@2026-12-20T00:14:14.301Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.5-35b-a3b",
+      "aliases": [
+        "qwen/qwen3.5-35b-a3b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-20",
+      "observedFrom": "2026-12-20T00:14:14.301Z",
+      "rates": {
+        "uncached": 0.15,
+        "output": 1,
+        "cacheRead": 0.049999999999999996,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-20T00:14:14.301Z"
     }
   ],
   "fx": [
