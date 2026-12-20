@@ -105,7 +105,7 @@ Ranges are the last 7, 30 or 90 days, and the metric switches between cost and t
 
 ### Account balance
 
-Every connected account appears in one list, ordered by urgency: exhausted or nearly exhausted quotas, invalid credentials and stale snapshots come first. With multiple accounts, the strip totals available balance per currency and shows the tightest quota and how many accounts need attention. Balance accounts show roughly how many days they last at the last 7 days' average spend. Each balance account can have an alert line, saved on the host and shared by desktop and Web.
+Every connected account appears in one list, ordered by urgency: exhausted or nearly exhausted quotas, invalid credentials and stale snapshots come first. With multiple accounts, the strip totals available balance per currency and shows the tightest quota and how many accounts need attention. Balance accounts show roughly how many days they last at the last 7 days' average spend. Each balance account can have an alert line, saved on the host and shared by desktop and Web. After the panel closes, the sidebar “Usage” entry keeps the last balance read: a dot appears when an account is used up, below its alert line or under about 3 days left, and hovering shows each balance, when it was read and whether DeepSeek is in its peak or off-peak period. The entry itself never queries, polls or pops anything up.
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/balance.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/balance.png" alt="Multi-account balance list, summary strip and not-connected group (demo data)" width="100%"></a>

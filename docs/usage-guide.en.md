@@ -228,6 +228,12 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
   (default `~/.dsh/...`) and shared by desktop and Web; the balance tab reads them once per visit,
   without polling. Lines an earlier version kept in the browser move to the host the first time the
   balance tab opens; where the host already has a line for that account, the host's line stays.
+- The sidebar “Usage” entry keeps the balance tab's last read (stored in this browser). When an
+  account is used up, below its alert line or under about 3 days left, a dot appears on the icon:
+  red when used up, yellow otherwise. Hover or keyboard focus shows each balance and when it was
+  read; with a DeepSeek account listed, one more row says whether the peak or off-peak price applies
+  and until when (from the bundled price calendar). The entry never queries or refreshes on a timer;
+  it updates when the balance tab reads a new result.
 - A failed refresh only affects its own row and marks it stale.
 - When the whole query fails and an earlier successful result exists, the header turns stale and a
   retryable banner appears while existing rows stay visible. With no earlier result, the header shows

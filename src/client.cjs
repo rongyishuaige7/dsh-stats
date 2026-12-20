@@ -5,6 +5,7 @@ const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, exportF
 const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
 const { NS, STATS_REMOTE_CONTRIBUTION, alertsRemote, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
 const { alertEntries, alertsFromEntries } = require("./balance-alerts.cjs");
+const { balanceGlance, createGlanceStore, glanceView } = require("./client-glance.cjs");
 const { LayerContext, createLayerStack, escapeAction, trapTab, useDialogFocus } = require("./client-dialog.cjs");
 const { StatusIndicator, StatusBanner, ExportMenu, PricingDrawer } = require("./client-header.cjs");
 const { BalanceView } = require("./client-balance.cjs");
@@ -16,7 +17,7 @@ const { TIMELINE_PREF_DEFAULTS, normalizeTimelinePrefs, projectDurations } = req
 const { TRENDS_PREF_DEFAULTS, normalizeTrendsPrefs } = require("./client-trends-model.cjs");
 const { TimelineView } = require("./client-timeline.cjs");
 const { TrendsView } = require("./client-trends.cjs");
-const { hideTip } = require("./client-tip.cjs");
+const { hideTip, tipProps, tipRows } = require("./client-tip.cjs");
 
 var e = react.createElement;
 var useState = react.useState;
@@ -45,22 +46,44 @@ const { css } = require("./client-styles.cjs");
 // ------------------------------------------------------------------
 // 组件
 // ------------------------------------------------------------------
+// The trigger carries the last balance read: a dot when an account is used
+// up, below its alert line or under 3 days, and a quick view on hover. It
+// reads nothing itself; the panel updates the glance after each balance read.
 function StatsTrigger(props) {
 	var wide = props.wide;
 	var t = props.t;
 	var onOpen = props.onOpen;
 	var useStatsOpen = props.useStatsOpen || function() { return null; };
+	var useBalanceGlance = props.useBalanceGlance || function() { return null; };
 	var open = useStatsOpen((o) => o);
-	return e("button", {
+	var glance = useBalanceGlance((g) => g);
+	var dot = glance && glance.tone !== "ok" ? glance.tone : null;
+	var tip = useMemo(function() {
+		if (!glance) return null;
+		// Hover moves re-ask for the HTML; the peak lookahead is worth computing once a minute.
+		var cache = { minute: null, html: "" };
+		return tipProps(function() {
+			var now = Date.now(), minute = Math.floor(now / 60000);
+			if (cache.minute !== minute) {
+				var view = glanceView(glance, t, now);
+				cache = { minute: minute, html: tipRows(view.title, view.rows) };
+			}
+			return cache.html;
+		});
+	}, [glance, t]);
+	var label = dot ? t("glance.attention") : t("trigger");
+	return e("button", Object.assign({
 		type: "button",
 		className: "dss-trigger " + (wide ? "wide" : "rail"),
-		onClick: () => onOpen(),
-		title: t("trigger"),
-		"aria-label": t("trigger"),
+		onClick: () => { hideTip(); onOpen(); },
+		title: tip ? undefined : t("trigger"),
+		"aria-label": label,
 		"aria-haspopup": "dialog",
 		"aria-expanded": !!(open && open.open)
-	},
-		e(IconDataOutline16, { size: 16 }),
+	}, tip),
+		e("span", { className: "dss-trigger-icon" },
+			e(IconDataOutline16, { size: 16 }),
+			dot ? e("i", { className: "dss-trigger-dot is-" + dot, "aria-hidden": "true" }) : null),
 		wide ? e("span", { className: "dss-trigger-label" }, t("trigger")) : null
 	);
 }
@@ -540,6 +563,15 @@ function StatsPanel(props) {
 	var balanceSpend = useMemo(function() {
 		return tab === "balance" ? providerSpend(data.projects, todayKey, 7) : null;
 	}, [tab, data.projects, todayKey]);
+	// Each balance read updates the sidebar glance, kept across restarts with its time.
+	// Only on the balance tab: elsewhere the 7-day spend behind the runway is not computed.
+	var glanceStore = props.glanceStore;
+	useEffect(function() {
+		if (!glanceStore || !balanceData || !balanceActive) return;
+		var glance = balanceGlance(balanceData, balanceAlerts, balanceSpend);
+		glanceStore.set(glance);
+		savePref("balanceGlance", glanceStore.getSnapshot());
+	}, [glanceStore, balanceData, balanceAlerts, balanceSpend, balanceActive]);
 	var trendsRangeProjects = useMemo(function() {
 		return tab === "trends" ? applyRange(data.projects, todayKey, trendsPrefs.range) : null;
 	}, [tab, data.projects, todayKey, trendsPrefs.range]);
@@ -833,6 +865,7 @@ async function apply(ctx) {
 	}
 	ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-stats: dictionaries");
 	const openStore = createOpenStore();
+	const glanceStore = createGlanceStore(loadPref("balanceGlance", null));
 	let workspaceNavigation = null;
 	// Do not await: older hosts have no uiWorkspace. Cordis owns this optional
 	// child lifetime and reloads it if the navigation service is replaced.
@@ -882,13 +915,13 @@ async function apply(ctx) {
 		id: "stats",
 		locale: NS,
 		order: 20,
-		inject: () => ({ onOpen: () => openStore.open(), hooks: { statsOpen: openStore } })
+		inject: () => ({ onOpen: () => openStore.open(), hooks: { statsOpen: openStore, balanceGlance: glanceStore } })
 	}, StatsTrigger));
 	ctx.slots.inject("shell.overlay", () => ctx.slots.register({
 		name: "shell.overlay",
 		id: "stats-panel",
 		locale: NS,
-		inject: () => ({ hooks: { statsOpen: openStore }, onClose: () => openStore.close(), onOpenSession, aggregate: aggregateRemote, balance: balanceRemote, providers: providersRemote, pricing: pricingRemote, alertStore, remoteError })
+		inject: () => ({ hooks: { statsOpen: openStore }, onClose: () => openStore.close(), onOpenSession, aggregate: aggregateRemote, balance: balanceRemote, providers: providersRemote, pricing: pricingRemote, alertStore, glanceStore, remoteError })
 	}, StatsPanel));
 
 	return () => {
@@ -906,7 +939,7 @@ async function apply(ctx) {
 module.exports = { apply, inject };
 // 测试钩子：暴露纯函数供 vitest 直接验证真实实现（生产运行不读取）
 module.exports.__test = {
-	StatusIndicator, StatusBanner, BalanceView, readAccountRemote, STATS_REMOTE_CONTRIBUTION, IconDataOutline16, IconCloseOutline16,
+	StatsTrigger, StatusIndicator, StatusBanner, BalanceView, readAccountRemote, STATS_REMOTE_CONTRIBUTION, IconDataOutline16, IconCloseOutline16,
 	overviewTotals, previousActiveDate, cnyAmount, costDelta, costShares, activeDayCount, sortProjects, defaultSortDir, pendingFocus, missingModels,
 	localDayKey, emptyBucket, addBucket, sessionDayTokens,
 	monthlyFromDays, weeklyFromDays, modelAgg, streakAndActive,

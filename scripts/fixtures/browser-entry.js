@@ -119,6 +119,8 @@ window.__ModuleLoader__ = { async load({ factory }) {
   const trigger = slots.find(slot => slot.definition.id === 'stats');
   const props = panel.definition.inject();
   const store = props.hooks.statsOpen;
+  const triggerProps = trigger.definition.inject();
+  const glanceStore = triggerProps.hooks.balanceGlance;
   const byId = {};
   for (const session of data.estimated.projects.flatMap(project => project.sessions)) byId[session.id] = {
     id: session.id, title: session.title, updatedAt: session.updatedAt,
@@ -148,8 +150,9 @@ window.__ModuleLoader__ = { async load({ factory }) {
   function App() {
     return React.createElement(React.Fragment, null,
       React.createElement('aside', { style: { width: 240, padding: 12 } },
-        React.createElement(trigger.component, { ...trigger.definition.inject(), wide: true, t: fixture.t,
-          useStatsOpen: selector => useSyncExternalStore(store.subscribe, () => selector(store.getSnapshot())) })),
+        React.createElement(trigger.component, { ...triggerProps, wide: true, t: fixture.t,
+          useStatsOpen: selector => useSyncExternalStore(store.subscribe, () => selector(store.getSnapshot())),
+          useBalanceGlance: selector => useSyncExternalStore(glanceStore.subscribe, () => selector(glanceStore.getSnapshot())) })),
       React.createElement(panel.component, { ...props, t: fixture.t,
         useStatsOpen: selector => { fixture.panelRenders++; return useSyncExternalStore(store.subscribe, () => selector(store.getSnapshot())); },
         useSessions: selector => useSyncExternalStore(subscribeSessions, () => selector(summaries)),

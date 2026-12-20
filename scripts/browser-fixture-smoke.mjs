@@ -355,6 +355,8 @@ try {
   // Runs first, while the stored tab preference is still the default overview.
   await navigate('/?lang=zh');
   await until('document.querySelector(".dss-trigger")'); await delay(100);
+  assert(await evaluate('!document.querySelector(".dss-trigger-dot")'), 'a profile that never read a balance shows no dot');
+  assert.equal(await evaluate('document.querySelector(".dss-trigger").getAttribute("aria-label")'), '用量');
   const closedRenders = await evaluate('window.__fixture.panelRenders');
   await evaluate('window.__fixture.bumpSessions(); window.__fixture.bumpWorkspaces()'); await delay(200);
   assert.equal(await evaluate('window.__fixture.sessionReads'), 0, 'closed panel must not aggregate session updates');
@@ -927,6 +929,13 @@ try {
 
   await click('[data-action=close]');
   await until('!document.querySelector(".dss-panel")');
+  // The closed panel leaves its last balance read on the trigger: a dot, a spoken reason and a quick view.
+  assert(await evaluate('!!document.querySelector(".dss-trigger .dss-trigger-dot")'), 'a low balance leaves a dot on the trigger');
+  assert.equal(await evaluate('document.querySelector(".dss-trigger").getAttribute("aria-label")'), '用量，有账户需要关注');
+  assert.equal(await evaluate('JSON.parse(localStorage.getItem("dsh-stats.balanceGlance")).rows.find(row => row.id === "deepseek-official").kind'), 'low', 'the glance is kept for the next start');
+  await focus('.dss-trigger');
+  const glanceTip = await evaluate('document.querySelector("#dss-tooltip.show")?.textContent || ""');
+  assert(glanceTip.startsWith('余额 · ') && glanceTip.includes('余额偏低') && glanceTip.includes('DeepSeek 价格'), 'the quick view names the read time, the low balance and the DeepSeek price period: ' + glanceTip);
   await click('.dss-trigger'); await tab(4);
   await until('document.querySelectorAll(".dss-bal-row").length === 6');
   assert(await evaluate(`document.querySelector('[data-account-id=deepseek-official] [data-action=balance-alert]').classList.contains('is-on')`), 'alert survives reopening');
