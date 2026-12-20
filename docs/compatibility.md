@@ -60,6 +60,12 @@ npm run smoke:browser
 `smoke:browser` needs Chrome; set `CHROME_BIN` outside the default macOS location.
 It starts and stops its own loopback server and temporary browser profile.
 
+To check the DeepSeek sign-in balance against the real Platform, run `smoke:web`
+on a Web profile that is signed in to DeepSeek and has no DeepSeek API key, with
+`DSH_SMOKE_EXPECT_DEEPSEEK_ACCOUNT=1`. The `deepseek-account` row must show an
+amount, with no stale, credential or service chip. The contract smoke below
+checks that this read carries the Harness version in `x-client-version`.
+
 For each version, pin the entire upstream module closure in a fresh directory:
 
 ```bash

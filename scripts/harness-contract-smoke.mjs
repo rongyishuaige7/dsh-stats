@@ -242,6 +242,21 @@ try {
     assert.deepEqual(seededSession.stats, session.stats);
     report.checks.push('projection cache write, getProjectionsFromCache and a seeded read open agree with the cold aggregate');
   }
+  // The DeepSeek sign-in balance tells the Platform which DSH version asks. The
+  // plugin reads it from the host's Typert protocol package, resolved the way
+  // the installed plugin resolves it.
+  const accountClients = [];
+  const signIn = { ctx: { settings: { describe: () => [] }, deepseekAccount: {
+    getState: async () => ({ status: 'credential-stored', links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' }, attempt: null }),
+    getBalance: async (client) => { accountClients.push(client); return { status: 'ready', value: [{ currency: 'CNY', balance: '1.00' }], bonusWallets: [] }; },
+  } } };
+  const signedIn = await StatsService.prototype.account.call(signIn, true);
+  TYPERT.invocations.find(row => row.method === 'account').result.schema.parse(signedIn);
+  assert.equal(signedIn.accounts.find(row => row.id === 'deepseek-account')?.status, 'ok');
+  const protocolVersion = requireHarness('@deepseek-ai/dsh-typert-protocol/package.json').version;
+  assert.notEqual(protocolVersion, '0.0.0');
+  assert.equal(accountClients[0]?.version, protocolVersion, 'the sign-in read must carry the Harness version');
+  report.checks.push('DeepSeek sign-in balance read carries Harness version ' + protocolVersion);
   report.status = 'passed';
   console.log(JSON.stringify(report, null, 2));
 } finally {

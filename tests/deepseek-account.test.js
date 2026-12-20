@@ -1,5 +1,10 @@
 import { collectAccounts, providerViews } from '../src/accounts.js';
-import { walletTotals } from '../src/deepseek-account.js';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { walletTotals, dshVersion, versionOf } from '../src/deepseek-account.js';
+
+// The DSH packages ship in lockstep; the plugin reads the host's version from the Typert protocol package.
+const HOST_VERSION = JSON.parse(readFileSync(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-typert-protocol/package.json'), 'utf8')).version;
 
 const NOW = Date.parse('2026-12-20T10:00:00+08:00');
 const LINKS = { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' };
@@ -35,7 +40,8 @@ test('a stored DeepSeek sign-in is read through the host account service', async
 	});
 	expect(service.getBalance).toHaveBeenCalledTimes(1);
 	const client = service.getBalance.mock.calls[0][0];
-	expect(client).toEqual({ version: '0.0.0', locale: 'zh-CN', timezoneOffsetSeconds: -new Date(NOW).getTimezoneOffset() * 60 });
+	expect(client).toEqual({ version: HOST_VERSION, locale: 'zh-CN', timezoneOffsetSeconds: -new Date(NOW).getTimezoneOffset() * 60 });
+	expect(HOST_VERSION).not.toBe('0.0.0');
 	expect(result.warnings).toEqual([]);
 });
 
@@ -148,4 +154,14 @@ test('the provider list shows the sign-in as configured', async () => {
 	await collectAccounts(owner, signInContext(service), { deps: deps() });
 	expect((await providerViews(owner, signInContext(service))).providers[0]).toMatchObject({ status: 'ok', fetchedAt: NOW });
 	expect(service.getBalance).toHaveBeenCalledTimes(1);
+});
+
+test('the Platform sees the host DSH version, or 0.0.0 when it cannot be read', async () => {
+	expect(await dshVersion()).toBe(HOST_VERSION);
+	expect(versionOf({ default: { version: '0.3.0-rc.4' } })).toBe('0.3.0-rc.4');
+	expect(versionOf({ version: '0.2.2' })).toBe('0.2.2');
+	for (const manifest of [null, {}, { version: 3 }, { version: 'latest' }, { version: '1.2' }, { version: '1.2.3\nx' }]) expect(versionOf(manifest)).toBe('0.0.0');
+	const service = accountService();
+	await collectAccounts({}, signInContext(service), { deps: { ...deps(), dshVersion: async () => '0.0.0' } });
+	expect(service.getBalance.mock.calls[0][0].version).toBe('0.0.0');
 });

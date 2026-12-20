@@ -41,13 +41,31 @@ async function readAccountState(service) {
 	return { topUpUrl: linkOrNull(state?.links?.topUpUrl) };
 }
 
+const UNKNOWN_VERSION = "0.0.0";
+let hostVersion = null;
+
+function versionOf(manifest) {
+	const version = (manifest?.default ?? manifest)?.version;
+	return typeof version === "string" && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]*)?$/.test(version) ? version : UNKNOWN_VERSION;
+}
+
 /**
- * Request identity for the Platform headers. The host does not expose the
- * app version to plugins; "0.0.0" marks it unknown. Locale only selects the
- * language of server-written text, which a balance read does not use.
+ * The DSH version the host runs, for the Platform's x-client-version header.
+ * The host does not hand plugins its version, but every DSH package ships in
+ * lockstep, and this plugin already imports the host's Typert protocol
+ * package. "0.0.0" marks a version that cannot be read. Read once per process.
  */
-function accountClient(now) {
-	return { version: "0.0.0", locale: "zh-CN", timezoneOffsetSeconds: -new Date(now).getTimezoneOffset() * 60 };
+function dshVersion(load = () => import("@deepseek-ai/dsh-typert-protocol/package.json", { with: { type: "json" } })) {
+	hostVersion ??= Promise.resolve().then(load).then(versionOf, () => UNKNOWN_VERSION);
+	return hostVersion;
+}
+
+/**
+ * Request identity for the Platform headers. Locale only selects the language
+ * of server-written text, which a balance read does not use.
+ */
+function accountClient(now, version = UNKNOWN_VERSION) {
+	return { version: version, locale: "zh-CN", timezoneOffsetSeconds: -new Date(now).getTimezoneOffset() * 60 };
 }
 
 function walletAmount(entry) {
@@ -77,4 +95,4 @@ function walletTotals(read) {
 	return totals.get("CNY") || totals.get("USD") || null;
 }
 
-export { DEEPSEEK_ACCOUNT_ID, DEEPSEEK_ACCOUNT_ADAPTER, usableService, readAccountState, accountClient, walletTotals };
+export { DEEPSEEK_ACCOUNT_ID, DEEPSEEK_ACCOUNT_ADAPTER, usableService, readAccountState, dshVersion, versionOf, accountClient, walletTotals };

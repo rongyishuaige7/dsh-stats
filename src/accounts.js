@@ -6,7 +6,7 @@
  */
 
 import pricing from "./pricing.cjs";
-import { DEEPSEEK_ACCOUNT_ID, DEEPSEEK_ACCOUNT_ADAPTER, usableService, readAccountState, accountClient, walletTotals } from "./deepseek-account.js";
+import { DEEPSEEK_ACCOUNT_ID, DEEPSEEK_ACCOUNT_ADAPTER, usableService, readAccountState, dshVersion, accountClient, walletTotals } from "./deepseek-account.js";
 
 const { normalizeAccountType, providerFamilyOf } = pricing;
 const CACHE_MS = 5 * 60 * 1000;
@@ -758,10 +758,10 @@ function deepseekAccountSpec(topUpUrl) {
 	};
 }
 
-async function queryDeepSeekAccount(spec, service, now) {
+async function queryDeepSeekAccount(spec, service, now, version) {
 	let read;
 	try {
-		read = await service.getBalance(accountClient(now));
+		read = await service.getBalance(accountClient(now, await version()));
 	} catch {
 		return emptyAccount(spec, "unavailable", now, "account-service-failed");
 	}
@@ -782,7 +782,7 @@ async function queryDeepSeekAccount(spec, service, now) {
 async function queryProviderAccount(spec, credentials, deps = {}) {
 	const now = (deps.now || Date.now)();
 	if (spec.adapter === DEEPSEEK_ACCOUNT_ADAPTER) {
-		return usableService(deps.deepseekAccount) ? queryDeepSeekAccount(spec, deps.deepseekAccount, now) : emptyAccount(spec, "unavailable", now, "account-service-missing");
+		return usableService(deps.deepseekAccount) ? queryDeepSeekAccount(spec, deps.deepseekAccount, now, deps.dshVersion || dshVersion) : emptyAccount(spec, "unavailable", now, "account-service-missing");
 	}
 	if (!spec.adapter || spec.mode === "unsupported") return emptyAccount(spec, "unsupported", now);
 	let key;

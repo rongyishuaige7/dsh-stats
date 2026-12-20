@@ -307,6 +307,18 @@ try {
 	result.accountTab = true;
 	result.accountText = (await page.evaluate("document.querySelector('.dss-panel')?.innerText || ''"))?.slice(0, 2_000) || "";
 	result.providers = await page.evaluate("[...document.querySelectorAll('.dss-bal-row .dss-bal-name, .dss-bal-idle-row b')].map((node) => node.textContent.trim()).filter(Boolean)");
+	if (process.env.DSH_SMOKE_EXPECT_DEEPSEEK_ACCOUNT === "1") {
+		// A profile signed in to DeepSeek without a DeepSeek API key: the sign-in
+		// row must read the real wallet through the host account service.
+		const signInRow = `document.querySelector('.dss-bal-row[data-account-id="deepseek-account"]')`;
+		await waitForPage(page, `/[¥$][0-9]/.test(${signInRow}?.querySelector('.dss-bal-amt')?.textContent || '')`, deadline, "DeepSeek sign-in balance");
+		const signIn = await page.evaluate(`(() => { const row = ${signInRow}; return { tone: row.dataset.tone || '', chip: (row.querySelector('.dss-bal-chip')?.textContent || '').trim() }; })()`);
+		result.deepseekAccount = signIn;
+		// Only balance chips may show; stale, credential and service chips mean the read failed.
+		if (signIn.chip && !["余额偏低", "Balance low", "余额已用完", "Balance used up"].includes(signIn.chip)) {
+			throw new Error("DeepSeek sign-in row did not read a fresh balance: " + signIn.chip);
+		}
+	}
 	result.yiApiPresent = result.providers.some((name) => name.toLowerCase() === "yi-api");
 	if (result.yiApiPresent) {
 		const yiRow = await page.evaluate(`(() => {
