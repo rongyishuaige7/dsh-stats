@@ -11,7 +11,8 @@ const matrix = Object.freeze([
 	Object.freeze({ dsh: "0.2.1-rc.2", node: "tested on 22.22.0", host: "full Web boot verified", bundle: "official plugin install verified", rpc: "full Web + schema verified", projection: "real cache/restore/v4 handles/per-record/live Session", browser: "full Web verified" }),
 	Object.freeze({ dsh: "0.2.1-rc.4", node: "tested on 22.22.0", host: "full Web boot verified", bundle: "official plugin install verified", rpc: "full Web + schema verified", projection: "real cache/restore/v4 handles/per-record/live Session", browser: "full Web verified" }),
 	Object.freeze({ dsh: "0.2.2-rc.5", node: "Web on 24.24.0, contracts on 22.22.0", host: "full Web boot verified", bundle: "official plugin install verified", rpc: "full Web + schema verified", projection: "real cache/restore/v4 handles/per-record/live Session", browser: "full Web verified" }),
-	Object.freeze({ dsh: "0.3.0-rc.1", node: "Web on 24.24.0, contracts on 22.22.0", host: "full Web boot verified", bundle: "official plugin install verified", rpc: "full Web + schema verified", projection: "real sessionData read/getProjections/cache write/live Session", browser: "full Web verified" })
+	Object.freeze({ dsh: "0.3.0-rc.1", node: "Web on 24.24.0, contracts on 22.22.0", host: "full Web boot verified", bundle: "official plugin install verified", rpc: "full Web + schema verified", projection: "real sessionData read/getProjections/cache write/live Session", browser: "full Web verified" }),
+	Object.freeze({ dsh: "0.3.0-rc.4", node: "Web on 24.24.0, contracts on 22.23.5", host: "full Web boot verified", bundle: "official plugin install verified", rpc: "full Web + schema verified", projection: "real sessionData read/getProjections/getProjectionsFromCache/cache write/live Session", browser: "full Web verified" })
 ]);
 
 function compatibilityFor(version) {

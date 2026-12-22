@@ -15,6 +15,7 @@
 | `0.2.1-rc.4` | tested on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real cache/restore/v4 handles/per-record/live Session | full Web verified |
 | `0.2.2-rc.5` | Web on `24.24.0`, contracts on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real cache/restore/v4 handles/per-record/live Session | full Web verified |
 | `0.3.0-rc.1` | Web on `24.24.0`, contracts on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real sessionData read/getProjections/cache write/live Session | full Web verified |
+| `0.3.0-rc.4` | Web on `24.24.0`, contracts on `22.23.5` | full Web boot verified | official plugin install verified | full Web + schema verified | real sessionData read/getProjections/getProjectionsFromCache/cache write/live Session | full Web verified |
 
 `0.1.2-rc.1` is intentionally excluded from the verified matrix: it contains a known projection defect. Use `0.1.3-alpha.2` or later as the minimum verified baseline. Older rows are retained as historical context.
 
@@ -269,6 +270,46 @@ With both releases verified:
   It refuses `0.4.0` prereleases.
 - The CI contract matrix runs the two new releases on Node 24, as their
   `engines.node` requires.
+
+## December 22, 2026 real Web verification (Harness 0.3.0-rc.4 + plugin 0.7.1)
+
+`0.3.0-rc.4` is the npm `latest` and `next` tag. The daily Harness watch passed
+its contracts and then failed the "full Web verification" gate because the
+version was not listed. This is also the first Web run of the `0.7.x` cold read
+through `getProjectionsFromCache`.
+
+The run used a one-off GitHub Actions job
+([51098640748](https://github.com/rongyishuaige7/dsh-stats/actions/runs/51098640748))
+on `ubuntu-24.04`: Node `24.24.0`, npm `11.21.3`, pnpm `11.29.1`, Chrome
+`158.0.8127.88`, a fresh `DSH_HOME` and `DSH_AGENTS_HOME`, and no credentials.
+
+- `dsh plugin --profile web add -w @rongyi7/dsh-stats@0.7.1` installed the
+  published package without an `allow-version` exemption.
+- Three sessions were written with the release's own persistence modules, all on
+  `deepseek-official` / `deepseek-flash`:
+
+| Session | Read path in the Web response | Cost |
+| --- | --- | --- |
+| Sunday 10:00, no projection cache | `OFFICIAL_SOURCE_USED` (log read) | CNY 1.40, off-peak |
+| Monday 10:00, projection cache written | `OFFICIAL_ROUTE_PROJECTION_USED` (log not opened) | CNY 2.80, peak |
+| Monday 20:00, fork | `OFFICIAL_SOURCE_USED` (log read) | CNY 0.70, inherited 9999 tokens excluded |
+
+- `npm run smoke:web` with `DSH_SMOKE_EXPECT_HOST=1` and
+  `DSH_SMOKE_EXPECT_PRICING=1` **passed** in an English and a Chinese browser:
+  data status `exact` without diagnostics, CNY 4.90 and three sessions in the
+  all-time view, four tabs, pricing drawer with catalog `2026101888`, 0 console
+  errors, 0 runtime exceptions, 0 failed requests, screenshots at 1440 and
+  390 px.
+- The first attempt passed while the Harness preview notice covered every
+  screenshot, because the script only knew the Chinese buttons. `smoke:web` now
+  closes the preview notice and the sign-in dialog in both languages and fails
+  when anything still covers the panel.
+- Scope: the sessions are synthetic and no provider account was configured, so
+  the balance tab showed its empty state. The DeepSeek sign-in balance and the
+  balance alert lines were not exercised.
+
+`scripts/harness-versions.json` now lists `0.3.0-rc.4`. The peer ranges
+(`^0.3.0-rc.1`) and `engines.dsh` already covered it.
 
 ## October 29, 2026 real Web verification (Harness 0.2.1-rc.4 + plugin 0.5.2)
 

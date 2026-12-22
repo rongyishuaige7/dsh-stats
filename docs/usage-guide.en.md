@@ -127,7 +127,7 @@ Restart the host afterwards.
 
 ### 1.8 Versions and compatibility
 
-| Item | Status (checked 2026-12-20) |
+| Item | Status (checked 2026-12-22) |
 | --- | --- |
 | npm stable | `0.7.1`, published 2026-12-20 |
 | DSH on npm | `latest` and `next`: `0.3.0-rc.4`; `alpha`: `0.3.0-alpha.1` |
@@ -151,8 +151,8 @@ Loading is not acceptance. `0.4.3` was verified through `0.2.0-rc.2` by module c
 fixtures; the plugin versions with a real Web run are `0.5.0` on `0.2.1-rc.2`, `0.5.2` on `0.2.1-rc.4`, and the
 `0.5.4` host code on `0.2.2-rc.5` and `0.3.0-rc.1` (2026-12-13); `0.6.0` reads sessions through the same
 paths. On hosts with DSH 0.3.0's projection cache APIs, `0.7.x` reads cold sessions from the in-memory
-cache instead; that path has unit and module-contract coverage but no Web run yet. On other hosts it
-reads as `0.6.0` does. `0.3.0-rc.4` and `0.3.0-alpha.1` have passed the module contracts only. `0.4.3` still loads in the
+cache instead; `0.7.1` passed a real Web run on `0.3.0-rc.4` that covers this path (2026-12-22). On other hosts it
+reads as `0.6.0` does. `0.3.0-alpha.1` has passed the module contracts only. `0.4.3` still loads in the
 desktop app, but it is an unverified combination; upgrading to `0.7.1` is recommended.
 
 Per-release real-host, module-contract and browser-fixture results are in the
