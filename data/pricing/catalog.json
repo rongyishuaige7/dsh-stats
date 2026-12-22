@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101896,
-  "publishedAt": "2026-12-21T23:52:55.035Z",
+  "version": 2026101897,
+  "publishedAt": "2026-12-22T04:40:02.788Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -27082,7 +27082,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2026-12-22T04:40:02.788Z"
     },
     {
       "id": "openrouter/amazon/ergo-1.0:tee@2026-12-19T03:18:12.029Z",
@@ -28836,7 +28837,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-21T23:52:55.035Z"
+      "effectiveFrom": "2026-12-21T23:52:55.035Z",
+      "effectiveTo": "2026-12-22T04:40:02.788Z"
     },
     {
       "id": "openrouter/google/gemma-4-26b-a4b-it@2026-12-21T23:52:55.035Z",
@@ -28879,6 +28881,48 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-21T23:52:55.035Z"
+    },
+    {
+      "id": "openrouter/amazon/ergo-1.0:batch@2026-12-22T04:40:02.788Z",
+      "family": "openrouter",
+      "canonical": "amazon/ergo-1.0:batch",
+      "aliases": [
+        "amazon/ergo-1.0:batch"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-22",
+      "observedFrom": "2026-12-22T04:40:02.788Z",
+      "rates": {
+        "uncached": 0.44999999999999996,
+        "output": 1.35,
+        "cacheRead": 0.015,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-22T04:40:02.788Z"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4-pro@2026-12-22T04:40:02.788Z",
+      "family": "openrouter",
+      "canonical": "deepseek/deepseek-v4-pro",
+      "aliases": [
+        "deepseek/deepseek-v4-pro"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-22",
+      "observedFrom": "2026-12-22T04:40:02.788Z",
+      "rates": {
+        "uncached": 0.888188,
+        "output": 1.5082,
+        "cacheRead": 0.19999999999999998,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-22T04:40:02.788Z"
     }
   ],
   "fx": [
