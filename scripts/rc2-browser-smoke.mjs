@@ -166,6 +166,45 @@ class CdpPage {
 		})()`);
 	}
 
+	// Harness shows its preview notice and then a sign-in or API-key dialog, each
+	// mounted asynchronously and in the browser's language. Clicks from scripts pass
+	// through them, so a covered panel would otherwise only show in screenshots.
+	async uncoverPanel(deadline, description) {
+		await waitForPage(this, `(() => {
+			const panel = document.querySelector(".dss-panel");
+			if (!panel) return false;
+			const labels = ["继续", "Continue", "稍后配置", "Configure later", "Set up later"];
+			const button = [...document.querySelectorAll("button")].find((node) => {
+				if (panel.contains(node)) return false;
+				if (labels.includes(node.innerText.trim())) return true;
+				const dialog = node.closest("[role=dialog], dialog");
+				return dialog && !dialog.contains(panel) && ["Close", "关闭"].includes(node.getAttribute("aria-label"));
+			});
+			if (button) {
+				button.click();
+				window.__dssUncovered = 0;
+				window.__dssDismissed = true;
+				window.__dssCover = "dialog button " + (node => node.innerText.trim() || node.getAttribute("aria-label"))(button);
+				return false;
+			}
+			const box = panel.getBoundingClientRect();
+			const left = Math.max(0, box.left), right = Math.min(innerWidth, box.right);
+			const top = Math.max(0, box.top), bottom = Math.min(innerHeight, box.bottom);
+			const cover = [0.05, 0.5, 0.95].flatMap((x) => [0.05, 0.5, 0.95].map((y) =>
+				document.elementFromPoint(left + (right - left) * x, top + (bottom - top) * y))).find((node) => !panel.contains(node));
+			const clear = cover === undefined;
+			if (!clear) window.__dssCover = cover ? cover.outerHTML.slice(0, 200) : "outside the viewport";
+			// Eight clear polls in a row (over a second) outlast the mount and resize transitions.
+			window.__dssUncovered = clear ? (window.__dssUncovered || 0) + 1 : 0;
+			return window.__dssUncovered >= 8;
+		})()`, Math.min(deadline, Date.now() + 15_000), description).catch(async (error) => {
+			const cover = await this.evaluate("window.__dssCover || ''").catch(() => "");
+			throw new Error(error.message + (cover ? "; last covered by " + cover : ""));
+		});
+		if (await this.evaluate("Boolean(window.__dssDismissed)")) this.result.onboardingDismissed = true;
+		await this.evaluate("window.__dssUncovered = 0");
+	}
+
 	close() {
 		if (this.socket && this.socket.readyState === WebSocket.OPEN) this.socket.close();
 	}
@@ -267,12 +306,7 @@ try {
 		await waitForPage(page, `document.querySelector('.dss-panel')?.innerText.includes(${JSON.stringify(process.env.DSH_SMOKE_EXPECT_PROJECT)})`, deadline, "populated project statistics");
 		result.projectData = true;
 	}
-	// Current Web mounts the credentials dialog asynchronously after the shell.
-	// Wait for its close transition before capturing or inspecting the panel.
-	if (await page.clickButton({ text: "稍后配置" }) || await page.clickButton({ text: "Set up later" })) {
-		result.onboardingDismissed = true;
-		await delay(300);
-	}
+	await page.uncoverPanel(deadline, "stats panel above every dialog");
 	result.panelText = (await page.evaluate("document.querySelector('.dss-panel')?.innerText || ''"))?.slice(0, 1_500) || "";
 	result.summaryCards = await page.evaluate("[...document.querySelectorAll('.dss-kpi')].map(node => ({ label: node.querySelector('.dss-kpi-k')?.textContent, value: node.querySelector('.dss-kpi-v')?.textContent }))");
 	await capture("overview");
@@ -346,6 +380,7 @@ try {
 		mkdirSync(screenshotDir, { recursive: true });
 		writeFileSync(result.artifacts.desktop, Buffer.from(desktop.data, "base64"));
 		await page.command("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+		await page.uncoverPanel(deadline, "stats panel above every dialog at 390px");
 		const mobile = await page.command("Page.captureScreenshot", { format: "png" });
 		result.artifacts.mobile = join(screenshotDir, "rc2-mobile.png");
 		writeFileSync(result.artifacts.mobile, Buffer.from(mobile.data, "base64"));
@@ -362,6 +397,7 @@ try {
 } catch (error) {
 	result.status = "blocked";
 	result.blockedReason = redact(error?.message || error);
+	if (page?.socket?.readyState === WebSocket.OPEN) await capture("blocked").catch(() => {});
 } finally {
 	if (page?.socket?.readyState === WebSocket.OPEN) await page.command("Browser.close").catch(() => {});
 	page?.close();
