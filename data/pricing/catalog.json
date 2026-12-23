@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101902,
-  "publishedAt": "2026-12-23T03:56:07.280Z",
+  "version": 2026101903,
+  "publishedAt": "2026-12-23T11:03:16.726Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -27722,7 +27722,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-19T03:27:39.029Z"
+      "effectiveFrom": "2026-12-19T03:27:39.029Z",
+      "effectiveTo": "2026-12-23T11:03:16.726Z"
     },
     {
       "id": "openrouter/reflection/beam-1.0-501b-a23b@2026-12-19T03:27:39.029Z",
@@ -28631,7 +28632,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-21T17:39:44.254Z"
+      "effectiveFrom": "2026-12-21T17:39:44.254Z",
+      "effectiveTo": "2026-12-23T11:03:16.726Z"
     },
     {
       "id": "openrouter/~moonshotai/kimi-pro-latest:tee@2026-12-21T17:39:44.254Z",
@@ -28672,7 +28674,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-21T17:39:44.254Z"
+      "effectiveFrom": "2026-12-21T17:39:44.254Z",
+      "effectiveTo": "2026-12-23T11:03:16.726Z"
     },
     {
       "id": "openrouter/moonshotai/kimi-k3.1-pro:tee@2026-12-21T17:39:44.254Z",
@@ -29100,7 +29103,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-22T19:30:12.590Z"
+      "effectiveFrom": "2026-12-22T19:30:12.590Z",
+      "effectiveTo": "2026-12-23T11:03:16.726Z"
     },
     {
       "id": "openrouter/amazon/ergo-1.0:batch@2026-12-22T23:55:32.433Z",
@@ -29249,6 +29253,90 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-23T03:56:07.280Z"
+    },
+    {
+      "id": "openrouter/~moonshotai/kimi-pro-latest@2026-12-23T11:03:16.726Z",
+      "family": "openrouter",
+      "canonical": "~moonshotai/kimi-pro-latest",
+      "aliases": [
+        "~moonshotai/kimi-pro-latest"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-23",
+      "observedFrom": "2026-12-23T11:03:16.726Z",
+      "rates": {
+        "uncached": 0.3,
+        "output": 8,
+        "cacheRead": 0.15,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-23T11:03:16.726Z"
+    },
+    {
+      "id": "openrouter/thinkingmachines/inkling-2-mini@2026-12-23T11:03:16.726Z",
+      "family": "openrouter",
+      "canonical": "thinkingmachines/inkling-2-mini",
+      "aliases": [
+        "thinkingmachines/inkling-2-mini"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-23",
+      "observedFrom": "2026-12-23T11:03:16.726Z",
+      "rates": {
+        "uncached": 0.06,
+        "output": 0.24,
+        "cacheRead": 0.012,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-23T11:03:16.726Z"
+    },
+    {
+      "id": "openrouter/moonshotai/kimi-k3.1-pro@2026-12-23T11:03:16.726Z",
+      "family": "openrouter",
+      "canonical": "moonshotai/kimi-k3.1-pro",
+      "aliases": [
+        "moonshotai/kimi-k3.1-pro"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-23",
+      "observedFrom": "2026-12-23T11:03:16.726Z",
+      "rates": {
+        "uncached": 0.3,
+        "output": 8,
+        "cacheRead": 0.15,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-23T11:03:16.726Z"
+    },
+    {
+      "id": "openrouter/google/gemma-4-26b-a4b-it@2026-12-23T11:03:16.726Z",
+      "family": "openrouter",
+      "canonical": "google/gemma-4-26b-a4b-it",
+      "aliases": [
+        "google/gemma-4-26b-a4b-it"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-23",
+      "observedFrom": "2026-12-23T11:03:16.726Z",
+      "rates": {
+        "uncached": 0.075,
+        "output": 0.22499999999999998,
+        "cacheRead": 0.0375,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-23T11:03:16.726Z"
     }
   ],
   "fx": [
