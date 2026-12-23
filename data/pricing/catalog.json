@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101900,
-  "publishedAt": "2026-12-22T23:55:32.433Z",
+  "version": 2026101901,
+  "publishedAt": "2026-12-23T00:46:13.000Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -104,7 +104,7 @@
         "cacheWrite": 3,
         "output": 9
       },
-      "effectiveTo": "2026-09-25T09:45:27Z"
+      "effectiveTo": "2026-09-10T04:00:00Z"
     },
     {
       "id": "minimax/MiniMax-M3@2026-08-18",
@@ -6189,10 +6189,10 @@
       "currency": "CNY",
       "sourceUrl": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing",
       "retrievedAt": "2026-12-10",
-      "observedFrom": "2026-09-25T09:45:27Z",
+      "observedFrom": "2026-09-10T04:00:00Z",
       "reasoningIncludedInOutput": true,
       "confidence": "exact",
-      "note": "北京时间周一至周五（不含中国节假日）09:00–12:00、14:00–18:00 为峰时；周末（含调休上班日）及节假日为谷时。核验前的现价回估为 estimated；保留旧模型的历史区间。",
+      "note": "北京时间周一至周五（不含中国节假日）09:00–12:00、14:00–18:00 为峰时；周末（含调休上班日）及节假日为谷时。官方公告（https://api-docs.deepseek.com/zh-cn/news/news260910）：新价格自北京时间 2026-09-10 12:00 生效，此前的现价回估为 estimated。",
       "id": "deepseek/deepseek-flash@2026-09-25",
       "canonical": "deepseek-flash",
       "aliases": [
@@ -6287,10 +6287,10 @@
       "currency": "CNY",
       "sourceUrl": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing",
       "retrievedAt": "2026-12-10",
-      "observedFrom": "2026-09-25T09:45:27Z",
+      "observedFrom": "2026-09-10T04:00:00Z",
       "reasoningIncludedInOutput": true,
       "confidence": "exact",
-      "note": "北京时间周一至周五（不含中国节假日）09:00–12:00、14:00–18:00 为峰时；周末（含调休上班日）及节假日为谷时。核验前的现价回估为 estimated；保留旧模型的历史区间。",
+      "note": "北京时间周一至周五（不含中国节假日）09:00–12:00、14:00–18:00 为峰时；周末（含调休上班日）及节假日为谷时。官方公告（https://api-docs.deepseek.com/zh-cn/news/news260910）：自北京时间 2026-09-10 12:00 起，旧模型名路由到 V4.1 Flash 并按其价格计费。",
       "id": "deepseek/deepseek-v4-flash@2026-09-25",
       "canonical": "deepseek-v4-flash",
       "aliases": [
@@ -6380,7 +6380,7 @@
           "sourceUrl": "https://www.gov.cn/zhengce/content/202611/content_7085101.htm"
         }
       },
-      "effectiveFrom": "2026-09-25T09:45:27Z"
+      "effectiveFrom": "2026-09-10T04:00:00Z"
     },
     {
       "family": "deepseek",

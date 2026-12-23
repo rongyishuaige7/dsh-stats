@@ -47,6 +47,8 @@ may be started and cleaned up. Record completed evidence below.
   exact switching timestamp. Existing aliases retain their previous price
   intervals through our observation (2026-09-25T09:45:27Z). The new model ID
   can be back-estimated with observedFrom; no invented midnight cutover.
+  Update 2026-12-23: the release announcement states 2026-09-10 04:00 UTC, so
+  the Flash rules now switch there; see `pricing-updates.md`.
 - 2026 holiday notice: https://www.gov.cn/zhengce/zhengceku/202511/content_7047091.htm
   Calendar holidays include the published holiday periods. DeepSeek explicitly
   excludes weekends; make-up weekend workdays therefore remain off-peak.

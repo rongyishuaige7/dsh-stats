@@ -18,7 +18,22 @@ test('V4.1 Flash uses verified prices, Beijing boundaries, holidays and weekends
   expect(quote(day + 'T10:00:00')).toMatchObject({ status: 'exact', amount: 5.02 });
  for (const day of ['2027-01-04', '2027-02-04', '2027-02-15', '2027-10-08']) expect(quote(day + 'T10:00:00')).toMatchObject({ status: 'exact', amount: 10.04 });
  expect(quote('2028-01-04T10:00:00')).toMatchObject({ status: 'estimated', pricing: { calendarEstimate: true } });
- expect(quote('2026-09-14T10:00:00')).toMatchObject({ status: 'estimated', pricing: { historicalEstimate: true } });
+ expect(quote('2026-09-10T11:59:59')).toMatchObject({ status: 'estimated', pricing: { historicalEstimate: true } });
+ expect(quote('2026-09-14T10:00:00')).toMatchObject({ status: 'exact', amount: 10.04, pricing: { historicalEstimate: false } });
+});
+
+test('V4.1 Flash prices apply to the old Flash names from 2026-09-10 12:00 Beijing time', () => {
+ // https://api-docs.deepseek.com/zh-cn/news/news260910 states the start time.
+ const quote = (date, model = 'deepseek-v4-flash') => priceUsage({ model, providerId: 'deepseek', time: Date.parse(date + '+08:00'), uncached: 1000000, cacheRead: 1000000, output: 1000000 });
+ expect(quote('2026-09-10T11:59:59')).toMatchObject({ status: 'exact', amount: 12.1, ruleId: 'deepseek/deepseek-v4-flash@2026-08-18' });
+ expect(quote('2026-09-10T12:00:00')).toMatchObject({ status: 'exact', amount: 5.02, ruleId: 'deepseek/deepseek-v4-flash@2026-09-25' });
+ for (const model of ['deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-flash-vision-exp', 'deepseek-v4.1-flash']) {
+  expect(quote('2026-09-10T14:00:00', model), model).toMatchObject({ status: 'exact', amount: 10.04 });
+  expect(quote('2026-09-12T10:00:00', model), model).toMatchObject({ status: 'exact', amount: 5.02 });
+  expect(quote('2026-09-25T10:00:00', model), model).toMatchObject({ status: 'exact', amount: 5.02 });
+ }
+ // The Pro prices did not change on that day.
+ expect(quote('2026-09-14T10:00:00', 'deepseek-v4-pro')).toMatchObject({ status: 'exact', amount: 36.3, ruleId: 'deepseek/deepseek-v4-pro@2026-08-18' });
 });
 
 test('new aliases retain old historical rules and subscription semantics', () => {
@@ -442,7 +457,7 @@ test('official deepseek provider resolves deepseek-v4.1 and slash aliases with e
 	}
 });
 
-test('deepseek-v4.1-flash respects historical interval split across 2026-09-25 cutover', () => {
+test('deepseek-v4.1-flash respects historical interval split across the V4.1 cutover', () => {
 	const past = priceUsage({
 		providerId: 'workbuddy',
 		model: 'cn:deepseek-v4.1-flash',
