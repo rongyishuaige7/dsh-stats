@@ -1,12 +1,12 @@
 // Overview rework: tools, KPIs, strip, filter menu and the project table.
 const react = require("react");
 const { Popover } = require("./client-dialog.cjs");
-const { costShares, cnyAmount, costDelta, pendingFocus, defaultSortDir, normalizeProjectSort, sortProjects } = require("./client-overview-model.cjs");
+const { costShares, cnyAmount, costDelta, pendingFocus, defaultSortDir, normalizeProjectSort, sortProjects, filterProjectsByQuery, subagentCostShare, sessionModelBreakdown } = require("./client-overview-model.cjs");
 const { cacheSavings, costIsPartial, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, projectCostSummary, sessionCostSummary, sessionCounts } = require("./client-format.cjs");
 const { loadPref, localDayKey, modelNameOnly, savePref } = require("./client-data.cjs");
 const { sessionActiveMs } = require("./client-timeline-model.cjs");
 const { tipProps, tipRows } = require("./client-tip.cjs");
-const { IconChevronDown, IconFilter, IconInfo, IconCalendar } = require("./client-icons.cjs");
+const { IconChevronDown, IconFilter, IconInfo, IconCalendar, IconSearch, IconLayers } = require("./client-icons.cjs");
 
 const e = react.createElement;
 const { useState, useEffect, useMemo } = react;
@@ -506,10 +506,46 @@ function projectModels(project) {
 	return Array.from(names);
 }
 
+function SessionInspector({ session, breakdown, onOpenSession, t }) {
+	var stats = session.stats || {};
+	var saving = cacheSavings([session]);
+	return e("div", { className: "dss-sess-drawer", "data-session-drawer": session.id },
+		e("div", { className: "dss-sess-kv" },
+			e("span", null, t("card.turnsSteps") + " ", e("b", null, fmtN(stats.turns || 0) + " / " + fmtN(stats.steps || 0))),
+			e("span", null, t("th.cacheHit") + " ", e("b", null, fmtPct(stats.cacheHitPct)),
+				saving.amount > 0 ? " (" + t("kpi.saved").replace("%s", fmtCost(saving.amount)) + ")" : null),
+			e("span", null, t("th.llm") + " / " + t("w.tool") + " ", e("b", null, fmtDuration(stats.llmMs || 0) + " / " + fmtDuration(stats.toolMs || 0))),
+			stats.ttftAvgMs != null ? e("span", null, t("th.ttft") + " ", e("b", null, fmtLatency(stats.ttftAvgMs))) : null,
+			stats.tps != null ? e("span", null, t("th.tps") + " ", e("b", null, fmtTps(stats.tps))) : null
+		),
+		breakdown.length ? e("div", { className: "dss-sess-models" },
+			breakdown.map(function(row) {
+				var provider = row.providerId && row.providerId !== "unknown" ? " · " + row.providerId : "";
+				return e("div", { className: "dss-sess-mrow", key: row.key },
+					e("span", { className: "dss-sess-bname", title: row.model + provider },
+						e("strong", null, row.model),
+						provider ? e("span", { className: "dss-sess-bprov" }, provider) : null
+					),
+					e("span", { className: "dss-sess-bval" }, row.hitPct == null ? "—" : t("kpi.hit") + " " + fmtPct(row.hitPct)),
+					e("span", { className: "dss-sess-bval" }, fmtTokens(row.tokens)),
+					e("span", { className: "dss-sess-bval is-cost" }, fmtCostSummary(row.cost, t))
+				);
+			})
+		) : null,
+		onOpenSession ? e("button", {
+			type: "button",
+			className: "dss-link-btn dss-sess-open",
+			"data-action": "session-open-inline",
+			onClick: function(ev) { ev.stopPropagation(); onOpenSession(session); }
+		}, t("sess.openConversation") + " →") : null
+	);
+}
+
 function ProjectSessions(props) {
 	var project = props.project, t = props.t;
 	var dayMode = !!props.dayMode;
-	var all = project.sessions || [];
+	var [inspectedId, setInspectedId] = useState(null);
+	var all = Array.isArray(props.sessionsOverride) ? props.sessionsOverride : (project.sessions || []);
 	var main = all.filter(function(session) { return !session.subagent; });
 	var sub = all.filter(function(session) { return session.subagent; });
 	var window = pageRows(main.concat(sub), props.page || 0, SESSION_PAGE);
@@ -539,26 +575,48 @@ function ProjectSessions(props) {
 		var cost = fmtCostSummary(sessionCostSummary(session), t);
 		var dev = fmtDuration(sessionActiveMs(session));
 		var tokens = fmtTokens((stats.inputTokens || 0) + (stats.outputTokens || 0));
+		var isInspected = inspectedId === session.id;
+		var breakdown = isInspected || (Array.isArray(session.slotUsage) && session.slotUsage.length > 1) ? sessionModelBreakdown(session) : [];
+		var multiInSession = breakdown.length > 1;
 		var tags = [
 			session.subagent ? e("span", { className: "dss-tag", key: "subagent" }, t("w.subagentTag")) : null,
 			session.archived ? e("span", { className: "dss-tag", key: "archived" }, t("w.archivedTag")) : null,
+			multiInSession ? e("span", { className: "dss-tag is-archived", key: "models" }, t("sess.modelsCount").replace("%d", String(breakdown.length))) : null,
 			session.quality === "partial" ? e("span", { className: "dss-tag", key: "partial", title: t("w.partialHint") }, t("w.partialTag")) : session.quality === "stale" ? e("span", { className: "dss-tag", key: "stale", title: t("w.staleHint") }, t("w.staleTag")) : null
 		];
-		var titleNode = props.onOpenSession ? e("button", {
+		var inspectBtn = e("button", {
 			type: "button",
-			className: "ti dss-sess-title",
-			title: t("openSession") + ": " + title,
-			"aria-label": t("openSession") + ": " + title,
-			onClick: function(ev) { ev.stopPropagation(); props.onOpenSession(session); }
-		}, title, tags) : e("span", { className: "ti dss-sess-title", title: title }, title, tags);
-		rows.push(e("div", { className: rowClass + (session.subagent ? " sub" : ""), key: session.id, "data-session-id": session.id, title: sessionTip(session, multi ? null : model, t) },
-			titleNode,
-			e("span", { className: "st dss-sess-time", title: stamp.full }, stamp.short),
-			e("span", { className: "st dss-sess-dur" }, dev),
-			e("span", { className: "st dss-sess-token" }, tokens),
-			multi ? e("span", { className: "st dss-sess-model", title: model }, model) : null,
-			e("span", { className: "st dss-cost dss-sess-cost", title: cost }, cost),
-			e("span", { className: "dss-sess-meta" }, sessionMeta(stamp, dev, tokens, multi ? model : null))
+			className: "dss-sess-inspect",
+			"data-action": "session-inspect",
+			"aria-expanded": isInspected,
+			"aria-label": t("sess.inspect"),
+			title: t("sess.inspect"),
+			onClick: function(ev) {
+				ev.stopPropagation();
+				setInspectedId(function(cur) { return cur === session.id ? null : session.id; });
+			}
+		}, e(IconLayers, { size: 12 }));
+		var titleNode = props.onOpenSession ? e("div", { className: "ti dss-sess-title" },
+			inspectBtn,
+			e("button", {
+				type: "button",
+				className: "dss-sess-title-btn",
+				title: t("openSession") + ": " + title,
+				"aria-label": t("openSession") + ": " + title,
+				onClick: function(ev) { ev.stopPropagation(); props.onOpenSession(session); }
+			}, title, tags)
+		) : e("span", { className: "ti dss-sess-title", title: title }, inspectBtn, title, tags);
+		rows.push(e(react.Fragment, { key: session.id },
+			e("div", { className: rowClass + (session.subagent ? " sub" : ""), "data-session-id": session.id, title: sessionTip(session, multi ? null : model, t) },
+				titleNode,
+				e("span", { className: "st dss-sess-time", title: stamp.full }, stamp.short),
+				e("span", { className: "st dss-sess-dur" }, dev),
+				e("span", { className: "st dss-sess-token" }, tokens),
+				multi ? e("span", { className: "st dss-sess-model", title: model }, model) : null,
+				e("span", { className: "st dss-cost dss-sess-cost", title: cost }, cost),
+				e("span", { className: "dss-sess-meta" }, sessionMeta(stamp, dev, tokens, multi ? model : null))
+			),
+			isInspected ? e(SessionInspector, { session: session, breakdown: breakdown, onOpenSession: props.onOpenSession, t: t }) : null
 		));
 	});
 	return e("div", { className: "dss-sessions" },
@@ -569,12 +627,13 @@ function ProjectSessions(props) {
 }
 
 // Project detail head: cache hit first (it left the table) with what the cache
-// saved, the per-project performance metrics, and the model when every
-// session used the same one.
+// saved, the per-project performance metrics, subagent cost share when present,
+// and the model when every session used the same one.
 function ProjectDetailMeta({ project, t }) {
 	var stats = project.stats || {};
 	var models = projectModels(project);
 	var saving = cacheSavings(project.sessions);
+	var subShare = subagentCostShare(project);
 	return e("div", { className: "dss-pdetail-meta" },
 		e("span", null, t("th.cacheHit") + " ", e("b", null, fmtPct(stats.cacheHitPct))),
 		saving.amount > 0 ? e("span", null, t("th.cacheSaved") + " ", e("b", {
@@ -586,6 +645,10 @@ function ProjectDetailMeta({ project, t }) {
 		e("span", null, t("w.tool") + " ", e("b", null, fmtDuration(stats.toolMs || 0))),
 		e("span", null, t("th.ttft") + " ", e("b", null, stats.ttftAvgMs != null ? fmtLatency(stats.ttftAvgMs) : "—")),
 		e("span", null, t("th.tps") + " ", e("b", null, stats.tps != null ? fmtTps(stats.tps) : "—")),
+		subShare.count > 0 && subShare.amount > 0 ? e("span", { className: "dss-pdetail-sub" },
+			t("table.subagentCost") + " ",
+			e("b", null, fmtCost(subShare.amount) + (subShare.share != null ? " (" + fmtSharePct(subShare.share * 100) + ")" : ""))
+		) : null,
 		models.length === 1 ? e("span", { className: "dss-pdetail-model" }, t("sess.model") + " ", e("b", null, models[0])) : null
 	);
 }
@@ -595,6 +658,7 @@ function ProjectTable(props) {
 	var sortPair = useState(function() { return normalizeProjectSort(loadPref("projectSort", null)); });
 	var sort = sortPair[0], setSort = sortPair[1];
 	useEffect(function() { savePref("projectSort", sort); }, [sort.key, sort.dir]);
+	var [search, setSearch] = useState("");
 	var projectPagePair = useState(0);
 	var projectPage = projectPagePair[0], setProjectPage = projectPagePair[1];
 	var expandedPair = useState(null);
@@ -608,13 +672,20 @@ function ProjectTable(props) {
 		setSessionPage({ id: null, page: 0 });
 	}, [props.filterKey, hiddenKey, sort.key, sort.dir]);
 	useEffect(function() {
+		setSearch("");
+	}, [props.filterKey]);
+	useEffect(function() {
 		if (expandedId && !projects.some(function(project) { return project.id === expandedId; })) setExpandedId(null);
 	}, [projects, expandedId]);
 	var shares = props.shares || costShares(projects);
 	var sorted = useMemo(function() {
 		return sortProjects(projects, sort.key, sort.dir, { dayMode: props.dayMode, durations: props.durations });
 	}, [projects, sort.key, sort.dir, props.dayMode, props.durations]);
-	var window = pageRows(sorted, projectPage, PROJECT_PAGE);
+	var query = search.trim();
+	var filteredEntries = useMemo(function() {
+		return filterProjectsByQuery(sorted, query);
+	}, [sorted, query]);
+	var window = pageRows(filteredEntries, projectPage, PROJECT_PAGE);
 	var changeSort = function(key) {
 		setSort(function(current) { return current.key === key ? { key: key, dir: -current.dir } : { key: key, dir: defaultSortDir(key) }; });
 		setProjectPage(0);
@@ -636,7 +707,26 @@ function ProjectTable(props) {
 	];
 	var head = e("div", { className: "dss-proj-head" },
 		e("h3", { id: "dss-proj-title" }, t("th.project")),
-		e("span", { className: "dss-muted" }, fmtN(projects.length) + (hiddenCount > 0 ? " · " + t("table.hiddenCount").replace("%d", String(hiddenCount)) : "")),
+		e("span", { className: "dss-muted" }, fmtN(query ? filteredEntries.length : projects.length) + (hiddenCount > 0 ? " · " + t("table.hiddenCount").replace("%d", String(hiddenCount)) : "")),
+		(projects.length > 0 || query) ? e("div", { className: "dss-proj-search-box" },
+			e(IconSearch, { size: 13, className: "dss-proj-search-icon" }),
+			e("input", {
+				type: "search",
+				className: "dss-proj-search",
+				"data-action": "project-search",
+				value: search,
+				placeholder: t("table.searchPlaceholder"),
+				"aria-label": t("table.searchPlaceholder"),
+				onChange: function(ev) { setSearch(ev.target.value); setProjectPage(0); }
+			}),
+			query ? e("button", {
+				type: "button",
+				className: "dss-proj-search-clear",
+				"data-action": "project-search-clear",
+				"aria-label": t("table.searchClear"),
+				onClick: function() { setSearch(""); setProjectPage(0); }
+			}, "×") : null
+		) : null,
 		e("div", { className: "dss-sort-narrow" },
 			e("label", { htmlFor: "dss-sort" }, t("table.sort")),
 			e("select", {
@@ -655,9 +745,19 @@ function ProjectTable(props) {
 			)
 		);
 	}
+	if (!filteredEntries.length) {
+		return e("section", { className: "dss-projects", "aria-labelledby": "dss-proj-title" }, head,
+			e("div", { className: "dss-empty" },
+				t("table.searchEmpty").replace("%s", query),
+				" ",
+				e("button", { type: "button", className: "dss-link-btn", "data-action": "project-search-clear", onClick: function() { setSearch(""); setProjectPage(0); } }, t("table.searchClear"))
+			)
+		);
+	}
 	var body = [];
-	window.rows.forEach(function(project) {
-		var isOpen = expandedId === project.id;
+	window.rows.forEach(function(entry) {
+		var project = entry.project;
+		var isOpen = entry.forceOpen || expandedId === project.id;
 		var stats = project.stats || {};
 		var summary = projectCostSummary(project);
 		var share = shares.get(project.id);
@@ -731,6 +831,7 @@ function ProjectTable(props) {
 					e(ProjectDetailMeta, { project: project, t: t }),
 					e(ProjectSessions, {
 						project: project,
+						sessionsOverride: entry.matchedSessions,
 						page: sessionPage.id === project.id ? sessionPage.page : 0,
 						onPage: function(page) { setSessionPage({ id: project.id, page: page }); },
 						onOpenSession: props.onOpenSession,

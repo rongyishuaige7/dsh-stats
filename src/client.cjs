@@ -11,7 +11,7 @@ const { StatusIndicator, StatusBanner, ExportMenu, PricingDrawer } = require("./
 const { BalanceView } = require("./client-balance.cjs");
 const { balanceHeaderState, normalizeBalanceAlerts } = require("./client-balance-model.cjs");
 const { IconRefresh, IconGear } = require("./client-icons.cjs");
-const { overviewTotals, previousActiveDate, activityMonths, monthComparison, cnyAmount, costDelta, costShares, activeDayCount, tokenDates, sortProjects, defaultSortDir, pendingFocus, compareProjectCost, missingModels, createSingleFlight } = require("./client-overview-model.cjs");
+const { overviewTotals, previousActiveDate, activityMonths, monthComparison, cnyAmount, costDelta, costShares, activeDayCount, tokenDates, sortProjects, defaultSortDir, pendingFocus, compareProjectCost, missingModels, createSingleFlight, formatMarkdownSummary } = require("./client-overview-model.cjs");
 const { OverviewTools, OverviewKpis, OverviewStrip, visibleDurationMs, ProjectTable, pageRows } = require("./client-overview.cjs");
 const { TIMELINE_PREF_DEFAULTS, normalizeTimelinePrefs, projectDurations } = require("./client-timeline-model.cjs");
 const { TRENDS_PREF_DEFAULTS, normalizeTrendsPrefs } = require("./client-trends-model.cjs");
@@ -186,6 +186,28 @@ function projectCsvTable(projects, t) {
 function exportCSV(projects, t, scope) {
 	var lines = projectCsvTable(projects, t).map(function(row) { return row.map(csvField).join(","); });
 	download(exportFileName(scope, "csv"), "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8");
+}
+
+function copyTextToClipboard(text) {
+	if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+		return navigator.clipboard.writeText(text).then(function() { return true; }).catch(function() { return fallbackCopy(text); });
+	}
+	return Promise.resolve(fallbackCopy(text));
+}
+
+function fallbackCopy(text) {
+	if (typeof document === "undefined" || !document.body) return false;
+	var area = document.createElement("textarea");
+	area.value = text;
+	area.setAttribute("readonly", "");
+	area.style.position = "fixed";
+	area.style.opacity = "0";
+	document.body.appendChild(area);
+	area.select();
+	var ok = false;
+	try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+	document.body.removeChild(area);
+	return ok;
 }
 
 // Periodic refresh re-reads every session and queries account providers. Skip
@@ -759,6 +781,20 @@ function StatsPanel(props) {
 							tab !== "balance" ? e(ExportMenu, {
 								projects: exportProjects,
 								t,
+								onCopySummary: function() {
+									var summaryProjects = tab === "trends"
+										? (trendsRangeProjects || []).filter(function(p) { return !hidden[p.id]; })
+										: visibleProjects;
+									var text = formatMarkdownSummary({
+										scope: exportScope,
+										projects: summaryProjects,
+										totals: tab === "trends" ? overviewTotals(summaryProjects) : totals,
+										devMs: tab === "trends" ? null : visibleDurationMs(timelineDurations, hidden),
+										saving: tab === "overview" ? saving : null,
+										t
+									});
+									return copyTextToClipboard(text);
+								},
 								onExportCSV: function() { exportCSV(exportProjects, t, exportScope); },
 								onExportJSON: function() { exportJSON(exportProjects, exportScope); }
 							}) : null,

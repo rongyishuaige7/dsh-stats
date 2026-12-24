@@ -1,7 +1,7 @@
 // Pure overview calculations shared by the React view and unit tests.
 // No React, DOM or browser storage belongs in this module.
-const { mergeCostSummaries, projectCostSummary, sessionCounts, usageCostDetail } = require("./client-format.cjs");
-const { sessionDayTokens } = require("./client-data.cjs");
+const { cacheSavings, fmtCost, fmtCostSummary, fmtDuration, fmtSessionCounts, fmtSharePct, fmtTokens, identityForUsage, mergeCostSummaries, projectCostSummary, sessionCostSummary, sessionCounts, sessionExportUsages, summarizeCosts, usageCostDetail } = require("./client-format.cjs");
+const { modelAgg, modelNameOnly, sessionDayTokens } = require("./client-data.cjs");
 
 function overviewTotals(projects) {
 	var list = Array.isArray(projects) ? projects : [];
@@ -233,8 +233,163 @@ function pendingFocus(projects) {
 	return rows.length ? rows[0] : null;
 }
 
+// Match sessions and projects against a free-text query (title, project name/path, model/provider).
+function sessionMatchesQuery(session, needle) {
+	if (!session) return false;
+	if (String(session.title || "").toLowerCase().indexOf(needle) >= 0) return true;
+	if (String(modelNameOnly(session) || "").toLowerCase().indexOf(needle) >= 0) return true;
+	if (String(session.modelRaw || session.model || "").toLowerCase().indexOf(needle) >= 0) return true;
+	if (String(session.providerId || "").toLowerCase().indexOf(needle) >= 0) return true;
+	var usages = Array.isArray(session.slotUsage) ? session.slotUsage : [];
+	for (var i = 0; i < usages.length; i++) {
+		var u = usages[i];
+		if (!u) continue;
+		if (String(u.modelRaw || u.model || "").toLowerCase().indexOf(needle) >= 0) return true;
+		if (String(u.providerId || "").toLowerCase().indexOf(needle) >= 0) return true;
+	}
+	return false;
+}
+
+function filterProjectsByQuery(projects, query) {
+	var list = Array.isArray(projects) ? projects : [];
+	var needle = String(query || "").trim().toLowerCase();
+	if (!needle) {
+		return list.map(function(project) { return { project: project, matchedSessions: null, forceOpen: false }; });
+	}
+	var out = [];
+	list.forEach(function(project) {
+		if (!project) return;
+		var projHit = String(project.name || "").toLowerCase().indexOf(needle) >= 0
+			|| String(project.path || "").toLowerCase().indexOf(needle) >= 0;
+		var matched = (project.sessions || []).filter(function(session) { return sessionMatchesQuery(session, needle); });
+		if (!projHit && !matched.length) return;
+		out.push({
+			project: project,
+			matchedSessions: matched.length ? matched : null,
+			forceOpen: matched.length > 0
+		});
+	});
+	return out;
+}
+
+// Cost share spent by subagent sessions inside one project.
+function subagentCostShare(project) {
+	var sessions = (project && Array.isArray(project.sessions)) ? project.sessions : [];
+	var subs = sessions.filter(function(session) { return session && session.subagent; });
+	if (!subs.length) return { count: 0, summary: null, amount: null, share: null };
+	var summary = mergeCostSummaries(subs.map(sessionCostSummary));
+	var subAmount = cnyAmount(summary);
+	var totalAmount = cnyAmount(projectCostSummary(project));
+	return {
+		count: subs.length,
+		summary: summary,
+		amount: subAmount,
+		share: totalAmount > 0 && subAmount != null && subAmount > 0 ? subAmount / totalAmount : null
+	};
+}
+
+// Per-model breakdown inside one session for inline inspection without leaving the panel.
+function sessionModelBreakdown(session) {
+	if (!session) return [];
+	var usages = sessionExportUsages(session);
+	var groups = new Map();
+	usages.forEach(function(usage) {
+		if (!usage) return;
+		var identity = identityForUsage(usage, session.modelRaw || session.model, session.providerId, session.accountType);
+		var cost = usageCostDetail(usage, session.modelRaw || session.model, session.providerId, session.accountType);
+		var model = usage.modelCanonical || cost.modelCanonical || identity.modelCanonical || identity.modelRaw || "(unknown)";
+		var providerId = identity.providerId || "unknown";
+		var key = providerId + "\u0000" + model;
+		var row = groups.get(key);
+		if (!row) {
+			row = { key: key, providerId: providerId, model: model, input: 0, cacheRead: 0, output: 0, tokens: 0, details: [] };
+			groups.set(key, row);
+		}
+		var inp = (usage.uncached || 0) + (usage.cacheRead || 0) + (usage.cacheWrite || 0);
+		var out = usage.output || 0;
+		row.input += inp;
+		row.cacheRead += usage.cacheRead || 0;
+		row.output += out;
+		row.tokens += inp + out;
+		row.details.push(cost);
+	});
+	var list = Array.from(groups.values()).map(function(row) {
+		var summary = summarizeCosts(row.details);
+		return {
+			key: row.key,
+			providerId: row.providerId,
+			model: row.model,
+			input: row.input,
+			cacheRead: row.cacheRead,
+			output: row.output,
+			tokens: row.tokens,
+			hitPct: row.input > 0 ? Math.round(row.cacheRead / row.input * 1000) / 10 : null,
+			cost: summary,
+			cny: cnyAmount(summary)
+		};
+	});
+	list.sort(function(a, b) {
+		var ca = a.cny == null ? -1 : a.cny;
+		var cb = b.cny == null ? -1 : b.cny;
+		if (cb !== ca) return cb - ca;
+		return b.tokens - a.tokens || a.model.localeCompare(b.model);
+	});
+	return list;
+}
+
+// Concise Markdown summary for clipboard paste (chat / weekly review).
+function formatMarkdownSummary(options) {
+	var opts = options || {};
+	var t = opts.t || function(k) { return k; };
+	var projects = Array.isArray(opts.projects) ? opts.projects : [];
+	var scope = opts.scope || {};
+	var scopeLabel = scope.date || scope.month
+		|| (scope.range ? String(t("tr.recent")).replace("%d", String(scope.range)) : t("summary.allHistory"));
+	var totals = opts.totals || overviewTotals(projects);
+	var tokenTotal = (totals.input || 0) + (totals.output || 0);
+	var hitPart = totals.cacheHitPct == null ? "" : t("kpi.hit") + " " + totals.cacheHitPct + "%";
+	var allSessions = projects.reduce(function(acc, p) {
+		((p && p.sessions) || []).forEach(function(s) { acc.push(s); });
+		return acc;
+	}, []);
+	var saving = opts.saving || cacheSavings(allSessions);
+	var savedPart = saving && saving.amount > 0 ? "，" + String(t("kpi.saved")).replace("%s", fmtCost(saving.amount)) : "";
+	var tokenDetail = hitPart ? "（" + hitPart + savedPart + "）" : "";
+	var lines = [
+		"**" + String(t("summary.title")).replace("%s", scopeLabel) + "**",
+		"- " + t("card.cost") + "：" + fmtCostSummary(totals.cost, t)
+			+ " · " + t("kpi.tokens") + "：" + fmtTokens(tokenTotal) + tokenDetail
+			+ " · " + t("card.sessions") + "：" + fmtSessionCounts({ main: totals.main || 0, subagent: totals.subagent || 0 })
+			+ (opts.devMs != null && opts.devMs > 0 ? " · " + t("w.duration") + "：" + fmtDuration(opts.devMs) : "")
+	];
+	var rankedProjects = sortProjects(projects, "cost", -1).slice(0, 3);
+	if (rankedProjects.length) {
+		var shares = costShares(projects);
+		lines.push("- " + t("summary.topProjects") + "：" + rankedProjects.map(function(p) {
+			var share = shares.get(p.id);
+			var shareText = share != null ? " (" + fmtSharePct(share * 100) + ")" : "";
+			return p.name + " " + fmtCostSummary(projectCostSummary(p), t) + shareText;
+		}).join("；"));
+	}
+	var models = modelAgg(allSessions).slice().sort(function(a, b) {
+		var ca = cnyAmount(a.costSummary), cb = cnyAmount(b.costSummary);
+		var va = ca == null ? -1 : ca, vb = cb == null ? -1 : cb;
+		if (vb !== va) return vb - va;
+		return ((b.input || 0) + (b.output || 0)) - ((a.input || 0) + (a.output || 0));
+	}).slice(0, 3);
+	if (models.length) {
+		lines.push("- " + t("summary.topModels") + "：" + models.map(function(m) {
+			var name = modelNameOnly(m);
+			var tokens = (m.input || 0) + (m.output || 0);
+			return name + " " + fmtCostSummary(m.costSummary, t) + " (" + fmtTokens(tokens) + ")";
+		}).join("；"));
+	}
+	return lines.join("\n");
+}
+
 module.exports = {
 	overviewTotals, previousActiveDate, activityMonths, monthComparison, cnyAmount, costDelta, costShares,
 	activeDayCount, tokenDates, sortProjects, defaultSortDir, normalizeProjectSort, pendingFocus,
-	compareProjectCost, missingModels, createSingleFlight
+	compareProjectCost, missingModels, createSingleFlight,
+	filterProjectsByQuery, subagentCostShare, sessionModelBreakdown, formatMarkdownSummary
 };

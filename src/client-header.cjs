@@ -62,19 +62,37 @@ function StatusBanner({ state, remote, t, onRetry }) {
 	);
 }
 
-function ExportMenu({ projects, t, onExportCSV, onExportJSON }) {
+function ExportMenu({ projects, t, onExportCSV, onExportJSON, onCopySummary }) {
 	var count = Array.isArray(projects) ? projects.length : 0;
 	var csvHint = String(t("export.csvHint")).replace("%d", String(count));
+	var [copied, setCopied] = react.useState(false);
+	var timerRef = react.useRef(null);
+	react.useEffect(function() {
+		return function() { if (timerRef.current) clearTimeout(timerRef.current); };
+	}, []);
+	var handleCopy = function() {
+		if (typeof onCopySummary !== "function") return;
+		Promise.resolve(onCopySummary()).then(function(ok) {
+			if (ok === false) return;
+			setCopied(true);
+			if (timerRef.current) clearTimeout(timerRef.current);
+			timerRef.current = setTimeout(function() { setCopied(false); }, 1800);
+		}).catch(function() {});
+	};
 	return e(MenuButton, {
 		label: t("action.export"),
 		action: "export",
 		buttonClassName: "dss-export-btn",
 		trigger: e(react.Fragment, null,
 			e(IconDownload, { size: 16 }),
-			e("span", { className: "dss-export-label" }, t("action.export")),
+			e("span", { className: "dss-export-label" }, copied ? t("export.copied") : t("action.export")),
 			e(IconChevronDown, { size: 12, className: "dss-export-caret" })
 		)
 	},
+		typeof onCopySummary === "function" ? e(MenuItem, { action: "export-copy-summary", onSelect: handleCopy },
+			e("span", { className: "dss-menu-item-title" }, t("export.copySummary")),
+			e("span", { className: "dss-menu-item-hint" }, t("export.copySummaryHint"))
+		) : null,
 		e(MenuItem, { action: "export-csv", onSelect: onExportCSV },
 			e("span", { className: "dss-menu-item-title" }, t("export.csv")),
 			e("span", { className: "dss-menu-item-hint" }, csvHint)
