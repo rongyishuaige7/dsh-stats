@@ -266,6 +266,7 @@ function balanceParts(account, alert) {
 // Shown only with at least RUNWAY_MIN_ACTIVE active days, every token in the
 // window priced, and all of it in the balance currency; no FX conversion.
 const RUNWAY_DAYS = 7;
+const RUNWAY_FALLBACK_DAYS = 30;
 const RUNWAY_MIN_ACTIVE = 3;
 const RUNWAY_WARN = 3;
 const RUNWAY_CAP = 90;
@@ -281,7 +282,7 @@ function accountProviderIds(account) {
 	return id ? [id] : [];
 }
 
-function accountRunway(account, spend) {
+function runwayFromSpend(account, spend, windowDays) {
 	if (!isRecord(account) || account.mode !== "balance" || account.stale || !isRecord(account.balance)) return null;
 	if (!(spend instanceof Map)) return null;
 	const balance = account.balance;
@@ -305,9 +306,9 @@ function accountRunway(account, spend) {
 	if (Object.keys(amounts).some(function(key) { return key !== currency && amounts[key] > 0; })) return null;
 	const total = amounts[currency] || 0;
 	if (!(total > 0)) return null;
-	const perDay = total / RUNWAY_DAYS;
+	const perDay = total / windowDays;
 	const left = balance.remaining / perDay;
-	return {
+	const result = {
 		days: left,
 		whole: Math.floor(left),
 		kind: left < 1 ? "lt1" : left >= RUNWAY_CAP ? "cap" : "days",
@@ -316,6 +317,15 @@ function accountRunway(account, spend) {
 		perDay: perDay,
 		currency: currency
 	};
+	if (windowDays !== RUNWAY_DAYS) result.windowDays = windowDays;
+	return result;
+}
+
+function accountRunway(account, spend, fallbackSpend) {
+	const primary = runwayFromSpend(account, spend, RUNWAY_DAYS);
+	if (primary) return primary;
+	if (fallbackSpend instanceof Map) return runwayFromSpend(account, fallbackSpend, RUNWAY_FALLBACK_DAYS);
+	return null;
 }
 
 // B6: relative reset time, rounded down to whole minutes. `days > 0` drops the

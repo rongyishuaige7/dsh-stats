@@ -5,7 +5,7 @@ const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, exportF
 const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
 const { NS, STATS_REMOTE_CONTRIBUTION, alertsRemote, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
 const { createAlertSync } = require("./client-alert-sync.cjs");
-const { balanceGlance, createGlanceStore, glanceView } = require("./client-glance.cjs");
+const { balanceGlance, createGlanceStore, glanceView, withTodaySpend } = require("./client-glance.cjs");
 const { LayerContext, createLayerStack, escapeAction, trapTab, useDialogFocus } = require("./client-dialog.cjs");
 const { StatusIndicator, StatusBanner, ExportMenu, PricingDrawer } = require("./client-header.cjs");
 const { BalanceView } = require("./client-balance.cjs");
@@ -612,19 +612,43 @@ function StatsPanel(props) {
 			return normalizeTrendsPrefs(Object.assign({}, normalizeTrendsPrefs(current), patch));
 		});
 	}, [trendsPair[1]]);
-	// 余额页的「约可用 N 天」：近 7 天每个 provider 的原币种费用，只在余额页算。
+	// 余额页的「约可用 N 天」：近 7 天原币种费用为主，活跃不足 3 天时按近 30 天兜底。
 	var balanceSpend = useMemo(function() {
 		return tab === "balance" ? providerSpend(data.projects, todayKey, 7) : null;
 	}, [tab, data.projects, todayKey]);
+	var balanceSpend30 = useMemo(function() {
+		return tab === "balance" ? providerSpend(data.projects, todayKey, 30) : null;
+	}, [tab, data.projects, todayKey]);
+	// 当日已同步花费快照（仅在面板打开且数据到位后顺手计算，零额外 RPC）。
+	var todaySpend = useMemo(function() {
+		if (!isOpen || !data.projects.length) return null;
+		var todayProjects = applyDate(data.projects, todayKey).filter(hasTokenUsage);
+		if (!todayProjects.length) return null;
+		var summary = overviewTotals(todayProjects).cost;
+		if (!summary || !Array.isArray(summary.totals)) return null;
+		var cny = summary.totals.reduce(function(sum, row) {
+			return row && row.currency === "CNY" && Number.isFinite(row.amount) ? sum + row.amount : sum;
+		}, 0);
+		var partial = summary.status === "partial" || summary.unpricedTokens > 0;
+		if (!(cny > 0) && !partial) return null;
+		return { date: todayKey, amount: cny, partial: partial };
+	}, [isOpen, data.projects, todayKey]);
 	// Each balance read updates the sidebar glance, kept across restarts with its time.
 	// Only on the balance tab: elsewhere the 7-day spend behind the runway is not computed.
 	var glanceStore = props.glanceStore;
 	useEffect(function() {
 		if (!glanceStore || !balanceData || !balanceActive) return;
-		var glance = balanceGlance(balanceData, balanceAlerts, balanceSpend);
+		var glance = balanceGlance(balanceData, balanceAlerts, balanceSpend, { spendFallback: balanceSpend30, todaySpend: todaySpend });
 		glanceStore.set(glance);
 		savePref("balanceGlance", glanceStore.getSnapshot());
-	}, [glanceStore, balanceData, balanceAlerts, balanceSpend, balanceActive]);
+	}, [glanceStore, balanceData, balanceAlerts, balanceSpend, balanceSpend30, todaySpend, balanceActive]);
+	useEffect(function() {
+		if (!glanceStore || !todaySpend || balanceActive) return;
+		var next = withTodaySpend(glanceStore.getSnapshot(), todaySpend, Date.now());
+		if (!next) return;
+		glanceStore.set(next);
+		savePref("balanceGlance", glanceStore.getSnapshot());
+	}, [glanceStore, todaySpend, balanceActive]);
 	var trendsRangeProjects = useMemo(function() {
 		if (tab !== "trends") return null;
 		return trendsPrefs.range === "month" ? data.projects : applyRange(data.projects, todayKey, trendsPrefs.range);
@@ -845,6 +869,7 @@ function StatsPanel(props) {
 						providers: balanceProviders,
 						alerts: balanceAlerts,
 						spend: balanceSpend,
+						spendFallback: balanceSpend30,
 						onAlertChange: setBalanceAlert,
 						onLinkOpen: onBalanceLink,
 						onRetry: refreshCurrent,

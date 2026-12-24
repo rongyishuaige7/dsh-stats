@@ -151,12 +151,15 @@ function QuotaMeter(props) {
 	);
 }
 
-// 约可用 N 天. The hover text gives the 7-day total and daily average it is based on.
+// 约可用 N 天. The hover text gives the 7-day (or 30-day fallback) total and daily average it is based on.
 function runwayNode(runway, t) {
-	const text = runway.kind === "lt1" ? t("balance.runway.lt1")
+	const base = runway.kind === "lt1" ? t("balance.runway.lt1")
 		: runway.kind === "cap" ? t("balance.runway.cap")
 		: fill(t("balance.runway.days"), [runway.whole]);
-	const tip = fill(t("balance.runway.tip"), [fmtBalanceAmount(runway.total, runway.currency), fmtBalanceAmount(runway.perDay, runway.currency)]);
+	const is30 = runway.windowDays === 30;
+	const text = is30 ? base + (t("balance.runway.basis30").startsWith("（") ? "" : " ") + t("balance.runway.basis30") : base;
+	const tipKey = is30 ? "balance.runway.tip30" : "balance.runway.tip";
+	const tip = fill(t(tipKey), [fmtBalanceAmount(runway.total, runway.currency), fmtBalanceAmount(runway.perDay, runway.currency)]);
 	return e("span", Object.assign({
 		key: "runway",
 		className: "dss-bal-runway" + (runway.warn ? " is-warn" : ""),
@@ -216,7 +219,7 @@ function AccountMain(props) {
 		if (account.stale) classes.push("is-stale");
 		if (parts.zero) classes.push("is-zero");
 		const text = unlimited ? t("balance.unlimited") : amount != null ? fmtBalanceAmount(amount, parts.currency || "") : "—";
-		const sub = amountSubNodes(parts.parts, parts.alertLine, parts.currency || "", t, accountRunway(account, props.spend));
+		const sub = amountSubNodes(parts.parts, parts.alertLine, parts.currency || "", t, accountRunway(account, props.spend, props.spendFallback));
 		nodes.push(e("div", { className: "dss-bal-amt-line", key: "amt" },
 			e("span", { className: classes.join(" ") }, text),
 			sub.length ? e("span", { className: "dss-bal-amt-sub" }, sub) : null
@@ -449,7 +452,7 @@ function AccountRow(props) {
 				chipNodes(account, notes, props.t)
 			)
 		),
-		e(AccountMain, { account: account, alerts: props.alerts, spend: props.spend, reason: notes.reason, now: props.now, t: props.t }),
+		e(AccountMain, { account: account, alerts: props.alerts, spend: props.spend, spendFallback: props.spendFallback, reason: notes.reason, now: props.now, t: props.t }),
 		e("div", { className: "dss-bal-act" },
 			alertBell(account, props),
 			link ? e("a", {
@@ -696,6 +699,7 @@ function BalanceView(props) {
 							account: account,
 							alerts: alerts,
 							spend: props.spend,
+							spendFallback: props.spendFallback,
 							onAlertChange: props.onAlertChange,
 							onLinkOpen: props.onLinkOpen,
 							now: now,
