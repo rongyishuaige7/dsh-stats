@@ -66,6 +66,26 @@ function toggledSet(current, id) {
 	return next;
 }
 
+// Pure HUD summary for a hovered half-hour slot on the day timeline.
+function timelineSlotHud(model, slot, metric, t) {
+	if (!model || !Number.isInteger(slot) || slot < 0 || slot > 47) return null;
+	const detail = timelineSlotDetail(model, slot);
+	const isCost = metric !== "token";
+	const costSummary = model.slotCost && model.slotCost[slot];
+	const tokens = model.slotTokens ? (model.slotTokens[slot] || 0) : 0;
+	const hasUsage = isCost ? (costAmount(costSummary) > 0 || (costSummary && costSummary.unpricedTokens > 0)) : tokens > 0;
+	return {
+		slot,
+		range: clock(slot) + "–" + clock(slot + 1),
+		peak: !!(model.peak && model.peak.slots && model.peak.slots[slot] > 0),
+		valueText: hasUsage ? (isCost ? fmtCostSummary(costSummary, t) : fmtTokens(tokens)) : null,
+		activeMs: (detail.total && detail.total.ms) || 0,
+		projects: (detail.projects || []).map(function(project) {
+			return { id: project.projectId, name: project.name, ms: project.ms, colorIndex: project.colorIndex };
+		})
+	};
+}
+
 
 function TimelineView(props) {
 	const [jump, setJump] = useState(null);
@@ -110,6 +130,7 @@ function TimelineDay(props) {
 	const expanded = props.expanded || localExpanded;
 	const [sessionPages, setSessionPages] = useState({});
 	const [pop, setPop] = useState(null);
+	const [hoverSlot, setHoverSlot] = useState(null);
 	const [barFocus, setBarFocus] = useState(null);
 	const dayRef = useRef(null);
 	const barRefs = useRef(new Map());
@@ -120,6 +141,7 @@ function TimelineDay(props) {
 		setLanePage(0);
 		setSessionPages({});
 		setPop(null);
+		setHoverSlot(null);
 	}, [date, hiddenKey]);
 
 	useEffect(function() {
@@ -145,8 +167,18 @@ function TimelineDay(props) {
 
 	const openDetail = function(slot, opener) {
 		hideTip();
+		setHoverSlot(null);
 		setBarFocus(slot);
 		setPop({ slot: slot, opener: opener || null });
+	};
+
+	const onTrackMove = function(ev) {
+		if (!ev || !ev.currentTarget || typeof ev.currentTarget.getBoundingClientRect !== "function") return;
+		const rect = ev.currentTarget.getBoundingClientRect();
+		if (!(rect.width > 0)) return;
+		const ratio = Math.max(0, Math.min(0.9999, (ev.clientX - rect.left) / rect.width));
+		const slot = win.start + Math.floor(ratio * windowSlots);
+		setHoverSlot(function(cur) { return cur === slot ? cur : slot; });
 	};
 
 	const activeRange = model.first < 48 && model.last >= 0
@@ -224,6 +256,10 @@ function TimelineDay(props) {
 		return block && props.hidden && props.hidden[block.projectId];
 	});
 
+	const showCross = hoverSlot != null && hoverSlot >= win.start && hoverSlot < win.end && (!pop || pop.slot !== hoverSlot);
+	const crossFlip = showCross && ((hoverSlot - win.start + 0.5) / windowSlots >= 0.8);
+	const hud = showCross ? timelineSlotHud(model, hoverSlot, prefs.metric, t) : null;
+
 	const gridLines = e("div", { className: "dss-tl-lines", "aria-hidden": "true" },
 		peakBands.map(function(run) {
 			return e("span", { key: "pk-" + run[0], className: "dss-tl-pk", style: { left: percent(run[0]), width: widthPercent(run[1] - run[0]) } });
@@ -236,6 +272,11 @@ function TimelineDay(props) {
 				style: { left: percent(row.hour * 2) }
 			});
 		}),
+		showCross ? e("span", {
+			className: "dss-tl-cross",
+			"data-slot": hoverSlot,
+			style: { left: percent(hoverSlot), width: widthPercent(1) }
+		}, e("b", { className: "dss-tl-cross-time" + (crossFlip ? " is-flip" : "") }, clock(hoverSlot) + "–" + clock(hoverSlot + 1))) : null,
 		pop ? e("span", {
 			className: "dss-tl-band",
 			style: { left: percent(pop.slot), width: widthPercent(1) }
@@ -271,7 +312,7 @@ function TimelineDay(props) {
 			e("span", null, isCost ? t("tl.dayCost") : t("tl.dayToken")),
 			e("b", { className: "dss-tl-hist-total" }, isCost ? e(CostText, { summary: props.dayCost, t: t }) : fmtTokens(props.dayTokens))
 		),
-		e("div", { className: "dss-tl-track", role: "group", "aria-label": isCost ? t("tl.metricCost") : t("tl.metricToken") },
+		e("div", { className: "dss-tl-track", role: "group", "aria-label": isCost ? t("tl.metricCost") : t("tl.metricToken"), onMouseMove: onTrackMove },
 			peak ? e("i", { className: "dss-tl-ref", "aria-hidden": "true" }) : null,
 			bars.map(function(bar) {
 				const valueText = barValueText(bar.slot);
@@ -338,7 +379,7 @@ function TimelineDay(props) {
 				e("span", { className: "dss-tl-name", title: lane.name }, lane.name),
 				lane.mainCount > 0 ? e("span", { className: "dss-tl-count" }, t("tl.sessions").replace("%d", String(lane.mainCount))) : null
 			),
-			e("div", { className: "dss-tl-track" },
+			e("div", { className: "dss-tl-track", onMouseMove: onTrackMove },
 				runs.map(function(run) {
 					const range = clock(run.from) + "–" + clock(run.to);
 					const tip = laneTip(lane.name);
@@ -399,7 +440,7 @@ function TimelineDay(props) {
 						e("span", { className: "dss-tl-name" }, title)
 					)
 				),
-				e("div", { className: "dss-tl-track" },
+				e("div", { className: "dss-tl-track", onMouseMove: onTrackMove },
 					sessionRuns.map(function(run) {
 						const range = clock(run.from) + "–" + clock(run.to);
 						return e("button", {
@@ -452,7 +493,16 @@ function TimelineDay(props) {
 			e("span", null, t("tl.legendFull"))
 		),
 		peakBands.length ? e("span", { className: "dss-tl-pk-key" }, e("i", { className: "dss-tl-pk-sw" }), t("tl.peakKey").replace("%s", peakName(peakDay))) : null,
-		e(InfoTip, { id: "dss-tl-day-tip", label: t("tl.legendInfo"), text: t("tl.dayInfo") })
+		e(InfoTip, { id: "dss-tl-day-tip", label: t("tl.legendInfo"), text: t("tl.dayInfo") }),
+		hud ? e("div", { className: "dss-tl-hud", "data-slot": hud.slot },
+			e("b", { className: "dss-tl-hud-time" }, hud.range),
+			hud.peak ? e("span", { className: "dss-tl-pk-tag" }, t("tl.peakTag")) : null,
+			hud.valueText ? e("span", { className: "dss-tl-hud-val" + (isCost ? " is-cost" : "") }, hud.valueText) : null,
+			hud.projects.length ? e("span", { className: "dss-tl-hud-projs" },
+				hud.projects.slice(0, 2).map(function(p) { return p.name + " " + fmtDuration(p.ms); }).join(" · ")
+				+ (hud.projects.length > 2 ? " +" + (hud.projects.length - 2) : "")
+			) : (!hud.valueText ? e("span", { className: "dss-tl-hud-empty" }, t("tl.hudEmpty")) : null)
+		) : null
 	);
 
 	const top = e("div", { className: "dss-tl-top" },
@@ -529,7 +579,7 @@ function TimelineDay(props) {
 
 	return e("div", { className: "dss-tl", "data-mode": "day" },
 		top,
-		e("div", { className: "dss-tl-day", tabIndex: -1, ref: dayRef },
+		e("div", { className: "dss-tl-day", tabIndex: -1, ref: dayRef, onMouseLeave: function() { setHoverSlot(null); } },
 			gridLines,
 			axis,
 			hist,
@@ -997,4 +1047,4 @@ function TimelineRange(props) {
 	);
 }
 
-module.exports = { TimelineView, TimelineDay, TimelineRange, SlotPopover };
+module.exports = { TimelineView, TimelineDay, TimelineRange, SlotPopover, timelineSlotHud };

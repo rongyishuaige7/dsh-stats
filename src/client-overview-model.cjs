@@ -344,7 +344,9 @@ function formatMarkdownSummary(options) {
 	var projects = Array.isArray(opts.projects) ? opts.projects : [];
 	var scope = opts.scope || {};
 	var scopeLabel = scope.date || scope.month
-		|| (scope.range ? String(t("tr.recent")).replace("%d", String(scope.range)) : t("summary.allHistory"));
+		|| (scope.range === "month" ? t("tr.allMonths")
+			: scope.range ? String(t("tr.recent")).replace("%d", String(scope.range))
+			: t("summary.allHistory"));
 	var totals = opts.totals || overviewTotals(projects);
 	var tokenTotal = (totals.input || 0) + (totals.output || 0);
 	var hitPart = totals.cacheHitPct == null ? "" : t("kpi.hit") + " " + totals.cacheHitPct + "%";

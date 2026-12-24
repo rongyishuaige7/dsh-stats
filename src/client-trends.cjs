@@ -6,9 +6,10 @@ const { hasTokenUsage, modelAgg, modelDisplayName, modelNameOnly, sessionDayToke
 const { costDelta, defaultSortDir, pendingFocus } = require("./client-overview-model.cjs");
 const { addDays, dayCostSummaries, sessionActiveMs } = require("./client-timeline-model.cjs");
 const {
-	HEAT_WEEKS, RANGES, amountOf, dayPoints, defaultModelSort, fmtAxisCost, heatCells, heatMonths, heatWindow,
-	metricValue, modelColorIndexes, modelShares, niceMax, previousDates, rangeDates, rangeTotals,
-	rangeEdges, ringStops, sortModels, streaks, topModel, topSessions, weekdayTotals, xLabels
+	HEAT_WEEKS, RANGES, RANGE_MONTH, amountOf, channelBreakdown, dayPoints, defaultModelSort, donutArcs, fmtAxisCost,
+	heatCells, heatMonths, heatWindow, metricValue, modelColorIndexes, modelShares, monthPoints, monthRangeTotals,
+	niceMax, previousDates, projectBreakdown, rangeDates, rangeTotals, rangeEdges, ringStops, sortModels, streaks,
+	topModel, topSessions, weekdayTotals, xLabels
 } = require("./client-trends-model.cjs");
 const { tipProps, tipRows } = require("./client-tip.cjs");
 
@@ -46,9 +47,25 @@ function averageText(totals, activeDays, metric, t) {
 	return e(CostText, { summary: { ...totals.cost, totals: [{ currency: "CNY", amount: amount / activeDays, exactAmount: 0, estimatedAmount: 0 }] }, t });
 }
 
+function monthSpanText(points, t) {
+	if (!points || !points.length) return t("tr.allMonths");
+	const first = points[0].month;
+	const last = points[points.length - 1].month;
+	if (first === last) return first;
+	return t("tl.rangeValue").replace("%s", first).replace("%s", last);
+}
+
+function monthShortLabel(ym, today, multiYear, t) {
+	if (today && ym === today.slice(0, 7)) return t("nav.thisMonth");
+	const m = Number(ym.slice(5, 7));
+	if (multiYear && m === 1) return ym.slice(2, 4) + "/" + ym.slice(5, 7);
+	return monthLabel(m, t);
+}
+
 function TrendsTools(props) {
-	const { prefs, setPrefs, today, rangeProjects, hidden, onToggle, onShowAll, colorIndexes, t } = props;
-	const dates = rangeDates(today, prefs.range);
+	const { prefs, setPrefs, today, rangeProjects, monthlyPoints, hidden, onToggle, onShowAll, colorIndexes, t } = props;
+	const isMonthly = prefs.range === RANGE_MONTH;
+	const dates = isMonthly ? [] : rangeDates(today, prefs.range);
 	const filterProjects = useMemo(function() {
 		return (rangeProjects || []).filter(hasTokenUsage);
 	}, [rangeProjects]);
@@ -64,9 +81,18 @@ function TrendsTools(props) {
 					"data-action": "tr-range-" + n,
 					onClick: function() { setPrefs({ range: n }); }
 				}, t("tr.rangeDays").replace("%d", String(n)));
-			})
+			}),
+			e("button", {
+				key: RANGE_MONTH,
+				type: "button",
+				className: isMonthly ? "on" : "",
+				"aria-pressed": isMonthly,
+				"data-action": "tr-range-month",
+				onClick: function() { setPrefs({ range: RANGE_MONTH }); }
+			}, t("tr.rangeMonth"))
 		),
-		e("span", { className: "dss-range-label dss-tr-range", "aria-live": "polite" }, rangeText(dates, today, t)),
+		e("span", { className: "dss-range-label dss-tr-range", "aria-live": "polite" },
+			isMonthly ? monthSpanText(monthlyPoints, t) : rangeText(dates, today, t)),
 		e("div", { className: "dss-tr-group" },
 			e("span", { className: "dss-tr-ctl-k" }, t("tr.metric")),
 			e("div", { className: "dss-seg", role: "group", "aria-label": t("tr.metric") },
@@ -97,6 +123,7 @@ function TrendsTools(props) {
 
 function TrendsKpis(props) {
 	const { totals, previous, range, activeDays, models, metric, pending, saving, onOpenPricing, t } = props;
+	const isMonthly = range === RANGE_MONTH;
 	const input = totals.input;
 	const cache = totals.cacheRead;
 	const uncached = Math.max(0, input - cache);
@@ -104,7 +131,7 @@ function TrendsKpis(props) {
 	const tokenTotal = input + output;
 	const hitPct = input > 0 ? Math.round(cache / input * 100) : null;
 	const sub = [];
-	const delta = costDelta(totals.cost, previous && previous.cost);
+	const delta = !isMonthly ? costDelta(totals.cost, previous && previous.cost) : null;
 	if (delta) {
 		const pct = Math.round(delta.ratio * 100 + Math.sign(delta.ratio) * 1e-9);
 		sub.push(e("span", { key: "delta", className: "dss-kpi-delta" },
@@ -126,6 +153,13 @@ function TrendsKpis(props) {
 	const provider = top && top.row.providerId && top.row.providerId !== "unknown" ? top.row.providerId : null;
 	const shareText = share == null ? null : t(shareMetric === "token" ? "tr.kpi.shareToken" : "tr.kpi.shareCost").replace("%s", fmtSharePct(share * 100));
 	const topSub = [shareText, provider].filter(Boolean).join(" · ");
+	const avgDenom = isMonthly ? (totals.activeMonths || 0) : activeDays;
+	const avgTitle = isMonthly
+		? t(metric === "token" ? "tr.kpi.perMonthToken" : "tr.kpi.perMonth")
+		: t("tr.kpi.perDay");
+	const avgSub = isMonthly
+		? t("tr.kpi.activeMonths").replace("%d", String(totals.activeMonths || 0)).replace("%d", String(totals.months || 0))
+		: t("tr.kpi.active").replace("%d", String(activeDays)).replace("%d", String(totals.days));
 
 	return e("section", { className: "dss-tr-kpis", "aria-label": t("tr.kpiLabel") },
 		e("div", { className: "dss-kpi cost" },
@@ -148,9 +182,9 @@ function TrendsKpis(props) {
 			)
 		),
 		e("div", { className: "dss-kpi" },
-			e("div", { className: "dss-kpi-k" }, t("tr.kpi.perDay")),
-			e("div", { className: "dss-kpi-v" }, averageText(totals, activeDays, metric, t)),
-			e("div", { className: "dss-kpi-s" }, e("span", null, t("tr.kpi.active").replace("%d", String(activeDays)).replace("%d", String(totals.days))))
+			e("div", { className: "dss-kpi-k" }, avgTitle),
+			e("div", { className: "dss-kpi-v" }, averageText(totals, avgDenom, metric, t)),
+			e("div", { className: "dss-kpi-s" }, e("span", null, avgSub))
 		),
 		e("div", { className: "dss-kpi" },
 			e("div", { className: "dss-kpi-k" }, t("tr.kpi.topModel")),
@@ -199,7 +233,8 @@ function rovingKeyDown(ev, options) {
 }
 
 function DailyChart(props) {
-	const { points, totals, metric, today, barDate, setBarDate, onOpenDay, canOpen, t } = props;
+	const { points, totals, metric, today, barDate, setBarDate, onOpenDay, canOpen, monthly, t } = props;
+	const isMonthly = !!monthly;
 	const isToken = metric === "token";
 	const count = points.length;
 	const active = points.filter(function(point) { return point.active; });
@@ -214,20 +249,29 @@ function DailyChart(props) {
 	const valueText = function(point) {
 		return isToken ? fmtTokens(metricValue(point, "token")) : fmtCostSummary(point.cost, t);
 	};
-	const average = totals.activeDays > 0 ? (isToken ? totals.tokens : amountOf(totals.cost)) / totals.activeDays : 0;
+	const activeBuckets = isMonthly ? (totals.activeMonths || active.length) : totals.activeDays;
+	const average = activeBuckets > 0 ? (isToken ? totals.tokens : amountOf(totals.cost)) / activeBuckets : 0;
 	const averageNode = isToken
 		? fmtTokens(average)
 		: e(CostText, { summary: { ...totals.cost, totals: [{ currency: "CNY", amount: average, exactAmount: 0, estimatedAmount: 0 }] }, t });
-	const title = isToken ? t("tr.daily.token") : t("tr.daily.cost");
+	const averageBadge = isToken ? fmtTokens(average) : fmtAxisCost(average);
+	const title = isMonthly
+		? (isToken ? t("tr.monthly.token") : t("tr.monthly.cost"))
+		: (isToken ? t("tr.daily.token") : t("tr.daily.cost"));
 	// Fill a "%s" template with a node so a partial "*" keeps its tooltip.
 	const fill = function(template, node) {
 		const at = template.indexOf("%s");
 		return at < 0 ? [template] : [template.slice(0, at), node, template.slice(at + 2)];
 	};
-	const note = [t("tr.recent").replace("%d", String(count))];
+	const scopeText = isMonthly
+		? t("tr.monthCount").replace("%d", String(count))
+		: t("tr.recent").replace("%d", String(count));
+	const note = [scopeText];
 	if (peak) {
 		const peakNode = isToken ? valueText(peak) : e(CostText, { summary: peak.cost, t });
-		note.push(" · ", ...fill(t("tl.peak"), e(react.Fragment, null, peak.date.slice(5) + " ", peakNode)), " · ", ...fill(t("kpi.perDay"), averageNode));
+		const peakStamp = isMonthly ? peak.month : peak.date.slice(5);
+		note.push(" · ", ...fill(t("tl.peak"), e(react.Fragment, null, peakStamp + " ", peakNode)));
+		if (!isMonthly) note.push(" · ", ...fill(t("kpi.perDay"), averageNode));
 	}
 
 	const moveTo = function(date) {
@@ -249,39 +293,68 @@ function DailyChart(props) {
 		if (!point.active) return e("div", { key: point.date, className: "dss-tr-col" });
 		const value = metricValue(point, metric);
 		const height = top > 0 ? Math.max(0, value / top * 100) : 0;
-		const label = dayLabel(point.date, t, false) + " " + valueText(point);
+		const stamp = isMonthly ? point.month : dayLabel(point.date, t, false);
+		const label = stamp + " " + valueText(point);
 		const openable = canOpen(point.date);
 		const segments = isToken ? [
 			e("i", { key: "cache", className: "cache", style: { flexGrow: point.cacheRead } }),
 			e("i", { key: "unc", className: "unc", style: { flexGrow: point.uncached } }),
 			e("i", { key: "out", className: "out", style: { flexGrow: point.output } })
 		] : null;
-		return e("div", { key: point.date, className: "dss-tr-col" },
+		const tipTitle = isMonthly ? point.month + " · " + t("kpi.activeDays").replace("%d", String(point.activeDays || 0)) : dayLabel(point.date, t, false);
+		return e("div", {
+			key: point.date,
+			className: "dss-tr-col is-active" + (openable ? " is-openable" : ""),
+			onClick: openable ? function(ev) {
+				if (ev.target && ev.target.closest && ev.target.closest("button.dss-tr-bar")) return;
+				onOpenDay(point.date);
+			} : undefined
+		},
 			e("button", {
 				type: "button",
 				className: "dss-tr-bar" + (isToken ? " is-token" : "") + (!isToken && point.partial ? " is-partial" : ""),
-				"data-date": point.date,
-				"data-action": "tr-day",
-				"aria-label": openable ? t("tr.openDay").replace("%s", label) : label,
+				"data-date": isMonthly ? undefined : point.date,
+				"data-month": isMonthly ? point.month : undefined,
+				"data-action": isMonthly ? "tr-month" : "tr-day",
+				"aria-label": openable ? t(isMonthly ? "tr.openMonth" : "tr.openDay").replace("%s", label) : label,
 				"aria-disabled": openable ? undefined : "true",
 				tabIndex: point.date === selected ? 0 : -1,
 				style: { height: height + "%" },
 				ref: function(node) { if (node) barRefs.current.set(point.date, node); else barRefs.current.delete(point.date); },
 				onClick: openable ? function() { onOpenDay(point.date); } : undefined,
 				onKeyDown: function(ev) { onBarKeyDown(ev, point.date); },
-				...tipProps(function() { return tipRows(dayLabel(point.date, t, false), barTip(point, t)); })
+				...tipProps(function() { return tipRows(tipTitle, barTip(point, t)); })
 			}, segments)
 		);
 	});
 
-	const labels = xLabels(points.map(function(point) { return point.date; }), today).map(function(label) {
-		const text = label.kind === "today" ? t("nav.today") : label.kind === "month" ? monthLabel(Number(label.date.slice(5, 7)), t) : label.date.slice(5);
-		const classes = ["dss-tr-xlabel"];
-		if (label.index === 0) classes.push("is-start");
-		if (label.kind === "today") classes.push("is-today");
-		return e("span", { key: label.date, className: classes.join(" "), style: { gridColumn: label.index + 1 } }, text);
-	});
+	let labels;
+	if (isMonthly) {
+		const multiYear = count > 1 && points[0].month.slice(0, 4) !== points[count - 1].month.slice(0, 4);
+		const step = count > 16 ? 3 : count > 10 ? 2 : 1;
+		labels = [];
+		points.forEach(function(point, index) {
+			const isLast = index === count - 1;
+			const isCurrent = today && point.month === today.slice(0, 7);
+			if (!isLast && !isCurrent && index !== 0 && index % step !== 0) return;
+			if (!isLast && count - 1 - index < step && step > 1) return;
+			const classes = ["dss-tr-xlabel"];
+			if (index === 0) classes.push("is-start");
+			if (isCurrent) classes.push("is-today");
+			labels.push(e("span", { key: point.month, className: classes.join(" "), style: { gridColumn: index + 1 } },
+				monthShortLabel(point.month, today, multiYear, t)));
+		});
+	} else {
+		labels = xLabels(points.map(function(point) { return point.date; }), today).map(function(label) {
+			const text = label.kind === "today" ? t("nav.today") : label.kind === "month" ? monthLabel(Number(label.date.slice(5, 7)), t) : label.date.slice(5);
+			const classes = ["dss-tr-xlabel"];
+			if (label.index === 0) classes.push("is-start");
+			if (label.kind === "today") classes.push("is-today");
+			return e("span", { key: label.date, className: classes.join(" "), style: { gridColumn: label.index + 1 } }, text);
+		});
+	}
 
+	const showAvg = activeBuckets >= 2 && top > 0;
 	const legend = isToken
 		? [
 			e("span", { key: "cache", className: "dss-tr-legend-grp" }, e("i", { className: "dss-tr-sw is-cache" }), t("w.cacheHit")),
@@ -289,14 +362,14 @@ function DailyChart(props) {
 			e("span", { key: "out", className: "dss-tr-legend-grp" }, e("i", { className: "dss-tr-sw is-out" }), t("w.output"))
 		]
 		: [
-			totals.activeDays >= 2 && top > 0 ? e("span", { key: "avg", className: "dss-tr-legend-grp" }, e("i", { className: "dss-tr-sw is-dash" }), t("tr.avgLine")) : null,
+			showAvg ? e("span", { key: "avg", className: "dss-tr-legend-grp" }, e("i", { className: "dss-tr-sw is-dash" }), t(isMonthly ? "tr.avgLineMonth" : "tr.avgLine")) : null,
 			anyPartial ? e("span", { key: "partial", className: "dss-tr-legend-grp" }, e("i", { className: "dss-tr-sw is-part" }), t("tl.partial")) : null
 		];
 
 	return e("section", { className: "dss-tr-sec dss-tr-daily" },
 		e("div", { className: "dss-tr-sec-head" },
 			e("h3", null, title),
-			e(InfoTip, { id: "dss-tr-daily-tip", label: t("tl.legendInfo"), text: t("tr.dailyInfo") }),
+			e(InfoTip, { id: "dss-tr-daily-tip", label: t("tl.legendInfo"), text: t(isMonthly ? "tr.monthlyInfo" : "tr.dailyInfo") }),
 			e("span", { className: "dss-tr-sec-note" }, ...note)
 		),
 		e("div", { className: "dss-tr-chart" },
@@ -311,11 +384,13 @@ function DailyChart(props) {
 					e("i", { className: "dss-tr-gline", style: { bottom: "50%" } }),
 					e("i", { className: "dss-tr-gline is-base", style: { bottom: "0" } })
 				),
-				totals.activeDays >= 2 && top > 0 ? e("div", { className: "dss-tr-avg", "aria-hidden": "true", style: { bottom: (average / top * 100) + "%" } }) : null,
+				showAvg ? e("div", { className: "dss-tr-avg", "aria-hidden": "true", style: { bottom: (average / top * 100) + "%" } },
+					e("span", { className: "dss-tr-avg-tag" }, t("tr.avgShort") + " " + averageBadge)
+				) : null,
 				e("div", {
 					className: "dss-tr-bars" + (count >= 90 ? " is-dense" : ""),
 					role: "group",
-					"aria-label": t("tr.groupAria").replace("%s", title).replace("%s", t("tr.recent").replace("%d", String(count))),
+					"aria-label": t("tr.groupAria").replace("%s", title).replace("%s", scopeText),
 					style: { "--n": count }
 				}, columns)
 			),
@@ -472,9 +547,54 @@ function Heatmap(props) {
 	);
 }
 
+function DonutRing({ stops, activeKey, onHover, ringAria, center, isRow, othersCount, t }) {
+	const arcs = useMemo(function() { return donutArcs(stops, 55, 2.5); }, [stops]);
+	return e("div", { className: "dss-tr-ring-wrap" },
+		e("div", {
+			className: "dss-tr-ring",
+			role: "img",
+			"aria-label": ringAria,
+			onMouseLeave: function() { if (onHover) onHover(null); }
+		},
+			e("svg", { className: "dss-tr-donut", viewBox: "0 0 132 132", "aria-hidden": "true" },
+				e("circle", { cx: 66, cy: 66, r: 55, fill: "none", className: "dss-tr-donut-track" }),
+				arcs.map(function(arc) {
+					const matched = activeKey != null && (arc.key === activeKey || (arc.stop.keys && arc.stop.keys.indexOf(activeKey) >= 0));
+					const dimmed = activeKey != null && !matched;
+					const cls = "dss-tr-donut-seg" + (matched ? " is-hi" : "") + (dimmed ? " is-dim" : "");
+					const stroke = arc.colorIndex == null ? "var(--dss-text-3)" : "var(--dss-p" + arc.colorIndex + ")";
+					return e("circle", {
+						key: arc.key,
+						cx: 66,
+						cy: 66,
+						r: 55,
+						fill: "none",
+						className: cls,
+						stroke: stroke,
+						strokeDasharray: arc.dashArray,
+						strokeDashoffset: arc.dashOffset,
+						transform: "rotate(-90 66 66)",
+						onMouseEnter: function() { if (onHover) onHover(arc.key); }
+					});
+				})
+			),
+			e("div", { className: "dss-tr-ring-hole" + (isRow ? " is-row" : "") },
+				e("b", null, center[0]),
+				e("span", null, center[1])
+			)
+		),
+		othersCount > 0 ? e("p", { className: "dss-tr-ring-note" },
+			e("i", { className: "dss-pdot is-other" }),
+			t("tr.ringOther").replace("%d", String(othersCount))
+		) : null
+	);
+}
+
 function ModelSection(props) {
-	const { models, modelColors, metric, range, totals, sort, onSort, onSortNarrow, onOpenPricing, t } = props;
+	const { models, modelColors, visibleProjects, projectColors, metric, range, totals, sort, onSort, onSortNarrow, onOpenPricing, t } = props;
 	const isToken = metric === "token";
+	const isMonthly = range === RANGE_MONTH;
+	const [dim, setDim] = useState("model");
 	const list = useMemo(function() { return models || []; }, [models]);
 	const shares = useMemo(function() { return modelShares(list, metric); }, [list, metric]);
 	const rows = useMemo(function() { return sortModels(list, sort.key, sort.dir, metric); }, [list, sort.key, sort.dir, metric]);
@@ -484,30 +604,237 @@ function ModelSection(props) {
 		list.forEach(function(row) { map.set(row.key, row); });
 		return map;
 	}, [list]);
-	// 鼠标或焦点所在的表格行；环图中心换成这一行的占比。
+	const projData = useMemo(function() {
+		return Array.isArray(visibleProjects) ? projectBreakdown(visibleProjects, null, metric) : null;
+	}, [visibleProjects, metric]);
+	const chanData = useMemo(function() {
+		return channelBreakdown(list, metric);
+	}, [list, metric]);
+	// 鼠标或焦点所在的表格行或环图扇区；双向高亮并同步环图中心。
 	const [ringKey, setRingKey] = useState(null);
+	useEffect(function() { setRingKey(null); }, [dim, metric, range]);
 	// 提前返回放在所有 hooks 之后：挂载期间 models 变成空时 hooks 数量不变。
 	if (!list.length) return null;
 
+	const rangeText = isMonthly ? t("tr.allMonths") : t("tr.recent").replace("%d", String(range));
+	const hasProjects = !!(projData && projData.rows.length);
+	const effectiveDim = dim === "project" && !hasProjects ? "model" : dim;
+	const dimSwitch = e("div", { className: "dss-seg dss-tr-dim-seg", role: "group", "aria-label": t("tr.models") },
+		e("button", {
+			type: "button",
+			className: effectiveDim === "model" ? "on" : "",
+			"aria-pressed": effectiveDim === "model",
+			"data-action": "tr-dim-model",
+			onClick: function() { setDim("model"); }
+		}, t("tr.dim.model")),
+		hasProjects ? e("button", {
+			type: "button",
+			className: effectiveDim === "project" ? "on" : "",
+			"aria-pressed": effectiveDim === "project",
+			"data-action": "tr-dim-project",
+			onClick: function() { setDim("project"); }
+		}, t("tr.dim.project")) : null,
+		e("button", {
+			type: "button",
+			className: effectiveDim === "channel" ? "on" : "",
+			"aria-pressed": effectiveDim === "channel",
+			"data-action": "tr-dim-channel",
+			onClick: function() { setDim("channel"); }
+		}, t("tr.dim.channel"))
+	);
+
+	if (effectiveDim === "project" && projData) {
+		const pColors = new Map();
+		projData.rows.forEach(function(row, idx) {
+			const c = projectColors && projectColors.get(row.id);
+			pColors.set(row.key, Number.isInteger(c) ? c : (idx < 8 ? idx : null));
+		});
+		const pShares = new Map(projData.rows.map(function(row) { return [row.key, row.share]; }));
+		const pStops = ringStops(projData.rows, pShares, pColors);
+		const pByKey = new Map(projData.rows.map(function(row) { return [row.key, row]; }));
+		const activeProj = ringKey != null ? pByKey.get(ringKey) : null;
+		const pCenter = activeProj
+			? [fmtSharePct((activeProj.share || 0) * 100), activeProj.name]
+			: [t("tr.projectCount").replace("%d", String(projData.rows.length)), rangeText];
+		const pAriaParts = pStops.map(function(stop) {
+			if (stop.colorIndex == null) return t("tr.other") + " " + fmtSharePct(stop.share * 100);
+			const row = pByKey.get(stop.keys[0]);
+			return (row ? row.name : "") + " " + fmtSharePct(stop.share * 100);
+		});
+		const pRingAria = t("tr.ringProjectAria").replace("%s", t(projData.metric === "token" ? "tr.ringToken" : "tr.ringCost")).replace("%s", pAriaParts.join(t("tr.listSep")));
+		const pOthers = pStops.filter(function(stop) { return stop.colorIndex == null; });
+		return e("section", { className: "dss-tr-sec dss-tr-models" },
+			e("div", { className: "dss-tr-sec-head" },
+				e("h3", null, t("tr.projects")),
+				e("span", { className: "dss-tr-sec-note" }, rangeText + " · " + t(projData.metric === "token" ? "tr.shareByToken" : "tr.shareByCost")),
+				dimSwitch
+			),
+			e("div", { className: "dss-tr-models-body" },
+				e(DonutRing, {
+					stops: pStops, activeKey: ringKey, onHover: setRingKey, ringAria: pRingAria,
+					center: pCenter, isRow: !!activeProj, othersCount: pOthers.length ? pOthers[0].keys.length : 0, t
+				}),
+				e("div", { className: "dss-tr-mtable-wrap" },
+					e("table", { className: "dss-tr-mtable" },
+						e("thead", null, e("tr", null,
+							e("th", { scope: "col", className: "c-model" }, t("th.project")),
+							e("th", { scope: "col", className: "c-sessions" }, t("th.sessions")),
+							e("th", { scope: "col", className: "c-tokens" }, t("kpi.tokens")),
+							e("th", { scope: "col", className: "c-hit" }, t("th.cacheHit")),
+							e("th", { scope: "col", className: "c-cost" }, t("th.cost")),
+							e("th", { scope: "col", className: "c-share" }, t("tr.col.share"))
+						)),
+						e("tbody", {
+							onMouseLeave: function() { setRingKey(null); },
+							onBlur: function(ev) { if (!ev.currentTarget.contains(ev.relatedTarget)) setRingKey(null); }
+						}, projData.rows.map(function(row) {
+							const dotColor = pColors.get(row.key);
+							const hit = row.input > 0 ? Math.round((row.cacheRead || 0) / row.input * 100) + "%" : "—";
+							const hi = ringKey === row.key;
+							return e("tr", {
+								key: row.key,
+								className: "dss-tr-mrow" + (hi ? " is-hi" : ""),
+								"data-project-key": row.key,
+								onMouseEnter: function() { setRingKey(row.key); },
+								onFocus: function() { setRingKey(row.key); }
+							},
+								e("td", { className: "c-model" },
+									e("div", { className: "dss-tr-mname" },
+										dotColor == null ? e("i", { className: "dss-pdot is-other" }) : e("i", { className: "dss-pdot", "data-color": String(dotColor) }),
+										e("span", { title: row.name }, row.name)
+									),
+									row.path ? e("div", { className: "dss-cell-sub" }, row.path) : null
+								),
+								e("td", { className: "c-meta" }, fmtTokens(row.tokens) + " · " + hit),
+								e("td", { className: "c-sessions" }, fmtN(row.sessions || 0)),
+								e("td", { className: "c-tokens" }, fmtTokens(row.tokens)),
+								e("td", { className: "c-hit" }, hit),
+								e("td", { className: "c-cost" }, e("span", { className: "dss-cost-amt" }, e(CostText, { summary: row.costSummary, t }))),
+								e("td", { className: "c-share" },
+									e("div", { className: "dss-share" },
+										e("span", { className: "dss-share-bar dss-tr-share" + (dotColor == null ? " is-other" : ""), "data-color": dotColor == null ? undefined : String(dotColor) }, e("i", { style: { width: (row.share * 100) + "%" } })),
+										e("span", { className: "dss-share-pct" }, fmtSharePct(row.share * 100))
+									)
+								)
+							);
+						}))
+					)
+				)
+			)
+		);
+	}
+
+	if (effectiveDim === "channel") {
+		const cColors = new Map();
+		chanData.rows.forEach(function(row, idx) {
+			cColors.set(row.key, row.channelKind === "pending" ? null : (idx < 8 ? idx : null));
+		});
+		const cShares = new Map(chanData.rows.map(function(row) { return [row.key, row.share]; }));
+		const cStops = ringStops(chanData.rows, cShares, cColors);
+		const cByKey = new Map(chanData.rows.map(function(row) { return [row.key, row]; }));
+		const channelLabel = function(row) {
+			const prov = row.providerId && row.providerId !== "unknown" ? row.providerId : t("tr.providerUnknown");
+			return prov + " · " + t("tr.channel." + row.channelKind);
+		};
+		const activeChan = ringKey != null ? cByKey.get(ringKey) : null;
+		const cCenter = activeChan
+			? [fmtSharePct((activeChan.share || 0) * 100), channelLabel(activeChan)]
+			: [t("tr.channelCount").replace("%d", String(chanData.rows.length)), rangeText];
+		const cAriaParts = cStops.map(function(stop) {
+			if (stop.colorIndex == null) return t("tr.other") + " " + fmtSharePct(stop.share * 100);
+			const row = cByKey.get(stop.keys[0]);
+			return (row ? channelLabel(row) : "") + " " + fmtSharePct(stop.share * 100);
+		});
+		const cRingAria = t("tr.ringChannelAria").replace("%s", t(chanData.metric === "token" ? "tr.ringToken" : "tr.ringCost")).replace("%s", cAriaParts.join(t("tr.listSep")));
+		return e("section", { className: "dss-tr-sec dss-tr-models" },
+			e("div", { className: "dss-tr-sec-head" },
+				e("h3", null, t("tr.channels")),
+				e("span", { className: "dss-tr-sec-note" }, rangeText + " · " + t(chanData.metric === "token" ? "tr.shareByToken" : "tr.shareByCost")),
+				dimSwitch
+			),
+			chanData.subscriptionTokens > 0 && chanData.totalTokens > 0 ? e("div", { className: "dss-tr-ch-strip" },
+				e("div", { className: "dss-tr-ch-bar", "aria-hidden": "true" },
+					chanData.apiTokens > 0 ? e("i", { className: "dss-tr-ch-seg is-api", style: { flexGrow: chanData.apiTokens } }) : null,
+					e("i", { className: "dss-tr-ch-seg is-sub", style: { flexGrow: chanData.subscriptionTokens } }),
+					chanData.pendingTokens > 0 ? e("i", { className: "dss-tr-ch-seg is-pend", style: { flexGrow: chanData.pendingTokens } }) : null
+				),
+				e("span", { className: "dss-tr-ch-note" },
+					t("tr.channel.subNote")
+						.replace("%s", fmtSharePct(chanData.subscriptionShare * 100))
+						.replace("%s", fmtTokens(chanData.subscriptionTokens))
+				)
+			) : null,
+			e("div", { className: "dss-tr-models-body" },
+				e(DonutRing, {
+					stops: cStops, activeKey: ringKey, onHover: setRingKey, ringAria: cRingAria,
+					center: cCenter, isRow: !!activeChan, othersCount: 0, t
+				}),
+				e("div", { className: "dss-tr-mtable-wrap" },
+					e("table", { className: "dss-tr-mtable" },
+						e("thead", null, e("tr", null,
+							e("th", { scope: "col", className: "c-model" }, t("tr.col.channel")),
+							e("th", { scope: "col", className: "c-sessions" }, t("th.sessions")),
+							e("th", { scope: "col", className: "c-tokens" }, t("kpi.tokens")),
+							e("th", { scope: "col", className: "c-hit" }, t("th.cacheHit")),
+							e("th", { scope: "col", className: "c-cost" }, t("th.cost")),
+							e("th", { scope: "col", className: "c-share" }, t("tr.col.share"))
+						)),
+						e("tbody", {
+							onMouseLeave: function() { setRingKey(null); },
+							onBlur: function(ev) { if (!ev.currentTarget.contains(ev.relatedTarget)) setRingKey(null); }
+						}, chanData.rows.map(function(row) {
+							const dotColor = cColors.get(row.key);
+							const hit = row.input > 0 ? Math.round((row.cacheRead || 0) / row.input * 100) + "%" : "—";
+							const hi = ringKey === row.key;
+							const prov = row.providerId && row.providerId !== "unknown" ? row.providerId : t("tr.providerUnknown");
+							return e("tr", {
+								key: row.key,
+								className: "dss-tr-mrow" + (hi ? " is-hi" : ""),
+								"data-channel-key": row.key.replace(/\u0000/g, "|"),
+								onMouseEnter: function() { setRingKey(row.key); },
+								onFocus: function() { setRingKey(row.key); }
+							},
+								e("td", { className: "c-model" },
+									e("div", { className: "dss-tr-mname" },
+										dotColor == null ? e("i", { className: "dss-pdot is-other" }) : e("i", { className: "dss-pdot", "data-color": String(dotColor) }),
+										e("span", null, prov)
+									),
+									e("div", { className: "dss-cell-sub" }, t("tr.channel." + row.channelKind) + " · " + t("tr.modelCount").replace("%d", String(row.modelCount)))
+								),
+								e("td", { className: "c-meta" }, t("tr.channel." + row.channelKind) + " · " + fmtTokens(row.tokens)),
+								e("td", { className: "c-sessions" }, fmtN(row.sessions || 0)),
+								e("td", { className: "c-tokens" }, fmtTokens(row.tokens)),
+								e("td", { className: "c-hit" }, hit),
+								e("td", { className: "c-cost" }, e("span", { className: "dss-cost-amt" }, e(CostText, { summary: row.costSummary, t }))),
+								e("td", { className: "c-share" },
+									e("div", { className: "dss-share" },
+										e("span", { className: "dss-share-bar dss-tr-share" + (dotColor == null ? " is-other" : ""), "data-color": dotColor == null ? undefined : String(dotColor) }, e("i", { style: { width: (row.share * 100) + "%" } })),
+										e("span", { className: "dss-share-pct" }, fmtSharePct(row.share * 100))
+									)
+								)
+							);
+						}))
+					)
+				)
+			)
+		);
+	}
+
 	const total = isToken ? totals.tokens : amountOf(totals.cost);
-	const rangeText = t("tr.recent").replace("%d", String(range));
-	const ringRow = ringKey != null ? byKey.get(ringKey) : null;
+	const others = stops.filter(function(stop) { return stop.colorIndex == null; });
+	const otherStop = others.length ? others[0] : null;
+	const ringRow = ringKey != null && ringKey !== "__other__" ? byKey.get(ringKey) : null;
 	const center = ringRow
 		? [fmtSharePct((shares.get(ringRow.key) || 0) * 100), modelNameOnly(ringRow)]
-		: [t("tr.modelCount").replace("%d", String(list.length)), rangeText];
-	const gradient = total > 0 && stops.length
-		? "conic-gradient(" + stops.map(function(stop) {
-			const color = stop.colorIndex == null ? "var(--dss-text-3)" : "var(--dss-p" + stop.colorIndex + ")";
-			return color + " " + stop.from + "deg " + stop.to + "deg";
-		}).join(", ") + ")"
-		: "var(--dss-track)";
+		: ringKey === "__other__" && otherStop
+			? [fmtSharePct(otherStop.share * 100), t("tr.other")]
+			: [t("tr.modelCount").replace("%d", String(list.length)), rangeText];
 	const ringParts = stops.map(function(stop) {
 		if (stop.colorIndex == null) return t("tr.other") + " " + fmtSharePct(stop.share * 100);
 		const row = byKey.get(stop.keys[0]);
 		return modelNameOnly(row) + " " + fmtSharePct(stop.share * 100);
 	});
 	const ringAria = t("tr.ringAria").replace("%s", t(isToken ? "tr.ringToken" : "tr.ringCost")).replace("%s", ringParts.join(t("tr.listSep")));
-	const others = stops.filter(function(stop) { return stop.colorIndex == null; });
 
 	const columns = [
 		{ key: "name", label: t("tr.col.model"), cls: "c-model" },
@@ -552,9 +879,10 @@ function ModelSection(props) {
 		const dot = dotColor == null
 			? e("i", { className: "dss-pdot is-other" })
 			: e("i", { className: "dss-pdot", "data-color": String(dotColor) });
+		const isHi = ringKey === row.key || (ringKey === "__other__" && dotColor == null);
 		return e("tr", {
 			key: row.key,
-			className: "dss-tr-mrow",
+			className: "dss-tr-mrow" + (isHi ? " is-hi" : ""),
 			"data-model-key": String(row.key).replace(/\u0000/g, "|"),
 			onMouseEnter: function() { setRingKey(row.key); },
 			onFocus: function() { setRingKey(row.key); }
@@ -597,21 +925,20 @@ function ModelSection(props) {
 	return e("section", { className: "dss-tr-sec dss-tr-models" },
 		e("div", { className: "dss-tr-sec-head" },
 			e("h3", null, t("tr.models")),
-			e("span", { className: "dss-tr-sec-note" }, rangeText + " · " + t(isToken ? "tr.shareByToken" : "tr.shareByCost"))
+			e("span", { className: "dss-tr-sec-note" }, rangeText + " · " + t(isToken ? "tr.shareByToken" : "tr.shareByCost")),
+			dimSwitch
 		),
 		e("div", { className: "dss-tr-models-body" },
-			e("div", { className: "dss-tr-ring-wrap" },
-				e("div", { className: "dss-tr-ring", role: "img", "aria-label": ringAria, style: { background: gradient } },
-					e("div", { className: "dss-tr-ring-hole" + (ringRow ? " is-row" : "") },
-						e("b", null, center[0]),
-						e("span", null, center[1])
-					)
-				),
-				others.length ? e("p", { className: "dss-tr-ring-note" },
-					e("i", { className: "dss-pdot is-other" }),
-					t("tr.ringOther").replace("%d", String(others[0].keys.length))
-				) : null
-			),
+			e(DonutRing, {
+				stops: total > 0 ? stops : [],
+				activeKey: ringKey,
+				onHover: setRingKey,
+				ringAria,
+				center,
+				isRow: !!(ringRow || (ringKey === "__other__" && otherStop)),
+				othersCount: otherStop ? otherStop.keys.length : 0,
+				t
+			}),
 			e("div", { className: "dss-tr-mtable-wrap" },
 				e("select", {
 					className: "dss-sort-narrow",
@@ -641,7 +968,8 @@ function TopSessions(props) {
 	const value = function(row) { return isToken ? row.tokens : row.amount; };
 	const total = isToken ? totals.tokens : amountOf(totals.cost);
 	const shareOf = function(amount) { return total > 0 ? Math.min(1, amount / total) : 0; };
-	const rangeText = t("tr.recent").replace("%d", String(range));
+	const isMonthly = range === RANGE_MONTH;
+	const rangeText = isMonthly ? t("tr.allMonths") : t("tr.recent").replace("%d", String(range));
 	const heading = t(isToken ? "tr.topToken" : "tr.topCost");
 	let note = t("tr.topCount").replace("%s", rangeText).replace("%d", fmtN(top.count));
 	if (top.count > top.rows.length) {
@@ -654,7 +982,7 @@ function TopSessions(props) {
 		{ key: "dur", label: t("sess.duration"), cls: "c-dur" },
 		{ key: "tokens", label: t("kpi.tokens"), cls: "c-tokens" },
 		{ key: "cost", label: t("th.cost"), cls: "c-cost" },
-		{ key: "share", label: t("tr.col.shareRange").replace("%d", String(range)), cls: "c-share" }
+		{ key: "share", label: isMonthly ? t("tr.col.shareAll") : t("tr.col.shareRange").replace("%d", String(range)), cls: "c-share" }
 	];
 	const body = e("tbody", null, top.rows.map(function(row) {
 		const session = row.session;
@@ -754,13 +1082,25 @@ function TrendsView(props) {
 		});
 		return sessions;
 	}, [projects, hiddenKey]);
+	const isMonthly = range === RANGE_MONTH;
 	const byDay = useMemo(function() { return sessionDayTokens(visibleSessions); }, [visibleSessions]);
 	const dayCosts = useMemo(function() { return dayCostSummaries(projects, hidden); }, [projects, hiddenKey]);
-	const points = useMemo(function() { return dayPoints(rangeDates(today, range), byDay, dayCosts); }, [today, range, byDay, dayCosts]);
-	const previousPoints = useMemo(function() { return dayPoints(previousDates(today, range), byDay, dayCosts); }, [today, range, byDay, dayCosts]);
-	const totals = useMemo(function() { return rangeTotals(points); }, [points]);
-	const previous = useMemo(function() { return rangeTotals(previousPoints); }, [previousPoints]);
-	const saving = useMemo(function() { return cacheSavings(visibleSessions, rangeDates(today, range)); }, [visibleSessions, today, range]);
+	const monthlyPoints = useMemo(function() {
+		return isMonthly ? monthPoints(byDay, dayCosts, today) : [];
+	}, [isMonthly, byDay, dayCosts, today]);
+	const points = useMemo(function() {
+		return isMonthly ? monthlyPoints : dayPoints(rangeDates(today, range), byDay, dayCosts);
+	}, [isMonthly, monthlyPoints, today, range, byDay, dayCosts]);
+	const previousPoints = useMemo(function() {
+		return isMonthly ? [] : dayPoints(previousDates(today, range), byDay, dayCosts);
+	}, [isMonthly, today, range, byDay, dayCosts]);
+	const totals = useMemo(function() {
+		return isMonthly ? monthRangeTotals(monthlyPoints) : rangeTotals(points);
+	}, [isMonthly, monthlyPoints, points]);
+	const previous = useMemo(function() { return isMonthly ? null : rangeTotals(previousPoints); }, [isMonthly, previousPoints]);
+	const saving = useMemo(function() {
+		return isMonthly ? cacheSavings(visibleSessions) : cacheSavings(visibleSessions, rangeDates(today, range));
+	}, [isMonthly, visibleSessions, today, range]);
 	const rangeSessions = useMemo(function() {
 		const sessions = [];
 		rangeProjects.forEach(function(project) {
@@ -786,6 +1126,11 @@ function TrendsView(props) {
 	const pending = useMemo(function() { return pendingFocus(visibleRange); }, [visibleRange]);
 	const anyHistory = useMemo(function() { return projects.some(hasTokenUsage); }, [projects]);
 	const canOpen = function(date) { return (props.dates || []).indexOf(date) >= 0; };
+	const canOpenMonth = function(ym) {
+		if (typeof props.onOpenMonth !== "function") return false;
+		if (Array.isArray(props.months)) return props.months.indexOf(ym) >= 0;
+		return (props.dates || []).some(function(d) { return String(d).slice(0, 7) === ym; });
+	};
 
 	// 热力图固定近 26 周，只跟随筛选和指标，不跟随范围。
 	const heat = useMemo(function() {
@@ -811,7 +1156,7 @@ function TrendsView(props) {
 	if (!anyHistory) return e("div", { className: "dss-tr" }, e("p", { className: "dss-empty" }, t("empty")));
 
 	const tools = e(TrendsTools, {
-		prefs, setPrefs: props.setPrefs, today, rangeProjects, hidden,
+		prefs, setPrefs: props.setPrefs, today, rangeProjects, monthlyPoints, hidden,
 		onToggle: props.onToggle, onShowAll: props.onShowAll, colorIndexes: props.colorIndexes, t
 	});
 
@@ -824,7 +1169,7 @@ function TrendsView(props) {
 		);
 	}
 
-	if (totals.activeDays === 0) {
+	if (!isMonthly && totals.activeDays === 0) {
 		// 存在更大的、有 Token 的范围时，给一个直接切换的入口。
 		const nextRange = RANGES.filter(function(n) { return n > range; }).find(function(n) {
 			return rangeTotals(dayPoints(rangeDates(today, n), byDay, dayCosts)).activeDays > 0;
@@ -851,12 +1196,16 @@ function TrendsView(props) {
 		}),
 		e(DailyChart, {
 			points, totals, metric, today, barDate, setBarDate,
-			onOpenDay: props.onOpenDay, canOpen, t
+			monthly: isMonthly,
+			onOpenDay: isMonthly ? props.onOpenMonth : props.onOpenDay,
+			canOpen: isMonthly ? canOpenMonth : canOpen,
+			t
 		}),
-		e(Heatmap, { heat, today, metric, range, canOpen, onOpenDay: props.onOpenDay, cellDate, setCellDate, t }),
+		e(Heatmap, { heat, today, metric, range: isMonthly ? 0 : range, canOpen, onOpenDay: props.onOpenDay, cellDate, setCellDate, t }),
 		// 没有模型时整节不挂载，ModelSection 的 hooks 也就不会从有到无。
 		models.length ? e(ModelSection, {
-			models, modelColors, metric, range, totals, sort,
+			models, modelColors, visibleProjects: visibleRange, projectColors: props.colorIndexes,
+			metric, range, totals, sort,
 			onSort: changeSort, onSortNarrow: changeSortNarrow,
 			onOpenPricing: props.onOpenPricing, t
 		}) : null,

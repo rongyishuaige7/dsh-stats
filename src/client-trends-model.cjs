@@ -1,11 +1,13 @@
 // 趋势页的纯计算：范围、每日点、热力图、模型分布与排序。
 // No React, DOM or browser storage belongs in this module, and it never reads
 // the clock: every function that needs "today" takes it as a Beijing date key.
-const { SLOT_MS, mergeCostSummaries, sessionCostSummary, summarizeCosts } = require("./client-format.cjs");
+const { SLOT_MS, mergeCostSummaries, projectCostSummary, sessionCostSummary, summarizeCosts } = require("./client-format.cjs");
 const { addDays, weekOf } = require("./client-timeline-model.cjs");
 const { localDayKey, modelNameOnly } = require("./client-data.cjs");
 
 const RANGES = Object.freeze([7, 30, 90]);
+const RANGE_MONTH = "month";
+const MAX_MONTH_BARS = 24;
 const HEAT_WEEKS = 26;
 const MODEL_COLORS = 8;
 const TRENDS_PREF_DEFAULTS = Object.freeze({ range: 30, metric: "cost" });
@@ -64,7 +66,7 @@ function compareName(a, b) {
 // ------------------------------------------------------------------
 function normalizeTrendsPrefs(value) {
 	const input = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-	const range = RANGES.indexOf(input.range) >= 0 ? input.range : TRENDS_PREF_DEFAULTS.range;
+	const range = RANGES.indexOf(input.range) >= 0 || input.range === RANGE_MONTH ? input.range : TRENDS_PREF_DEFAULTS.range;
 	const metric = input.metric === "cost" || input.metric === "token" ? input.metric : TRENDS_PREF_DEFAULTS.metric;
 	return { range, metric };
 }
@@ -559,8 +561,259 @@ function lastUsageDay(session) {
 	return at != null ? localDayKey(at) : null;
 }
 
+// ------------------------------------------------------------------
+// 按月聚合、项目/渠道分布与 SVG 环形图几何
+// ------------------------------------------------------------------
+function nextMonthKey(ym) {
+	const y = Number(ym.slice(0, 4));
+	const m = Number(ym.slice(5, 7));
+	return m === 12 ? (y + 1) + "-01" : y + "-" + (m < 9 ? "0" : "") + (m + 1);
+}
+
+function monthKeysBetween(first, last) {
+	if (!first || !last || first > last) return [];
+	const keys = [];
+	let cur = first;
+	let guard = 0;
+	while (cur <= last && guard < 240) {
+		keys.push(cur);
+		cur = nextMonthKey(cur);
+		guard++;
+	}
+	return keys.length > MAX_MONTH_BARS ? keys.slice(keys.length - MAX_MONTH_BARS) : keys;
+}
+
+function monthPoints(byDay, dayCosts, today) {
+	const cutoffMonth = isDateKey(today) ? today.slice(0, 7) : null;
+	const buckets = new Map();
+	const ensure = function(ym) {
+		let row = buckets.get(ym);
+		if (!row) {
+			row = { month: ym, date: ym, input: 0, output: 0, cacheRead: 0, uncached: 0, reasoning: 0, tokens: 0, costs: [], activeDays: 0 };
+			buckets.set(ym, row);
+		}
+		return row;
+	};
+	const visitDay = function(day, bucket) {
+		if (!isDateKey(day)) return;
+		const ym = day.slice(0, 7);
+		if (cutoffMonth && ym > cutoffMonth) return;
+		const input = num(bucket && bucket.input);
+		const cacheRead = num(bucket && bucket.cacheRead);
+		const output = num(bucket && bucket.output);
+		const tokens = input + output;
+		if (!(tokens > 0)) return;
+		const row = ensure(ym);
+		row.input += input;
+		row.output += output;
+		row.cacheRead += cacheRead;
+		row.uncached += Number.isFinite(bucket && bucket.uncached)
+			? bucket.uncached
+			: Math.max(0, input - cacheRead - num(bucket && bucket.cacheWrite));
+		row.reasoning += num(bucket && bucket.reasoning);
+		row.tokens += tokens;
+		row.activeDays += 1;
+	};
+	if (byDay instanceof Map) byDay.forEach(function(bucket, day) { visitDay(day, bucket); });
+	else if (byDay && typeof byDay === "object") Object.keys(byDay).forEach(function(day) { visitDay(day, byDay[day]); });
+
+	const visitCost = function(day, cost) {
+		if (!isDateKey(day) || !cost) return;
+		const ym = day.slice(0, 7);
+		if (cutoffMonth && ym > cutoffMonth) return;
+		const row = buckets.get(ym);
+		if (row) row.costs.push(cost);
+	};
+	if (dayCosts instanceof Map) dayCosts.forEach(function(cost, day) { visitCost(day, cost); });
+	else if (dayCosts && typeof dayCosts === "object") Object.keys(dayCosts).forEach(function(day) { visitCost(day, dayCosts[day]); });
+
+	const activeMonths = Array.from(buckets.keys()).sort();
+	if (!activeMonths.length) return [];
+	const first = activeMonths[0];
+	const last = cutoffMonth && cutoffMonth > activeMonths[activeMonths.length - 1]
+		? cutoffMonth
+		: activeMonths[activeMonths.length - 1];
+	return monthKeysBetween(first, last).map(function(ym) {
+		const row = buckets.get(ym);
+		if (!row) {
+			return {
+				month: ym, date: ym, input: 0, output: 0, cacheRead: 0, uncached: 0, reasoning: 0,
+				tokens: 0, cost: summarizeCosts([]), amount: 0, partial: false, active: false, activeDays: 0
+			};
+		}
+		const cost = mergeCostSummaries(row.costs);
+		return {
+			month: ym, date: ym,
+			input: row.input, output: row.output, cacheRead: row.cacheRead, uncached: row.uncached, reasoning: row.reasoning,
+			tokens: row.tokens, cost, amount: amountOf(cost), partial: isPartial(cost),
+			active: row.tokens > 0, activeDays: row.activeDays
+		};
+	});
+}
+
+function monthRangeTotals(points) {
+	const list = Array.isArray(points) ? points : [];
+	const base = rangeTotals(list);
+	let activeDays = 0;
+	for (const point of list) {
+		if (point && Number.isFinite(point.activeDays)) activeDays += point.activeDays;
+	}
+	return {
+		...base,
+		activeMonths: base.activeDays,
+		months: list.length,
+		activeDays
+	};
+}
+
+function projectBreakdown(projects, hidden, metric) {
+	const flags = hidden && typeof hidden === "object" ? hidden : {};
+	const rows = [];
+	(Array.isArray(projects) ? projects : []).forEach(function(project) {
+		if (!project || flags[project.id]) return;
+		const stats = project.stats || {};
+		const input = num(stats.inputTokens);
+		const output = num(stats.outputTokens);
+		const cacheRead = num(stats.cacheRead);
+		const tokens = input + output;
+		if (!(tokens > 0)) return;
+		const costSummary = projectCostSummary(project);
+		const sessions = Array.isArray(project.sessions) ? project.sessions.length : num(project.sessionCount);
+		rows.push({
+			key: String(project.id),
+			id: project.id,
+			name: project.name || project.id,
+			path: project.path || "",
+			sessions,
+			input,
+			output,
+			cacheRead,
+			tokens,
+			costSummary,
+			amount: amountOf(costSummary)
+		});
+	});
+	const val = function(row) { return metric === "token" ? row.tokens : row.amount; };
+	const totalMetric = rows.reduce(function(sum, row) { return sum + val(row); }, 0);
+	const effective = metric === "cost" && !(totalMetric > 0) ? "token" : metric;
+	const effVal = function(row) { return effective === "token" ? row.tokens : row.amount; };
+	const total = rows.reduce(function(sum, row) { return sum + effVal(row); }, 0);
+	rows.sort(function(a, b) {
+		return effVal(b) - effVal(a) || b.tokens - a.tokens || compareText(a.name, b.name);
+	});
+	return {
+		metric: effective,
+		total,
+		rows: rows.map(function(row) {
+			return { ...row, share: total > 0 ? effVal(row) / total : 0 };
+		})
+	};
+}
+
+function channelKindOf(row) {
+	if (!row) return "api";
+	if (row.accountType === "subscription" || (row.costSummary && row.costSummary.status === "subscription")) return "subscription";
+	if (!(amountOf(row.costSummary) > 0) && row.costSummary && num(row.costSummary.unpricedTokens) > 0) return "pending";
+	return "api";
+}
+
+function channelBreakdown(models, metric) {
+	const groups = new Map();
+	let apiTokens = 0;
+	let subscriptionTokens = 0;
+	let pendingTokens = 0;
+	(Array.isArray(models) ? models : []).forEach(function(row) {
+		if (!row) return;
+		const tokens = tokenTotal(row);
+		if (!(tokens > 0)) return;
+		const channelKind = channelKindOf(row);
+		if (channelKind === "subscription") subscriptionTokens += tokens;
+		else if (channelKind === "pending") pendingTokens += tokens;
+		else apiTokens += tokens;
+		const providerId = row.providerId && row.providerId !== "unknown" ? row.providerId : "unknown";
+		const key = channelKind + "\u0000" + providerId;
+		let bucket = groups.get(key);
+		if (!bucket) {
+			bucket = {
+				key, channelKind, providerId,
+				modelCount: 0, sessions: 0, input: 0, output: 0, cacheRead: 0, tokens: 0,
+				costs: []
+			};
+			groups.set(key, bucket);
+		}
+		bucket.modelCount += 1;
+		bucket.sessions += num(row.sessions);
+		bucket.input += num(row.input);
+		bucket.output += num(row.output);
+		bucket.cacheRead += num(row.cacheRead);
+		bucket.tokens += tokens;
+		if (row.costSummary) bucket.costs.push(row.costSummary);
+	});
+	const rows = Array.from(groups.values()).map(function(bucket) {
+		const costSummary = mergeCostSummaries(bucket.costs);
+		return {
+			key: bucket.key,
+			channelKind: bucket.channelKind,
+			providerId: bucket.providerId,
+			modelCount: bucket.modelCount,
+			sessions: bucket.sessions,
+			input: bucket.input,
+			output: bucket.output,
+			cacheRead: bucket.cacheRead,
+			tokens: bucket.tokens,
+			costSummary,
+			amount: amountOf(costSummary)
+		};
+	});
+	const totalTokens = apiTokens + subscriptionTokens + pendingTokens;
+	// Channels always compare well by tokens when subscriptions exist alongside paid API;
+	// in cost mode use cost when priced rows dominate, else fall back to tokens.
+	const costTotal = rows.reduce(function(sum, row) { return sum + row.amount; }, 0);
+	const effective = metric === "token" || !(costTotal > 0) ? "token" : "cost";
+	const effVal = function(row) { return effective === "token" ? row.tokens : row.amount; };
+	const total = rows.reduce(function(sum, row) { return sum + effVal(row); }, 0);
+	rows.sort(function(a, b) {
+		return effVal(b) - effVal(a) || b.tokens - a.tokens || compareText(a.key, b.key);
+	});
+	return {
+		metric: effective,
+		total,
+		apiTokens,
+		subscriptionTokens,
+		pendingTokens,
+		totalTokens,
+		subscriptionShare: totalTokens > 0 ? subscriptionTokens / totalTokens : 0,
+		rows: rows.map(function(row) {
+			return { ...row, share: total > 0 ? effVal(row) / total : 0 };
+		})
+	};
+}
+
+// Compute SVG stroke-dasharray / stroke-dashoffset geometry for interactive donut segments.
+function donutArcs(stops, radius, gapPx) {
+	const list = Array.isArray(stops) ? stops : [];
+	if (!list.length) return [];
+	const r = Number.isFinite(radius) && radius > 0 ? radius : 55;
+	const circumference = 2 * Math.PI * r;
+	const gap = list.length > 1 && Number.isFinite(gapPx) && gapPx > 0 ? gapPx : 0;
+	return list.map(function(stop) {
+		const spanDeg = Math.max(0, num(stop.to) - num(stop.from));
+		const rawLen = (spanDeg / 360) * circumference;
+		const len = gap > 0 ? Math.max(2, rawLen - gap) : rawLen;
+		const startPx = (num(stop.from) / 360) * circumference + (gap > 0 ? gap / 2 : 0);
+		return {
+			stop,
+			key: stop.colorIndex == null ? "__other__" : (stop.keys && stop.keys[0]) || String(stop.colorIndex),
+			colorIndex: stop.colorIndex,
+			dashArray: len.toFixed(2) + " " + Math.max(0, circumference - len).toFixed(2),
+			dashOffset: (-startPx).toFixed(2)
+		};
+	});
+}
+
 module.exports = {
 	RANGES,
+	RANGE_MONTH,
 	HEAT_WEEKS,
 	MODEL_COLORS,
 	TRENDS_PREF_DEFAULTS,
@@ -570,6 +823,8 @@ module.exports = {
 	rangeDates,
 	previousDates,
 	dayPoints,
+	monthPoints,
+	monthRangeTotals,
 	metricValue,
 	rangeTotals,
 	niceMax,
@@ -587,6 +842,9 @@ module.exports = {
 	modelShares,
 	topModel,
 	ringStops,
+	donutArcs,
+	projectBreakdown,
+	channelBreakdown,
 	defaultModelSort,
 	sortModels,
 	topSessions

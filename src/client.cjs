@@ -626,7 +626,8 @@ function StatsPanel(props) {
 		savePref("balanceGlance", glanceStore.getSnapshot());
 	}, [glanceStore, balanceData, balanceAlerts, balanceSpend, balanceActive]);
 	var trendsRangeProjects = useMemo(function() {
-		return tab === "trends" ? applyRange(data.projects, todayKey, trendsPrefs.range) : null;
+		if (tab !== "trends") return null;
+		return trendsPrefs.range === "month" ? data.projects : applyRange(data.projects, todayKey, trendsPrefs.range);
 	}, [tab, data.projects, todayKey, trendsPrefs.range]);
 	var pendingTabFocusRef = useRef(null);
 	// U6：跳到总览后把焦点交给总览标签，避免焦点掉到 body。
@@ -640,6 +641,14 @@ function StatsPanel(props) {
 		if (!date || dates.indexOf(date) < 0) return;
 		hideTip();
 		setNav({ mode: "day", date: date });
+		setTab("overview");
+		setFocusedTab("overview");
+		pendingTabFocusRef.current = "overview";
+	};
+	var openMonth = function(month) {
+		if (!month || months.indexOf(month) < 0) return;
+		hideTip();
+		setNav({ mode: "month", date: nav.date, month: month });
 		setTab("overview");
 		setFocusedTab("overview");
 		pendingTabFocusRef.current = "overview";
@@ -914,6 +923,7 @@ function StatsPanel(props) {
 							hidden,
 							hiddenKey,
 							dates,
+							months,
 							today: todayKey,
 							prefs: trendsPrefs,
 							setPrefs: setTrendsPrefs,
@@ -921,6 +931,7 @@ function StatsPanel(props) {
 							onToggle: toggle,
 							onShowAll: showAll,
 							onOpenDay: openDay,
+							onOpenMonth: openMonth,
 							onOpenPricing: openPricing,
 							onOpenSession,
 							t

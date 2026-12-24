@@ -84,7 +84,7 @@ test('renders the summary strip and one bar per active day', () => {
 	expect(html).toContain('每日费用');
 	expect(html).toContain('近 30 天');
 	expect(html).toContain('08-10 至 09-08');
-	expect((html.match(/data-action="tr-range-/g) || []).length).toBe(3);
+	expect((html.match(/data-action="tr-range-/g) || []).length).toBe(4);
 	expect((html.match(/data-action="tr-metric-/g) || []).length).toBe(2);
 });
 
