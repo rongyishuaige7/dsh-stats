@@ -2,6 +2,7 @@
 // definitions independent of module-loading semantics in both artifacts.
 const { MAX_CATALOG_BYTES, MAX_OVERRIDES_BYTES, utf8ByteLength } = require('./pricing-validation.cjs');
 const { ALERT_MAX, ALERT_LIMIT, ALERT_ID_MAX, ALERT_CURRENCY_MAX } = require('./balance-alerts.cjs');
+const { BUDGET_MAX } = require('./monthly-budget.cjs');
 module.exports = function createRpcSchemas(z) {
 const payloadString = limit => z.string().max(limit).refine(value => utf8ByteLength(value) <= limit, 'UTF-8 payload is too large');
 
@@ -112,6 +113,12 @@ const alertsRequestSchema = z.object({
   alert: z.object(_alertValue$shape).strict().nullable().optional(), entries: z.array(_alertEntry$schema).max(ALERT_LIMIT).optional(),
 }).strict().optional()
 const alertsResultSchema = z.object({ revision: z.number().int().nonnegative(), entries: z.array(_alertEntry$schema).max(ALERT_LIMIT) }).strict()
+const _budgetValue$schema = z.object({ amount: z.number().positive().max(BUDGET_MAX), currency: z.literal('CNY') }).strict()
+const budgetRequestSchema = z.object({
+  action: z.enum(['get', 'set', 'merge']),
+  budget: _budgetValue$schema.nullable().optional(),
+}).strict().optional()
+const budgetResultSchema = z.object({ revision: z.number().int().nonnegative(), budget: _budgetValue$schema.nullable() }).strict()
 const pricingRequestSchema = z.object({ action: z.enum(['status', 'refresh', 'preview', 'save', 'rollback']), fingerprint: z.string().max(64).optional(), revision: z.number().int().nonnegative().optional(), version: z.number().int().positive().optional(), autoUpdate: z.boolean().optional(), overridesJson: payloadString(MAX_OVERRIDES_BYTES).optional() }).strict().optional();
 const pricingResultSchema = z.object({ version: z.number().int().positive(), publishedAt: z.string(), fingerprint: z.string(), lastCheckAt: z.number().nullable(), lastSuccessAt: z.number().nullable(), error: z.string().nullable(), errorDetail: z.string().max(200).nullable().optional(), errorAt: z.number().nullable().optional(), attempts: z.number().int().nonnegative().optional(), consecutiveFailures: z.number().int().nonnegative().optional(), nextCheckAt: z.number().nullable().optional(), checkSource: z.enum(['primary', 'mirror']).nullable().optional(), revision: z.number().int().nonnegative(), autoUpdate: z.boolean(), pinnedVersion: z.number().nullable(), catalogJson: payloadString(MAX_CATALOG_BYTES), overridesJson: payloadString(MAX_OVERRIDES_BYTES), history: z.array(z.number().int().positive()), previewJson: z.string().optional() }).strict();
 
@@ -150,6 +157,7 @@ return {
   aggregateSchema: _result$schema, balanceSchema: _balanceResult$schema,
   accountSchema: _accountResult$schema, providersSchema: _providersResult$schema, forceSchema: _accountForce$schema,
   alertsRequestSchema, alertsResultSchema, parseAlertsResult: value => validate(alertsResultSchema, value),
+  budgetRequestSchema, budgetResultSchema, parseBudgetResult: value => validate(budgetResultSchema, value),
   parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult
 };
 };

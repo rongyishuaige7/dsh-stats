@@ -2,7 +2,8 @@
 const react = require("react");
 const { Popover } = require("./client-dialog.cjs");
 const { costShares, cnyAmount, costDelta, pendingFocus, defaultSortDir, normalizeProjectSort, sortProjects, filterProjectsByQuery, subagentCostShare, sessionModelBreakdown } = require("./client-overview-model.cjs");
-const { cacheSavings, costIsPartial, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, projectCostSummary, sessionCostSummary, sessionCounts } = require("./client-format.cjs");
+const { budgetProgress, validateBudgetAmount } = require("./monthly-budget.cjs");
+const { cacheSavings, costIsPartial, fmtBalanceAmount, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtLatency, fmtN, fmtPct, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, projectCostSummary, sessionCostSummary, sessionCounts } = require("./client-format.cjs");
 const { loadPref, localDayKey, modelNameOnly, savePref } = require("./client-data.cjs");
 const { sessionActiveMs } = require("./client-timeline-model.cjs");
 const { tipProps, tipRows } = require("./client-tip.cjs");
@@ -109,6 +110,96 @@ function monthLabel(month, t) {
 	return t("nav.monthLabel").replace("%y", month.slice(0, 4)).replace("%m", names[Number(month.slice(5, 7)) - 1] || month.slice(5, 7));
 }
 
+function BudgetForm({ budget, onChange, close, t }) {
+	var [value, setValue] = useState(budget ? String(budget.amount) : "");
+	var [error, setError] = useState(null);
+	var [saving, setSaving] = useState(false);
+	var inputRef = react.useRef(null);
+	var mountedRef = react.useRef(true);
+	useEffect(function() {
+		mountedRef.current = true;
+		return function() { mountedRef.current = false; };
+	}, []);
+	useEffect(function() {
+		setValue(budget ? String(budget.amount) : "");
+		setError(null);
+	}, [budget ? budget.amount : null]);
+
+	var save = function(next) {
+		setSaving(true);
+		setError(null);
+		Promise.resolve().then(function() { return onChange(next); }).then(function() {
+			if (mountedRef.current) close(true);
+		}, function() {
+			if (!mountedRef.current) return;
+			setSaving(false);
+			setError(t("balance.alert.saveFailed"));
+			if (inputRef.current) inputRef.current.focus();
+		});
+	};
+
+	var submit = function(ev) {
+		if (ev) ev.preventDefault();
+		if (saving) return;
+		var result = validateBudgetAmount(value);
+		if (result.kind === "ok") {
+			save({ amount: result.amount, currency: "CNY" });
+			return;
+		}
+		if (result.kind === "empty") {
+			if (budget) { save(null); return; }
+			setError(t("balance.alert.required"));
+		} else {
+			setError(t("balance.alert.invalid"));
+		}
+		if (inputRef.current) inputRef.current.focus();
+	};
+
+	return e("form", { className: "dss-bal-alert-form", noValidate: true, "aria-busy": saving ? "true" : undefined, onSubmit: submit },
+		e("h3", { className: "dss-bal-alert-title" }, t("budget.title")),
+		e("label", { className: "dss-bal-alert-field" },
+			e("span", { className: "dss-bal-alert-prefix" }, t("budget.field")),
+			e("span", { className: "dss-bal-alert-symbol", "aria-hidden": "true" }, "¥"),
+			e("input", {
+				ref: inputRef,
+				type: "text",
+				inputMode: "decimal",
+				autoComplete: "off",
+				placeholder: t("budget.placeholder"),
+				"aria-label": t("budget.inputLabel"),
+				"data-popover-autofocus": true,
+				"aria-invalid": error ? "true" : undefined,
+				value: value,
+				readOnly: saving,
+				onChange: function(ev) { setValue(ev.target.value); if (error) setError(null); }
+			})
+		),
+		error ? e("div", { className: "dss-bal-alert-error", role: "alert" }, error) : null,
+		e("p", { className: "dss-bal-alert-hint" }, t("budget.hint")),
+		e("div", { className: "dss-bal-alert-btns" },
+			budget ? e("button", {
+				type: "button",
+				className: "dss-bal-alert-btn dss-bal-alert-clear",
+				"data-action": "budget-clear",
+				"aria-disabled": saving ? "true" : undefined,
+				onClick: function() { if (!saving) save(null); }
+			}, t("budget.clear")) : null,
+			e("button", {
+				type: "button",
+				className: "dss-bal-alert-btn",
+				"data-action": "budget-cancel",
+				onClick: function() { close(true); }
+			}, t("balance.alert.cancel")),
+			e("button", {
+				type: "submit",
+				className: "dss-bal-alert-btn dss-bal-alert-primary",
+				"data-action": "budget-save",
+				"aria-disabled": saving ? "true" : undefined
+			}, t(saving ? "balance.alert.saving" : "balance.alert.save"))
+		)
+	);
+}
+
 function OverviewKpis(props) {
 	var totals = props.totals, t = props.t;
 	var input = totals.input, cache = totals.cacheRead, uncached = Math.max(0, input - cache), output = totals.output;
@@ -141,11 +232,57 @@ function OverviewKpis(props) {
 			onOpen: props.onPending
 		}));
 	}
+	var showBudget = !props.dayMode && props.monthCompare != null && typeof props.onBudgetChange === "function";
+	var budgetProg = showBudget ? budgetProgress(totals.cost, props.budget) : null;
+	var budgetLimitText = budgetProg ? fmtBalanceAmount(budgetProg.limit, budgetProg.currency) : "";
+	var budgetLabel = budgetProg
+		? (budgetProg.over > 0
+			? t("budget.over").replace("%s", budgetLimitText).replace("%s", fmtCost(budgetProg.over))
+			: t("budget.used").replace("%s", budgetLimitText).replace("%d", String(budgetProg.pct)))
+			+ (budgetProg.partial ? "*" : "")
+		: "";
 	return e("section", { className: "dss-kpis", "aria-label": t("tab.overview") },
 		e("div", { className: "dss-kpi cost" },
-			e("div", { className: "dss-kpi-k" }, t("card.cost"), e(InfoTip, { id: "dss-cost-tip", label: t("kpi.costInfo"), text: t("w.estimatedHint") })),
+			e("div", { className: "dss-kpi-k" },
+				t("card.cost"),
+				e(InfoTip, { id: "dss-cost-tip", label: t("kpi.costInfo"), text: t("w.estimatedHint") }),
+				showBudget && !budgetProg ? e(Popover, {
+					label: t("budget.set"),
+					panelLabel: t("budget.title"),
+					action: "budget-edit",
+					buttonClassName: "dss-budget-add",
+					panelClassName: "dss-bal-alert dss-budget-pop",
+					trigger: t("budget.set"),
+					children: function(api) {
+						return e(BudgetForm, { budget: props.budget, onChange: props.onBudgetChange, close: api.close, t: t });
+					}
+				}) : null
+			),
 			e("div", { className: "dss-kpi-v dss-cost" }, e(CostText, { summary: totals.cost, t: t, mark: !(totals.cost.unpricedTokens > 0) })),
-			sub.length ? e("div", { className: "dss-kpi-s" }, sub) : null
+			sub.length ? e("div", { className: "dss-kpi-s" }, sub) : null,
+			budgetProg ? e("div", { className: "dss-budget-wrap" },
+				e(Popover, {
+					label: t("budget.title"),
+					panelLabel: t("budget.title"),
+					action: "budget-edit",
+					buttonClassName: "dss-budget-trigger" + (budgetProg.tone === "ok" ? "" : " is-" + budgetProg.tone),
+					panelClassName: "dss-bal-alert dss-budget-pop",
+					trigger: e(react.Fragment, null,
+						e("span", { className: "dss-budget-head" }, budgetLabel),
+						e("span", {
+							className: "dss-budget-bar" + (budgetProg.tone === "ok" ? "" : " is-" + budgetProg.tone),
+							role: "meter",
+							"aria-valuemin": "0",
+							"aria-valuemax": "100",
+							"aria-valuenow": String(Math.min(100, budgetProg.pct)),
+							"aria-label": t("budget.aria").replace("%d", String(budgetProg.pct))
+						}, e("i", { style: { width: budgetProg.barPct.toFixed(1) + "%" } }))
+					),
+					children: function(api) {
+						return e(BudgetForm, { budget: props.budget, onChange: props.onBudgetChange, close: api.close, t: t });
+					}
+				})
+			) : null
 		),
 		e("div", { className: "dss-kpi" },
 			e("div", { className: "dss-kpi-k" }, t("kpi.tokens")),

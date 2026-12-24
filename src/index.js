@@ -11,6 +11,7 @@ import { join } from "node:path";
 import pricing from "./pricing.cjs";
 import { pricingStore } from "./pricing-store.js";
 import { balanceAlerts } from "./alerts-store.js";
+import { monthlyBudget } from "./budget-store.js";
 import { collectAccounts, providerViews } from "./accounts.js";
 const { summarizeCostsCny, mergeCostSummariesCny } = pricing;
 import { isSupportedProjectionDomainVersion, SLOT_MINUTES, SLOT_MS, STATS_SCHEMA_VERSION, activityIntervals, basename, credentialsService, dshHome, firstString, identityFields, localDayKey, minutesOfDay, nonNegativeNumber, objectRecord, rawIdentity, readJson, readSessionProjcache } from "./host-util.js";
@@ -125,6 +126,7 @@ let StatsService = (() => {
 	let _account_decorators;
 	let _pricing_decorators;
 	let _alerts_decorators;
+	let _budget_decorators;
 	return class StatsService extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
@@ -134,6 +136,7 @@ let StatsService = (() => {
 			_account_decorators = [Remote("account")];
 			_pricing_decorators = [Remote("pricing")];
 			_alerts_decorators = [Remote("alerts")];
+			_budget_decorators = [Remote("budget")];
 			__esDecorate(this, null, _aggregate_decorators, {
 				kind: "method",
 				name: "aggregate",
@@ -173,6 +176,10 @@ let StatsService = (() => {
 			__esDecorate(this, null, _alerts_decorators, {
 				kind: "method", name: "alerts", static: false, private: false,
 				access: { has: obj => "alerts" in obj, get: obj => obj.alerts }, metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _budget_decorators, {
+				kind: "method", name: "budget", static: false, private: false,
+				access: { has: obj => "budget" in obj, get: obj => obj.budget }, metadata: _metadata
 			}, null, _instanceExtraInitializers);
 			if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
 		}
@@ -993,6 +1000,10 @@ let StatsService = (() => {
 
 		async alerts(request = { action: "get" }) {
 			return balanceAlerts(dshHome(this.ctx), request);
+		}
+
+		async budget(request = { action: "get" }) {
+			return monthlyBudget(dshHome(this.ctx), request);
 		}
 
 		async current() {

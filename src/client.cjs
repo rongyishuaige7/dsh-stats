@@ -3,8 +3,10 @@ let primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 let { parsePricingResult, parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult } = require("./rpc-client.js");
 const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, exportFileName, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
 const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
-const { NS, STATS_REMOTE_CONTRIBUTION, alertsRemote, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
+const { NS, STATS_REMOTE_CONTRIBUTION, alertsRemote, budgetRemote, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
 const { createAlertSync } = require("./client-alert-sync.cjs");
+const { createBudgetSync } = require("./client-budget-sync.cjs");
+const { normalizeMonthlyBudget } = require("./monthly-budget.cjs");
 const { balanceGlance, createGlanceStore, glanceView, withTodaySpend } = require("./client-glance.cjs");
 const { LayerContext, createLayerStack, escapeAction, trapTab, useDialogFocus } = require("./client-dialog.cjs");
 const { StatusIndicator, StatusBanner, ExportMenu, PricingDrawer } = require("./client-header.cjs");
@@ -338,6 +340,32 @@ function StatsPanel(props) {
 			onHostLines: setHostAlerts
 		}) : null;
 	}, [alertStore, saveLocalAlerts]);
+	var budgetStore = props.budgetStore;
+	var [localBudget, setLocalBudget] = useState(function() { return normalizeMonthlyBudget(loadPref("monthlyBudget", null)); });
+	var [hostBudget, setHostBudget] = useState(undefined);
+	var monthlyBudget = hostBudget !== undefined ? hostBudget : localBudget;
+	var saveLocalBudget = useCallback(function(next) {
+		var clean = normalizeMonthlyBudget(next);
+		setLocalBudget(clean);
+		if (clean) savePref("monthlyBudget", clean);
+		else removePref("monthlyBudget");
+	}, []);
+	var budgetSync = useMemo(function() {
+		return budgetStore ? createBudgetSync(budgetStore, {
+			readLocal: function() { return normalizeMonthlyBudget(loadPref("monthlyBudget", null)); },
+			saveLocal: saveLocalBudget,
+			clearLocal: function() { setLocalBudget(null); removePref("monthlyBudget"); },
+			onHostBudget: setHostBudget
+		}) : null;
+	}, [budgetStore, saveLocalBudget]);
+	useEffect(function() {
+		if (!isOpen || !budgetSync) return;
+		budgetSync.visit().catch(function() {});
+	}, [isOpen, budgetSync]);
+	var setMonthlyBudget = useCallback(function(next) {
+		if (!budgetSync) { saveLocalBudget(next); return Promise.resolve("local"); }
+		return budgetSync.edit(next, { host: hostBudget, value: monthlyBudget });
+	}, [budgetSync, saveLocalBudget, hostBudget, monthlyBudget]);
 	// Resolves once the line is kept; rejects when the host refused it, for the
 	// alert popover to say so.
 	var setBalanceAlert = useCallback(function(id, value) {
@@ -891,6 +919,8 @@ function StatsPanel(props) {
 								previous: previousSummary,
 								prevDate,
 								monthCompare,
+								budget: monthlyBudget,
+								onBudgetChange: setMonthlyBudget,
 								activeDays,
 								dayMode: effectiveDate != null,
 								pending,
@@ -1017,6 +1047,7 @@ async function apply(ctx) {
 	let providersRemote = null;
 	let pricingRemote = null;
 	let alertStore = null;
+	let budgetStore = null;
 	let remoteError = null;
 	let disposeRemote = () => {};
 	try {
@@ -1032,6 +1063,7 @@ async function apply(ctx) {
 			balanceRemote = (force) => readAccountRemote(childCtx.remote.stats, force);
 			providersRemote = () => readProvidersRemote(childCtx.remote.stats);
 			alertStore = (request) => alertsRemote(childCtx.remote.stats, request);
+			budgetStore = (request) => budgetRemote(childCtx.remote.stats, request);
 			pricingRemote = async (request) => { const result = await childCtx.remote.stats.pricing(request); if (!result.ok) throw result.error || new Error("Price settings unavailable"); return parsePricingResult(result.value); };
 		});
 	} catch (err) {
@@ -1050,7 +1082,7 @@ async function apply(ctx) {
 		name: "shell.overlay",
 		id: "stats-panel",
 		locale: NS,
-		inject: () => ({ hooks: { statsOpen: openStore, balanceGlance: glanceStore }, onClose: () => openStore.close(), onOpenSession, aggregate: aggregateRemote, balance: balanceRemote, providers: providersRemote, pricing: pricingRemote, alertStore, glanceStore, remoteError })
+		inject: () => ({ hooks: { statsOpen: openStore, balanceGlance: glanceStore }, onClose: () => openStore.close(), onOpenSession, aggregate: aggregateRemote, balance: balanceRemote, providers: providersRemote, pricing: pricingRemote, alertStore, budgetStore, glanceStore, remoteError })
 	}, StatsPanel));
 
 	return () => {

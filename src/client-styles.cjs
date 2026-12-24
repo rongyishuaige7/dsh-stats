@@ -423,6 +423,21 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
 .dss-kpi.cost .dss-kpi-v{font-size:var(--dss-fs-2xl);color:var(--dss-cost)}
 .dss-kpi-s{font-size:var(--dss-fs-sm);color:var(--dss-text-3);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .dss-kpi-delta{background:var(--dss-hover);color:var(--dss-text-2);border-radius:6px;padding:1px 7px;font-size:var(--dss-fs-xs);white-space:nowrap}
+.dss-kpi-k>.dss-popover-wrap{margin-left:auto}
+.dss-budget-add{border:0;background:none;padding:1px 5px;border-radius:5px;font-size:var(--dss-fs-xs);color:var(--dss-text-3);cursor:pointer;line-height:1.4;transition:background .12s,color .12s}
+.dss-budget-add:hover{background:var(--dss-hover);color:var(--dss-text)}
+.dss-budget-wrap{margin-top:4px}
+.dss-budget-wrap .dss-popover-wrap{display:block;width:100%}
+.dss-budget-trigger{display:flex;flex-direction:column;gap:4px;width:100%;border:0;background:none;padding:3px 4px;margin:-3px -4px;border-radius:6px;text-align:left;cursor:pointer;transition:background .12s}
+.dss-budget-trigger:hover{background:var(--dss-hover)}
+.dss-budget-head{font-size:var(--dss-fs-xs);color:var(--dss-text-2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dss-budget-trigger.is-warn .dss-budget-head{color:var(--dss-warn);font-weight:600}
+.dss-budget-trigger.is-danger .dss-budget-head{color:var(--dss-danger);font-weight:600}
+.dss-budget-bar{display:block;width:100%;height:4px;border-radius:99px;background:var(--dss-track);overflow:hidden}
+.dss-budget-bar>i{display:block;height:100%;border-radius:99px;background:var(--dss-accent);transition:width .25s ease}
+.dss-budget-bar.is-warn>i{background:var(--dss-warn-fill)}
+.dss-budget-bar.is-danger>i{background:var(--dss-danger)}
+.dss-popover.dss-budget-pop{left:0;right:auto}
 .dss-info-wrap{position:relative;display:inline-flex}
 .dss-info{border:0;background:none;padding:2px;border-radius:5px;color:var(--dss-text-3);display:inline-grid;cursor:pointer}
 .dss-info:hover{color:var(--dss-text)}

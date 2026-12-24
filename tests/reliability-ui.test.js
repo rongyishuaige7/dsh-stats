@@ -16,7 +16,7 @@ test('every strict codec serves both Harness 0.1.5 schema and 0.1.7 create() con
 		expect(codec.create()).toBe(codec.schema);
 		count++;
 	}
-	expect(count).toBe(27);
+	expect(count).toBe(33);
 });
 
 const account = {
