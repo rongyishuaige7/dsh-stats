@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101908,
-  "publishedAt": "2026-12-24T17:50:57.952Z",
+  "version": 2026101909,
+  "publishedAt": "2026-12-24T22:17:13.600Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -29865,7 +29865,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-24T11:01:37.153Z"
+      "effectiveFrom": "2026-12-24T11:01:37.153Z",
+      "effectiveTo": "2026-12-24T22:17:13.600Z"
     },
     {
       "id": "openrouter/moonshotai/kimi-k3:tee@2026-12-24T17:50:57.952Z",
@@ -29929,6 +29930,27 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-24T17:50:57.952Z"
+    },
+    {
+      "id": "openrouter/google/gemma-4-26b-a4b-it@2026-12-24T22:17:13.600Z",
+      "family": "openrouter",
+      "canonical": "google/gemma-4-26b-a4b-it",
+      "aliases": [
+        "google/gemma-4-26b-a4b-it"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-24",
+      "observedFrom": "2026-12-24T22:17:13.600Z",
+      "rates": {
+        "uncached": 0.06375,
+        "output": 0.19125,
+        "cacheRead": 0.031875,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-24T22:17:13.600Z"
     }
   ],
   "fx": [
