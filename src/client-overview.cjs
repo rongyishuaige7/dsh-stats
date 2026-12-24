@@ -6,7 +6,7 @@ const { cacheSavings, costIsPartial, fmtClock, fmtCost, fmtCostSummary, fmtDurat
 const { loadPref, localDayKey, modelNameOnly, savePref } = require("./client-data.cjs");
 const { sessionActiveMs } = require("./client-timeline-model.cjs");
 const { tipProps, tipRows } = require("./client-tip.cjs");
-const { IconChevronDown, IconFilter, IconInfo } = require("./client-icons.cjs");
+const { IconChevronDown, IconFilter, IconInfo, IconCalendar } = require("./client-icons.cjs");
 
 const e = react.createElement;
 const { useState, useEffect, useMemo } = react;
@@ -167,22 +167,127 @@ function OverviewKpis(props) {
 			totals.subagent > 0 ? e("div", { className: "dss-kpi-s" }, e("span", null, t("kpi.subagents").replace("%d", String(totals.subagent)))) : null
 		),
 		e("div", { className: "dss-kpi" },
-			e("div", { className: "dss-kpi-k" }, t("card.llm")),
-			e("div", { className: "dss-kpi-v" }, fmtDuration(totals.llmMs)),
-			e("div", { className: "dss-kpi-s" }, e("span", null, t("w.tool") + " " + fmtDuration(totals.toolMs)))
+			e("div", { className: "dss-kpi-k" }, props.devMs !== undefined ? t("w.duration") : t("card.llm")),
+			e("div", { className: "dss-kpi-v" }, props.devMs !== undefined ? (props.devMs == null ? "—" : fmtDuration(props.devMs)) : fmtDuration(totals.llmMs)),
+			e("div", { className: "dss-kpi-s" }, props.devMs !== undefined
+				? e("span", null, t("th.llm") + " " + fmtDuration(totals.llmMs) + " · " + t("w.tool") + " " + fmtDuration(totals.toolMs))
+				: e("span", null, t("w.tool") + " " + fmtDuration(totals.toolMs)))
 		)
 	);
+}
+
+// Total development time of visible projects, shared by Overview KPI and legacy Strip.
+function visibleDurationMs(durations, hidden) {
+	if (!durations || typeof durations.forEach !== "function") return null;
+	var map = hidden || {}, total = 0;
+	durations.forEach(function(ms, id) {
+		if (!(Object.prototype.hasOwnProperty.call(map, id) && map[id])) total += ms;
+	});
+	return total;
 }
 
 // Development time of the visible projects, the same total the timeline shows.
 // Turns, first token and speed live in the project detail head.
 function OverviewStrip(props) {
-	var t = props.t, hidden = props.hidden || {}, total = 0;
-	(props.durations || new Map()).forEach(function(ms, id) {
-		if (!(Object.prototype.hasOwnProperty.call(hidden, id) && hidden[id])) total += ms;
-	});
+	var t = props.t;
+	var total = visibleDurationMs(props.durations, props.hidden);
 	return e("div", { className: "dss-strip" },
-		e("span", null, t("w.duration") + t("strip.sep"), e("b", null, fmtDuration(total)))
+		e("span", null, t("w.duration") + t("strip.sep"), e("b", null, total == null ? "—" : fmtDuration(total)))
+	);
+}
+
+function calendarMonths(dates) {
+	var out = [];
+	(dates || []).forEach(function(d) {
+		var ym = String(d || "").slice(0, 7);
+		if (/^\d{4}-\d{2}$/.test(ym) && out.indexOf(ym) < 0) out.push(ym);
+	});
+	return out;
+}
+
+function pad2(n) {
+	return n < 10 ? "0" + n : String(n);
+}
+
+function DatePickerContent({ dates, selected, today, t, onSelect, close }) {
+	var availMonths = useMemo(function() { return calendarMonths(dates); }, [dates]);
+	var activeSet = useMemo(function() { return new Set(dates || []); }, [dates]);
+	var initialMonth = selected ? selected.slice(0, 7) : (availMonths.length ? availMonths[availMonths.length - 1] : today.slice(0, 7));
+	var [viewMonth, setViewMonth] = useState(initialMonth);
+	useEffect(function() {
+		if (selected) setViewMonth(selected.slice(0, 7));
+	}, [selected]);
+	var monthIdx = availMonths.indexOf(viewMonth);
+	var parts = viewMonth.split("-").map(Number);
+	var year = parts[0] || 2026, month = parts[1] || 1;
+	var firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+	var leading = (firstDow + 6) % 7;
+	var daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+	var weekdays = t("nav.calWeekdays").split(",");
+	var cells = [];
+	for (var i = 0; i < leading; i++) cells.push(e("span", { key: "pad-" + i, className: "dss-picker-pad", "aria-hidden": "true" }));
+	for (var d = 1; d <= daysInMonth; d++) {
+		(function(dayNum) {
+			var ds = year + "-" + pad2(month) + "-" + pad2(dayNum);
+			var active = activeSet.has(ds);
+			var isSel = ds === selected;
+			var isTod = ds === today;
+			var cls = "dss-picker-day" + (active ? " is-active" : "") + (isSel ? " is-selected" : "") + (isTod ? " is-today" : "");
+			cells.push(e("button", {
+				key: ds,
+				type: "button",
+				className: cls,
+				disabled: !active,
+				"data-pick-date": ds,
+				"aria-pressed": isSel,
+				"data-popover-autofocus": isSel ? true : undefined,
+				onClick: function() { onSelect(ds); close(true); }
+			}, String(dayNum)));
+		})(d);
+	}
+	return e("div", { className: "dss-picker-body" },
+		e("div", { className: "dss-picker-head" },
+			e("strong", null, monthLabel(viewMonth, t)),
+			e("div", { className: "dss-picker-nav" },
+				e("button", {
+					type: "button",
+					className: "dss-picker-nav-btn",
+					disabled: monthIdx <= 0,
+					"aria-label": t("nav.prevMonth"),
+					onClick: function() { if (monthIdx > 0) setViewMonth(availMonths[monthIdx - 1]); }
+				}, "‹"),
+				e("button", {
+					type: "button",
+					className: "dss-picker-nav-btn",
+					disabled: monthIdx < 0 || monthIdx >= availMonths.length - 1,
+					"aria-label": t("nav.nextMonth"),
+					onClick: function() { if (monthIdx >= 0 && monthIdx < availMonths.length - 1) setViewMonth(availMonths[monthIdx + 1]); }
+				}, "›")
+			)
+		),
+		e("div", { className: "dss-picker-wd", "aria-hidden": "true" }, weekdays.map(function(w, idx) { return e("span", { key: idx }, w); })),
+		e("div", { className: "dss-picker-grid" }, cells)
+	);
+}
+
+function MonthPickerContent({ months, selected, t, onSelect, close }) {
+	var list = (months || []).slice().reverse();
+	return e("div", { className: "dss-picker-body" },
+		e("div", { className: "dss-picker-head" }, e("strong", null, t("nav.pickMonth"))),
+		e("div", { className: "dss-picker-months" },
+			list.map(function(ym) {
+				var isSel = ym === selected;
+				return e("button", {
+					key: ym,
+					type: "button",
+					className: "dss-picker-month" + (isSel ? " is-selected" : ""),
+					"data-pick-month": ym,
+					"aria-pressed": isSel,
+					"data-popover-autofocus": isSel ? true : undefined,
+					onClick: function() { onSelect(ym); close(true); }
+				}, monthLabel(ym, t));
+			})
+		)
 	);
 }
 
@@ -224,18 +329,75 @@ function OverviewTools(props) {
 	var toMonth = function() { setNav({ mode: "month", date: date || nav.date, month: date ? date.slice(0, 7) : keepMonth }); };
 	// Only a day being viewed is remembered; 全部 from 按月 or 全部 clears it, as before.
 	var toAll = function() { setNav({ mode: "all", date: date, month: keepMonth }); };
+	var latestDate = dates.length ? dates[dates.length - 1] : null;
+	var latestMonth = months.length ? months[months.length - 1] : null;
 	var rangeNode;
 	if (mode === "day") {
+		var labelNode = e("span", { className: "dss-date-label", "aria-live": "polite" }, label, isToday ? e("span", { className: "dss-today" }, t("nav.today")) : null);
+		var pickerNode = dates.length > 0
+			? e(Popover, {
+				label: t("nav.pickDate"),
+				ariaLabel: false,
+				title: t("nav.pickDate"),
+				action: "date-picker",
+				className: "dss-picker-wrap",
+				buttonClassName: "dss-picker-btn",
+				panelClassName: "dss-picker-pop",
+				trigger: e(react.Fragment, null, e(IconCalendar, { size: 13 }), labelNode)
+			}, function(ctx) {
+				return e(DatePickerContent, {
+					dates: dates,
+					selected: date,
+					today: today,
+					t: t,
+					onSelect: function(ds) { setNav({ mode: "day", date: ds, month: keepMonth }); },
+					close: ctx.close
+				});
+			})
+			: labelNode;
 		rangeNode = e("div", { className: "dss-date-nav" },
 			e("button", { type: "button", className: "dss-tool-btn", "data-action": "date-prev", disabled: index <= 0, "aria-label": t("nav.previous"), title: t("nav.previous"), onClick: function() { move(-1); } }, "‹"),
-			e("span", { className: "dss-date-label", "aria-live": "polite" }, label, isToday ? e("span", { className: "dss-today" }, t("nav.today")) : null),
-			e("button", { type: "button", className: "dss-tool-btn", "data-action": "date-next", disabled: index < 0 || index >= dates.length - 1, "aria-label": t("nav.next"), title: t("nav.next"), onClick: function() { move(1); } }, "›")
+			pickerNode,
+			e("button", { type: "button", className: "dss-tool-btn", "data-action": "date-next", disabled: index < 0 || index >= dates.length - 1, "aria-label": t("nav.next"), title: t("nav.next"), onClick: function() { move(1); } }, "›"),
+			latestDate && date && date !== latestDate ? e("button", {
+				type: "button",
+				className: "dss-jump-today",
+				"data-action": "date-today",
+				onClick: function() { setNav({ mode: "day", date: latestDate, month: keepMonth }); }
+			}, latestDate === today ? t("nav.jumpToday") : t("nav.jumpLatest")) : null
 		);
 	} else if (mode === "month") {
+		var mLabelNode = e("span", { className: "dss-date-label", "aria-live": "polite" }, monthLabel(month, t), isThisMonth ? e("span", { className: "dss-today" }, t("nav.thisMonth")) : null);
+		var mPickerNode = months.length > 0
+			? e(Popover, {
+				label: t("nav.pickMonth"),
+				ariaLabel: false,
+				title: t("nav.pickMonth"),
+				action: "month-picker",
+				className: "dss-picker-wrap",
+				buttonClassName: "dss-picker-btn",
+				panelClassName: "dss-picker-pop",
+				trigger: e(react.Fragment, null, e(IconCalendar, { size: 13 }), mLabelNode)
+			}, function(ctx) {
+				return e(MonthPickerContent, {
+					months: months,
+					selected: month,
+					t: t,
+					onSelect: function(ym) { setNav({ mode: "month", date: nav.date, month: ym }); },
+					close: ctx.close
+				});
+			})
+			: mLabelNode;
 		rangeNode = e("div", { className: "dss-date-nav" },
 			e("button", { type: "button", className: "dss-tool-btn", "data-action": "month-prev", disabled: monthIndex <= 0, "aria-label": t("nav.prevMonth"), title: t("nav.prevMonth"), onClick: function() { moveMonth(-1); } }, "‹"),
-			e("span", { className: "dss-date-label", "aria-live": "polite" }, monthLabel(month, t), isThisMonth ? e("span", { className: "dss-today" }, t("nav.thisMonth")) : null),
-			e("button", { type: "button", className: "dss-tool-btn", "data-action": "month-next", disabled: monthIndex < 0 || monthIndex >= months.length - 1, "aria-label": t("nav.nextMonth"), title: t("nav.nextMonth"), onClick: function() { moveMonth(1); } }, "›")
+			mPickerNode,
+			e("button", { type: "button", className: "dss-tool-btn", "data-action": "month-next", disabled: monthIndex < 0 || monthIndex >= months.length - 1, "aria-label": t("nav.nextMonth"), title: t("nav.nextMonth"), onClick: function() { moveMonth(1); } }, "›"),
+			latestMonth && month && month !== latestMonth ? e("button", {
+				type: "button",
+				className: "dss-jump-today",
+				"data-action": "month-current",
+				onClick: function() { setNav({ mode: "month", date: nav.date, month: latestMonth }); }
+			}, latestMonth === today.slice(0, 7) ? t("nav.jumpThisMonth") : t("nav.jumpLatestMonth")) : null
 		);
 	} else {
 		rangeNode = e("span", { className: "dss-range-label" }, t("nav.rangeFrom").replace("%s", dates.length ? dates[0] : "—"));
@@ -608,4 +770,4 @@ function ProjectTable(props) {
 	);
 }
 
-module.exports = { OverviewTools, OverviewKpis, CacheSaved, monthLabel, OverviewStrip, ProjectFilterMenu, ProjectTable, ProjectSessions, ProjectDetailMeta, pageRows, PageControls, PendingChip, InfoTip, CostText };
+module.exports = { OverviewTools, OverviewKpis, CacheSaved, monthLabel, OverviewStrip, visibleDurationMs, ProjectFilterMenu, ProjectTable, ProjectSessions, ProjectDetailMeta, pageRows, PageControls, PendingChip, InfoTip, CostText };

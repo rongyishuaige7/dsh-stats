@@ -83,4 +83,27 @@ function IconWarning(props) {
 	], props);
 }
 
-module.exports = { IconRefresh, IconDownload, IconChevronDown, IconGear, IconFilter, IconArrow, IconInfo, IconWarning, IconBell };
+function IconCalendar(props) {
+	return icon([
+		e("rect", { key: "box", x: "2.4", y: "3.2", width: "11.2", height: "10.4", rx: "1.6" }),
+		e("path", { key: "pins", d: "M5.4 1.8v2.6M10.6 1.8v2.6" }),
+		e("path", { key: "rule", d: "M2.4 6.6h11.2" })
+	], props);
+}
+
+function IconSearch(props) {
+	return icon([
+		e("circle", { key: "lens", cx: "7.2", cy: "7.2", r: "4.4" }),
+		e("path", { key: "handle", d: "m13.6 13.6-3.1-3.1" })
+	], props);
+}
+
+function IconLayers(props) {
+	return icon([
+		e("path", { key: "top", d: "M8 2.4 13.6 5.4 8 8.4 2.4 5.4z" }),
+		e("path", { key: "mid", d: "M2.4 8.4 8 11.4l5.6-3" }),
+		e("path", { key: "bot", d: "M2.4 11.2 8 14.2l5.6-3" })
+	], props);
+}
+
+module.exports = { IconRefresh, IconDownload, IconChevronDown, IconGear, IconFilter, IconArrow, IconInfo, IconWarning, IconBell, IconCalendar, IconSearch, IconLayers };

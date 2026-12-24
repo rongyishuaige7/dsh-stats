@@ -12,7 +12,7 @@ const { BalanceView } = require("./client-balance.cjs");
 const { balanceHeaderState, normalizeBalanceAlerts } = require("./client-balance-model.cjs");
 const { IconRefresh, IconGear } = require("./client-icons.cjs");
 const { overviewTotals, previousActiveDate, activityMonths, monthComparison, cnyAmount, costDelta, costShares, activeDayCount, tokenDates, sortProjects, defaultSortDir, pendingFocus, compareProjectCost, missingModels, createSingleFlight } = require("./client-overview-model.cjs");
-const { OverviewTools, OverviewKpis, OverviewStrip, ProjectTable, pageRows } = require("./client-overview.cjs");
+const { OverviewTools, OverviewKpis, OverviewStrip, visibleDurationMs, ProjectTable, pageRows } = require("./client-overview.cjs");
 const { TIMELINE_PREF_DEFAULTS, normalizeTimelinePrefs, projectDurations } = require("./client-timeline-model.cjs");
 const { TRENDS_PREF_DEFAULTS, normalizeTrendsPrefs } = require("./client-trends-model.cjs");
 const { TimelineView } = require("./client-timeline.cjs");
@@ -217,8 +217,41 @@ function autoRefreshScheduler(refresh, doc, now) {
 	};
 }
 
+function isEditableTarget(target) {
+	if (!target || typeof target !== "object") return false;
+	var tag = String(target.tagName || "").toUpperCase();
+	if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+	if (target.isContentEditable === true) return true;
+	return false;
+}
+
+// Single-key panel shortcuts active when no layer/drawer is open and focus is not in an input.
+function panelShortcutAction(ev, ctx) {
+	if (!ev || ev.ctrlKey || ev.metaKey || ev.altKey || ev.defaultPrevented) return null;
+	if (!ctx || ctx.layerSize > 0 || ctx.drawerOpen) return null;
+	if (isEditableTarget(ev.target)) return null;
+	var key = ev.key;
+	if (key === "1" || key === "2" || key === "3" || key === "4") {
+		return { kind: "tab", tab: TAB_NAMES[Number(key) - 1] };
+	}
+	if (key === "[" || key === "]") {
+		if (ctx.tab !== "overview" && ctx.tab !== "timeline") return null;
+		return { kind: "step", delta: key === "[" ? -1 : 1 };
+	}
+	if (key === "t" || key === "T") {
+		if (ctx.tab !== "overview" && ctx.tab !== "timeline") return null;
+		return { kind: "today" };
+	}
+	if (key === "r" || key === "R") {
+		return ctx.refreshing ? null : { kind: "refresh" };
+	}
+	return null;
+}
+
 function StatsPanel(props) {
 	var open = props.useStatsOpen((o) => o);
+	var useBalanceGlance = props.useBalanceGlance || function() { return null; };
+	var panelGlance = useBalanceGlance((g) => g);
 	var isOpen = !!(open && open.open);
 	var panelRef = useRef(null);
 	var layerStackRef = useRef(null);
@@ -612,11 +645,35 @@ function StatsPanel(props) {
 			return;
 		}
 		var action = escapeAction(ev, layerStack.size);
-		if (action === "ignore") return;
+		if (action !== "ignore") {
+			ev.preventDefault();
+			ev.stopPropagation();
+			if (action === "pop") layerStack.pop();
+			else dismiss();
+			return;
+		}
+		var shortcut = panelShortcutAction(ev, { layerSize: layerStack.size, drawerOpen: drawer.open, tab: tab, refreshing: isRefreshing });
+		if (!shortcut) return;
 		ev.preventDefault();
 		ev.stopPropagation();
-		if (action === "pop") layerStack.pop();
-		else dismiss();
+		if (shortcut.kind === "tab") {
+			activateTab(shortcut.tab);
+		} else if (shortcut.kind === "refresh") {
+			refreshCurrent();
+		} else if (shortcut.kind === "step") {
+			var keepMonth = effectiveMonth || nav.month || null;
+			if (navMode === "day" && effectiveDate) {
+				var di = dates.indexOf(effectiveDate) + shortcut.delta;
+				if (di >= 0 && di < dates.length) setNav({ mode: "day", date: dates[di], month: keepMonth });
+			} else if (navMode === "month" && effectiveMonth) {
+				var mi = months.indexOf(effectiveMonth) + shortcut.delta;
+				if (mi >= 0 && mi < months.length) setNav({ mode: "month", date: nav.date, month: months[mi] });
+			}
+		} else if (shortcut.kind === "today") {
+			var km = effectiveMonth || nav.month || null;
+			if (navMode === "day" && dates.length) setNav({ mode: "day", date: dates[dates.length - 1], month: km });
+			else if (navMode === "month" && months.length) setNav({ mode: "month", date: nav.date, month: months[months.length - 1] });
+		}
 	};
 	var onTabListKeyDown = function(ev) {
 		var index = TAB_NAMES.indexOf(focusedTab);
@@ -660,6 +717,7 @@ function StatsPanel(props) {
 					},
 						TAB_NAMES.map(function(name) {
 							var selected = tab === name;
+							var balDot = name === "balance" && panelGlance && panelGlance.tone !== "ok" ? panelGlance.tone : null;
 							return e("button", {
 								key: name,
 								type: "button",
@@ -667,6 +725,7 @@ function StatsPanel(props) {
 								id: "dss-tab-" + name,
 								"aria-selected": selected,
 								"aria-controls": "dss-tabpanel",
+								"aria-label": balDot ? t("tab.balanceAttention") : undefined,
 								tabIndex: focusedTab === name ? 0 : -1,
 								className: selected ? "on" : "",
 								onClick: function(ev) {
@@ -680,7 +739,7 @@ function StatsPanel(props) {
 									activateTab(name);
 									if (ev.currentTarget && typeof ev.currentTarget.focus === "function") ev.currentTarget.focus();
 								}
-							}, t("tab." + name));
+							}, t("tab." + name), balDot ? e("i", { className: "dss-tab-dot is-" + balDot, "aria-hidden": "true" }) : null);
 						})
 					),
 					e("div", { className: "dss-head-actions" },
@@ -758,6 +817,7 @@ function StatsPanel(props) {
 						tab === "overview" ? e(Fragment, null,
 							visibleProjects.length ? e(OverviewKpis, {
 								totals,
+								devMs: visibleDurationMs(timelineDurations, hidden),
 								previous: previousSummary,
 								prevDate,
 								monthCompare,
@@ -768,7 +828,6 @@ function StatsPanel(props) {
 								onPending: openPricing,
 								t
 							}) : null,
-							visibleProjects.length ? e(OverviewStrip, { durations: timelineDurations, hidden, t }) : null,
 							activityOnly ? e("div", { className: "dss-activity-only", role: "status" },
 								e("span", null, t(effectiveMonth ? "overview.activityOnlyMonth" : "overview.activityOnly")),
 								e("button", {
@@ -919,7 +978,7 @@ async function apply(ctx) {
 		name: "shell.overlay",
 		id: "stats-panel",
 		locale: NS,
-		inject: () => ({ hooks: { statsOpen: openStore }, onClose: () => openStore.close(), onOpenSession, aggregate: aggregateRemote, balance: balanceRemote, providers: providersRemote, pricing: pricingRemote, alertStore, glanceStore, remoteError })
+		inject: () => ({ hooks: { statsOpen: openStore, balanceGlance: glanceStore }, onClose: () => openStore.close(), onOpenSession, aggregate: aggregateRemote, balance: balanceRemote, providers: providersRemote, pricing: pricingRemote, alertStore, glanceStore, remoteError })
 	}, StatsPanel));
 
 	return () => {
@@ -944,5 +1003,5 @@ module.exports.__test = {
 	costOf, usageCost, sessionCost, identityForUsage, fmtN, fmtTokens, fmtCost, fmtDuration, fmtTps, fmtSharePct,
 	applyDate, applyRange, activityDates, fmtDateCN, buildTimeline, aggregate, projectionIdentityOf, projectionSlotUsageOf, enrichSessionProjection, parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult, hasTokenUsage,
 	sessionCostSummary, projectCostSummary, compareProjectCost, fmtCostSummary, modelNameOnly, modelDisplayName, projectCsvTable, csvField, sessionExportUsages,
-	subagentAddressFor, openStatsSession, projectColorIndexes, projectColorIndex, pageRows, escapeAction, autoRefreshScheduler, AUTO_REFRESH_MS, requestStartState
+	subagentAddressFor, openStatsSession, projectColorIndexes, projectColorIndex, pageRows, escapeAction, panelShortcutAction, autoRefreshScheduler, AUTO_REFRESH_MS, requestStartState
 };

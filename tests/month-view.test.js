@@ -109,7 +109,8 @@ test('OverviewTools shows 按日 / 按月 / 全部 and the month navigation', ()
 
 		const first = renderToStaticMarkup(tools({ mode: 'month', date: null, month: '2026-09' }, { effectiveMonth: '2026-09' }));
 		expect(text(first)).toContain('2026年9月');
-		expect(first).not.toContain('本月');
+		expect(first).not.toContain('class="dss-today"');
+		expect(first).toContain('data-action="month-current"');
 		expect(first).toMatch(/data-action="month-prev" disabled=""/);
 	});
 });
