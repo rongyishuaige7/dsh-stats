@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101911,
-  "publishedAt": "2026-12-25T09:39:15.217Z",
+  "version": 2026101912,
+  "publishedAt": "2026-12-25T16:55:49.492Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -30105,6 +30105,26 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-25T09:39:15.217Z"
+    },
+    {
+      "id": "openrouter/moonshotai/kimi-k3.2-flash@2026-12-25T16:55:49.492Z",
+      "family": "openrouter",
+      "canonical": "moonshotai/kimi-k3.2-flash",
+      "aliases": [
+        "moonshotai/kimi-k3.2-flash"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-25",
+      "observedFrom": "2026-12-25T16:55:49.492Z",
+      "rates": {
+        "uncached": 0.3,
+        "output": 1.2,
+        "cacheRead": 0.006,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
     }
   ],
   "fx": [
