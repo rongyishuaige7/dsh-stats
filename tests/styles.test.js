@@ -217,6 +217,12 @@ test('trends only scrolls inside the bounded model breakdown card', () => {
 	expect(stickyHead.declarations).toContain('top:0');
 });
 
+test('two-child KPI cards vertically center the primary value instead of pinning it to the bottom', () => {
+	const kpiValLast = parsed.find(rule => rule.selector === '.dss-kpi-v:last-child');
+	expect(kpiValLast).toBeTruthy();
+	expect(kpiValLast.declarations).toContain('margin:auto 0');
+});
+
 test('pricing drawer is 560px wide with one body scroll container', () => {
 	const drawer = parsed.find(rule => rule.selector === '.dss-drawer');
 	expect(drawer.declarations).toContain('width:min(560px,100%)');

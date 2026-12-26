@@ -427,6 +427,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
 .dss-kpi.cost{background:linear-gradient(180deg,var(--dss-layer),var(--dss-panel));border-radius:13px 0 0 13px}
 .dss-kpi-k{font-size:var(--dss-fs-sm);color:var(--dss-text-2);display:flex;align-items:center;gap:4px}
 .dss-kpi-v{font-size:var(--dss-fs-xl);font-weight:650;line-height:1.2;letter-spacing:-.01em;white-space:nowrap}
+.dss-kpi-v:last-child{margin:auto 0}
 .dss-kpi.cost .dss-kpi-v{font-size:var(--dss-fs-2xl);color:var(--dss-cost)}
 .dss-kpi-s{font-size:var(--dss-fs-sm);color:var(--dss-text-3);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .dss-kpi-delta{background:var(--dss-hover);color:var(--dss-text-2);border-radius:6px;padding:1px 7px;font-size:var(--dss-fs-xs);white-space:nowrap}
