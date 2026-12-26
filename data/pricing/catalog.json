@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101916,
-  "publishedAt": "2026-12-26T14:31:39.777Z",
+  "version": 2026101917,
+  "publishedAt": "2026-12-26T19:11:35.979Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -28667,7 +28667,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2026-12-26T19:11:35.979Z"
     },
     {
       "id": "openrouter/moonshotai/kimi-k3.1-pro@2026-12-21T17:39:44.254Z",
@@ -28709,7 +28710,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2026-12-26T19:11:35.979Z"
     },
     {
       "id": "openrouter/~z-ai/glm-latest:tee@2026-12-21T17:39:44.254Z",
@@ -30387,6 +30389,128 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-26T14:31:39.777Z"
+    },
+    {
+      "id": "openrouter/~moonshotai/kimi-pro-latest:tee@2026-12-26T19:11:35.979Z",
+      "family": "openrouter",
+      "canonical": "~moonshotai/kimi-pro-latest:tee",
+      "aliases": [
+        "~moonshotai/kimi-pro-latest:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-26",
+      "observedFrom": "2026-12-26T19:11:35.979Z",
+      "rates": {
+        "uncached": 2,
+        "output": 10,
+        "cacheRead": 0.19999999999999998,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-26T19:11:35.979Z"
+    },
+    {
+      "id": "openrouter/moonshotai/kimi-k3.1-pro:tee@2026-12-26T19:11:35.979Z",
+      "family": "openrouter",
+      "canonical": "moonshotai/kimi-k3.1-pro:tee",
+      "aliases": [
+        "moonshotai/kimi-k3.1-pro:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-26",
+      "observedFrom": "2026-12-26T19:11:35.979Z",
+      "rates": {
+        "uncached": 2,
+        "output": 10,
+        "cacheRead": 0.19999999999999998,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-26T19:11:35.979Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3-coder-next:tee@2026-12-26T19:11:35.979Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3-coder-next:tee",
+      "aliases": [
+        "qwen/qwen3-coder-next:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-26",
+      "observedFrom": "2026-12-26T19:11:35.979Z",
+      "rates": {
+        "uncached": 0.11,
+        "output": 0.7999999999999999,
+        "cacheRead": 0.0495,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
+    },
+    {
+      "id": "openrouter/qwen/qwen3-vl-30b-a3b-instruct:tee@2026-12-26T19:11:35.979Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3-vl-30b-a3b-instruct:tee",
+      "aliases": [
+        "qwen/qwen3-vl-30b-a3b-instruct:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-26",
+      "observedFrom": "2026-12-26T19:11:35.979Z",
+      "rates": {
+        "uncached": 0.16999999999999998,
+        "output": 0.65,
+        "cacheRead": 0.08499999999999999,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
+    },
+    {
+      "id": "openrouter/qwen/qwen3-30b-a3b-instruct-2507:tee@2026-12-26T19:11:35.979Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3-30b-a3b-instruct-2507:tee",
+      "aliases": [
+        "qwen/qwen3-30b-a3b-instruct-2507:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-26",
+      "observedFrom": "2026-12-26T19:11:35.979Z",
+      "rates": {
+        "uncached": 0.09999999999999999,
+        "output": 0.32,
+        "cacheRead": 0.049999999999999996,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
+    },
+    {
+      "id": "openrouter/mistralai/mistral-nemo:tee@2026-12-26T19:11:35.979Z",
+      "family": "openrouter",
+      "canonical": "mistralai/mistral-nemo:tee",
+      "aliases": [
+        "mistralai/mistral-nemo:tee"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-26",
+      "observedFrom": "2026-12-26T19:11:35.979Z",
+      "rates": {
+        "uncached": 0.03,
+        "output": 0.03,
+        "cacheRead": 0.015,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true
     }
   ],
   "fx": [
