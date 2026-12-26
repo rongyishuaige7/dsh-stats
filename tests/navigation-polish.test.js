@@ -101,3 +101,35 @@ test('ModelList places search input and scope toggle inside compact filterbar', 
 	}));
 	expect(html).toContain('class="dss-price-filterbar"');
 });
+
+test('StatsPanel portals overlay via useDocumentPortal when open and falls back cleanly', () => {
+	const { StatsPanel } = __test;
+	const baseProps = {
+		useStatsOpen: sel => sel({ open: true }),
+		useBalanceGlance: sel => sel(null),
+		useSessions: sel => sel({ items: [] }),
+		useWorkspaces: sel => sel({ items: [] }),
+		onClose() {},
+		t: tZh
+	};
+	const Portal = ({ children }) => React.createElement('div', { 'data-test-portal': '1' }, children);
+	let portalCalls = 0;
+	const withPortal = renderToStaticMarkup(React.createElement(StatsPanel, {
+		...baseProps,
+		useDocumentPortal: () => { portalCalls++; return Portal; }
+	}));
+	expect(portalCalls).toBe(1);
+	expect(withPortal).toContain('data-test-portal="1"');
+	expect(withPortal).toContain('class="dss-overlay"');
+
+	const closedHtml = renderToStaticMarkup(React.createElement(StatsPanel, {
+		...baseProps,
+		useStatsOpen: sel => sel({ open: false }),
+		useDocumentPortal: () => Portal
+	}));
+	expect(closedHtml).toBe('');
+
+	const withoutPortal = renderToStaticMarkup(React.createElement(StatsPanel, baseProps));
+	expect(withoutPortal).not.toContain('data-test-portal');
+	expect(withoutPortal).toContain('class="dss-overlay"');
+});

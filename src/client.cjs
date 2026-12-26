@@ -276,6 +276,9 @@ function StatsPanel(props) {
 	var open = props.useStatsOpen((o) => o);
 	var useBalanceGlance = props.useBalanceGlance || function() { return null; };
 	var panelGlance = useBalanceGlance((g) => g);
+	// Mount beside #root on DSH hosts that publish useDocumentPortal() so the
+	// modal clears Electron macOS data-window-drag rows and .overlayLayer's z-index.
+	var Portal = typeof props.useDocumentPortal === "function" ? props.useDocumentPortal() : null;
 	var isOpen = !!(open && open.open);
 	var panelRef = useRef(null);
 	var layerStackRef = useRef(null);
@@ -779,7 +782,7 @@ function StatsPanel(props) {
 		setFocusedTab(name);
 	};
 
-	return e(LayerContext.Provider, { value: layerStack },
+	var content = e(LayerContext.Provider, { value: layerStack },
 		e("div", { className: "dss-overlay", onClick: (ev) => { if (ev.target === ev.currentTarget) dismiss(); } },
 			e("div", {
 				className: "dss-panel",
@@ -1008,6 +1011,7 @@ function StatsPanel(props) {
 			)
 		)
 	);
+	return Portal ? e(Portal, null, content) : content;
 }
 
 const { zh, en } = require("./client-locale.cjs");
@@ -1100,7 +1104,7 @@ async function apply(ctx) {
 module.exports = { apply, inject };
 // 测试钩子：暴露纯函数供 vitest 直接验证真实实现（生产运行不读取）
 module.exports.__test = {
-	StatsTrigger, StatusIndicator, StatusBanner, BalanceView, readAccountRemote, STATS_REMOTE_CONTRIBUTION, IconDataOutline16, IconCloseOutline16,
+	StatsTrigger, StatsPanel, StatusIndicator, StatusBanner, BalanceView, readAccountRemote, STATS_REMOTE_CONTRIBUTION, IconDataOutline16, IconCloseOutline16,
 	overviewTotals, previousActiveDate, cnyAmount, costDelta, costShares, activeDayCount, sortProjects, defaultSortDir, pendingFocus, missingModels,
 	localDayKey, emptyBucket, addBucket, sessionDayTokens,
 	monthlyFromDays, weeklyFromDays, modelAgg, streakAndActive,

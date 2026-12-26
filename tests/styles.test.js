@@ -215,3 +215,18 @@ test('pricing footer stays in layout and never overlays the body', () => {
 	expect(commit.declarations).toContain('flex:none');
 	expect(commit.declarations).not.toContain('position:absolute');
 });
+
+test('overlay and panel opt out of Electron window drag and respect desktop top inset', () => {
+	expect(css).toContain('--dss-overlay-top: max(6vh, var(--dsh-frame-overlay-top, 6vh))');
+	const overlay = parsed.find(rule => rule.selector === '.dss-overlay');
+	expect(overlay.declarations).toContain('padding:var(--dss-overlay-top) 3vw 4vh');
+	expect(overlay.declarations).toContain('-webkit-app-region:no-drag');
+	expect(overlay.declarations).toContain('app-region:no-drag');
+	const panelRules = parsed
+		.filter(rule => rule.selector.replace(/\/\*[\s\S]*?\*\//g, '').trim() === '.dss-panel')
+		.map(r => r.declarations)
+		.join(';');
+	expect(panelRules).toContain('-webkit-app-region:no-drag');
+	expect(panelRules).toContain('app-region:no-drag');
+	expect(panelRules).toContain('calc(100dvh - var(--dss-overlay-top) - 4vh)');
+});
