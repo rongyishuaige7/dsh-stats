@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101915,
-  "publishedAt": "2026-12-26T07:55:13.375Z",
+  "version": 2026101916,
+  "publishedAt": "2026-12-26T14:31:39.777Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -30045,7 +30045,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-25T09:39:15.217Z"
+      "effectiveFrom": "2026-12-25T09:39:15.217Z",
+      "effectiveTo": "2026-12-26T14:31:39.777Z"
     },
     {
       "id": "openrouter/~deepseek/deepseek-pro-latest@2026-12-25T09:39:15.217Z",
@@ -30365,6 +30366,27 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-26T07:55:13.375Z"
+    },
+    {
+      "id": "openrouter/amazon/ergo-1.0:batch@2026-12-26T14:31:39.777Z",
+      "family": "openrouter",
+      "canonical": "amazon/ergo-1.0:batch",
+      "aliases": [
+        "amazon/ergo-1.0:batch"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-26",
+      "observedFrom": "2026-12-26T14:31:39.777Z",
+      "rates": {
+        "uncached": 0.5,
+        "output": 1.286,
+        "cacheRead": 0.015,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-26T14:31:39.777Z"
     }
   ],
   "fx": [
