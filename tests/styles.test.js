@@ -98,6 +98,27 @@ test('hover tooltip cards use matching light/dark surface tokens instead of inve
 	expect(rowVal.declarations).toContain('text-align:right');
 });
 
+test('token chart uses deeper blue for cache hit and lighter blue for uncached input in both themes', () => {
+	const luminance = (hex) => {
+		const n = parseInt(hex.slice(1), 16);
+		const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+			const s = v / 255;
+			return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+		});
+		return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+	};
+	const readHex = (decl, name) => decl.match(new RegExp(name + ':\\s*(#[0-9a-fA-F]{6})'))?.[1];
+	const darkTokens = parsed.find(rule => rule.selector.includes(':where(.dss-overlay'));
+	const lightTokens = parsed.find(rule => rule.selector.includes('body:not([data-ds-dark-theme])'));
+	for (const block of [darkTokens, lightTokens]) {
+		const cacheHex = readHex(block.declarations, '--dss-chart-cache');
+		const uncachedHex = readHex(block.declarations, '--dss-chart-input');
+		expect(cacheHex).toBeTruthy();
+		expect(uncachedHex).toBeTruthy();
+		expect(luminance(cacheHex)).toBeLessThan(luminance(uncachedHex));
+	}
+});
+
 test('every referenced --dss-* token is defined', () => {
 	const defined = new Set([...css.matchAll(/--dss-([a-z0-9-]+)\s*:/g)].map(match => match[1]));
 	const referenced = new Set([...css.matchAll(/var\(--dss-([a-z0-9-]+)/g)].map(match => match[1]));

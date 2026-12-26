@@ -59,9 +59,9 @@ const css = `
   --dss-track: rgba(148,163,184,.2);
   --dss-scroll: rgba(166,173,187,.28);
   --dss-scroll-hover: rgba(166,173,187,.5);
-  --dss-chart-input: #4f8cff;
+  --dss-chart-input: #9ec2ff;
   --dss-chart-output: #ffd43b;
-  --dss-chart-cache: #2e4a7e;
+  --dss-chart-cache: #4f8cff;
   --dss-tl-grid: #1c212a;
   --dss-tl-grid-major: #272d38;
   --dss-tl-cell: #232933;
@@ -129,7 +129,8 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
   --dss-tl-cell: #e8ebf0;
   --dss-tl-bar-cost: #e07b39;
   --dss-tl-bar-token: #5b8def;
-  --dss-chart-cache: #bfd1f8;
+  --dss-chart-input: #bfd1f8;
+  --dss-chart-cache: #4f8cff;
   --dss-input: var(--dsw-alias-bg-layer-1, #ffffff);
   --dss-tip-bg: var(--dsw-alias-bg-layer-1, #ffffff);
   --dss-shadow-pop: 0 8px 24px rgba(15,23,42,.12), 0 1px 3px rgba(15,23,42,.08);
