@@ -3,6 +3,7 @@ const react = require("react");
 const primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 const { fmtClock, fmtSyncClock } = require("./client-format.cjs");
 const { MenuButton, MenuItem, useLayer, trapTab } = require("./client-dialog.cjs");
+const { suppressNextFocusTip } = require("./client-tip.cjs");
 const { PricingPanel, PricingErrorBoundary } = require("./pricing-panel.cjs");
 const { IconDownload, IconChevronDown, IconInfo, IconWarning } = require("./client-icons.cjs");
 
@@ -123,7 +124,10 @@ function PricingDrawer({ open, focusModel, opener, gear, rootRef, onClose, remot
 			var body = typeof document !== "undefined" ? document.body : null;
 			var next = opener && opener !== body && opener.isConnected ? opener : gear;
 			if ((!next || !next.isConnected || typeof next.focus !== "function") && typeof document !== "undefined" && typeof document.querySelector === "function") next = document.querySelector(".dss-trigger");
-			if (next && next.isConnected && typeof next.focus === "function") next.focus();
+			if (next && next.isConnected && typeof next.focus === "function") {
+				if (typeof suppressNextFocusTip === "function") suppressNextFocusTip(next);
+				next.focus();
+			}
 		};
 	}, [open, opener, gear]);
 	if (!open) return null;

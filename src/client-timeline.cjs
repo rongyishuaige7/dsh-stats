@@ -22,7 +22,7 @@ const {
 } = require("./client-timeline-model.cjs");
 const { CostText, InfoTip, PageControls, pageRows } = require("./client-overview.cjs");
 const { useLayer } = require("./client-dialog.cjs");
-const { tipRows, tipProps, showTipRaw, hideTip } = require("./client-tip.cjs");
+const { tipRows, tipProps, showTipRaw, hideTip, suppressNextFocusTip } = require("./client-tip.cjs");
 const { IconChevronDown } = require("./client-icons.cjs");
 
 function clock(slot) {
@@ -155,8 +155,10 @@ function TimelineDay(props) {
 		setPop(null);
 		if (!restoreFocus) return;
 		setTimeout(function() {
-			if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus();
-			else if (dayRef.current) dayRef.current.focus();
+			if (opener && opener.isConnected && typeof opener.focus === "function") {
+				if (typeof suppressNextFocusTip === "function") suppressNextFocusTip(opener);
+				opener.focus();
+			} else if (dayRef.current) dayRef.current.focus();
 		}, 0);
 	}, []);
 

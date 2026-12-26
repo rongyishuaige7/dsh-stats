@@ -5,6 +5,7 @@
 // restored only for user-initiated dismissals (Escape, close button, scrim),
 // never when a session opens and the host takes over.
 const react = require("react");
+const { suppressNextFocusTip } = require("./client-tip.cjs");
 const e = react.createElement;
 
 const FOCUSABLE = "button, [href], input, select, textarea, summary, [tabindex]:not([tabindex='-1'])";
@@ -141,11 +142,15 @@ function useDialogFocus(panelRef, open) {
 			restoreRef.current = false;
 			var opener = openerRef.current;
 			if (opener && opener !== document.body && opener.isConnected && typeof opener.focus === "function") {
+				if (typeof suppressNextFocusTip === "function") suppressNextFocusTip(opener);
 				opener.focus();
 				return;
 			}
 			var trigger = document.querySelector(".dss-trigger");
-			if (trigger) trigger.focus();
+			if (trigger) {
+				if (typeof suppressNextFocusTip === "function") suppressNextFocusTip(trigger);
+				trigger.focus();
+			}
 		};
 	}, [open, panelRef]);
 	return react.useCallback(function() { restoreRef.current = true; }, []);
@@ -166,7 +171,10 @@ function MenuButton(props) {
 
 	var closeMenu = react.useCallback(function(restoreFocus) {
 		setOpen(false);
-		if (restoreFocus && buttonRef.current) buttonRef.current.focus();
+		if (restoreFocus && buttonRef.current) {
+			if (typeof suppressNextFocusTip === "function") suppressNextFocusTip(buttonRef.current);
+			buttonRef.current.focus();
+		}
 	}, []);
 	useLayer(open, function() { closeMenu(true); });
 
@@ -274,7 +282,10 @@ function Popover(props) {
 	var panelRef = react.useRef(null);
 	var closePopover = react.useCallback(function(restoreFocus) {
 		setOpen(false);
-		if (restoreFocus && buttonRef.current) buttonRef.current.focus();
+		if (restoreFocus && buttonRef.current) {
+			if (typeof suppressNextFocusTip === "function") suppressNextFocusTip(buttonRef.current);
+			buttonRef.current.focus();
+		}
 	}, []);
 	var upState = react.useState(false);
 	var up = upState[0], setUp = upState[1];

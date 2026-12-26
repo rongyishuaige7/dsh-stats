@@ -30,6 +30,7 @@ var useRef = react.useRef;
 var useCallback = react.useCallback;
 var Fragment = react.Fragment;
 var TAB_NAMES = ["overview", "timeline", "trends", "balance"];
+var TRIGGER_TIP_DELAY_MS = 400;
 // Harness 0.1.7 primitives dropped the size-suffixed icons; Regular takes the same size prop.
 var IconDataOutline16 = primitives.IconDataOutline16 || primitives.IconDataOutlineRegular;
 var IconCloseOutline16 = primitives.IconCloseOutline16 || primitives.IconCloseOutlineRegular;
@@ -60,6 +61,17 @@ function StatsTrigger(props) {
 	var useBalanceGlance = props.useBalanceGlance || function() { return null; };
 	var open = useStatsOpen((o) => o);
 	var glance = useBalanceGlance((g) => g);
+	var isOpen = !!(open && open.open);
+	var isOpenRef = useRef(isOpen);
+	isOpenRef.current = isOpen;
+	useEffect(function() {
+		hideTip();
+		return function() { hideTip(); };
+	}, [isOpen]);
+	var hasGlance = !!glance;
+	useEffect(function() {
+		if (!hasGlance && !isOpen) hideTip();
+	}, [hasGlance, isOpen]);
 	var dot = glance && glance.tone !== "ok" ? glance.tone : null;
 	var tip = useMemo(function() {
 		if (!glance) return null;
@@ -73,6 +85,9 @@ function StatsTrigger(props) {
 				cache = { minute: minute, html: tipRows(view.title, view.rows) };
 			}
 			return cache.html;
+		}, {
+			delayMs: TRIGGER_TIP_DELAY_MS,
+			isDisabled: function() { return isOpenRef.current; }
 		});
 	}, [glance, t, wide]);
 	var label = dot ? t("glance.attention") : t("trigger");
@@ -83,7 +98,7 @@ function StatsTrigger(props) {
 		title: tip ? undefined : t("trigger"),
 		"aria-label": label,
 		"aria-haspopup": "dialog",
-		"aria-expanded": !!(open && open.open)
+		"aria-expanded": isOpen
 	}, tip),
 		e("span", { className: "dss-trigger-icon" },
 			e(IconDataOutline16, { size: 16 }),
@@ -1118,6 +1133,7 @@ async function apply(ctx) {
 			console.warn("[dsh-stats] remote.stats 卸载失败:", error);
 		}
 		if (ownedStyle && ownedStyle.isConnected) ownedStyle.remove();
+		hideTip();
 		var tooltip = typeof document !== "undefined" ? document.getElementById("dss-tooltip") : null;
 		if (tooltip) tooltip.remove();
 	};
