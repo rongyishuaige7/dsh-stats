@@ -26,9 +26,12 @@ function officialRevisionKey(revision, header) {
 	if (typeof revision !== "string" || !revision || !objectRecord(header)) return null;
 	return JSON.stringify([revision, header]);
 }
-// Coalesce concurrent full aggregations for the same service instance. This is
-// single-flight only (no TTL): the next call after completion always re-reads.
+// Coalesce concurrent full aggregations for the same service instance, and
+// reuse the completed aggregate snapshot when workspace state, pricing and
+// every session's revision/live watermark are unchanged.
 const aggregateInflight = new WeakMap();
+const aggregateSnapshotCache = new WeakMap();
+const diskCacheHydrated = new WeakMap();
 
 // Keep the RPC payload bounded and stable: diagnostics are grouped by
 // code/session/message, and only the first MAX_WARNINGS details are returned.
@@ -79,6 +82,7 @@ function finalizeWarnings(warnings) {
 	return { warnings: output, unique: actionableFinal };
 }
 import { BALANCE_CACHE_MS, balanceErrorCode, balanceState, fetchDeepSeekBalance, normalizeBalanceInfo, staleBalancePayload, unavailableBalancePayload } from "./host-balance.js";
+import { compactCachedInfo, compactInfoBytes, isRealFileRevision, loadDiskCache, scheduleDiskCacheSave } from "./host-disk-cache.js";
 import { STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, touchOfficialRead } from "./host-sessions.js";
 import { addRaw, emptyRaw, modelUsages, projectionSlotUsage, repriceSnapshot, slotDurations, slotUsages } from "./host-usage.js";
 // ES decorators 运行时（与官方编译产物一致）
@@ -225,6 +229,15 @@ let StatsService = (() => {
 					}
 				});
 			}
+			// Warm the revision cache and aggregate snapshot shortly after host boot
+			// so the first panel open does not block on cold session reads.
+			if (typeof ctx?.effect === "function") ctx.effect(() => {
+				const hasOfficial = !!(contextService(ctx, "sessionPersistence") || contextService(ctx, "sessionQuery") || contextService(ctx, "sessionProjectionCache"));
+				if (!hasOfficial) return;
+				const warm = setTimeout(() => { void this.aggregate().catch(() => {}); }, 2500);
+				warm.unref?.();
+				return () => { clearTimeout(warm); };
+			}, "dsh-stats: startup pre-warm");
 		}
 
 		async aggregate(overridePricing) {
@@ -245,8 +258,30 @@ let StatsService = (() => {
 			const projectionCache = contextService(hostCtx, "sessionProjectionCache");
 			const sessionData = contextService(hostCtx, "sessionData");
 			const readCache = officialReadCache(this);
-			if (!overridePricing) beginSessionScans(readCache);
 			const readServices = [persistence, sessionQuery, sessionProjections, projectionCache, sessionData];
+			if (!overridePricing) beginSessionScans(readCache);
+			// Hydrate the revision-indexed read cache from disk once per host boot
+			// when official persistence is mounted. Only real filesystem stat
+			// revisions are persisted, keeping mock unit tests isolated.
+			if (!overridePricing && persistence && diskCacheHydrated.get(readCache) !== home) {
+				diskCacheHydrated.set(readCache, home);
+				for (const [sessionId, diskEntry] of loadDiskCache(home)) {
+					if (readCache.entries.has(sessionId)) continue;
+					const info = diskEntry.value?.info;
+					const cachedValues = diskEntry.value?.officialValues ?? null;
+					rememberOfficialRead(readCache, sessionId, {
+						revision: diskEntry.revision,
+						metadataKey: diskEntry.metadataKey,
+						services: readServices,
+						cacheOnly: diskEntry.cacheOnly === true,
+						cacheAsOfSeq: diskEntry.cacheAsOfSeq,
+						diskPersistable: true,
+						bytes: compactInfoBytes(info) + (JSON.stringify(cachedValues) || "").length + 512,
+						warnings: diskEntry.warnings.map((row) => ({ ...row })),
+						value: diskEntry.value
+					});
+				}
+			}
 			const officialWorkspaceAvailable = typeof workspaceRegistry?.list === "function";
 			// 0.3.0 removed the cold ladder: a sessionData read open folds the
 			// projections over the stored log instead (see officialSessionSource).
@@ -305,10 +340,36 @@ let StatsService = (() => {
 			const sessionsService = contextService(hostCtx, "sessions");
 			const canUsePersistedRevision = !sessionQuery || typeof sessionsService?.get === "function";
 			let sessionListResolved = false;
+			// When both persistence.list() and sessions.list() exist (DSH 0.3.0),
+			// combine them directly in a single pass instead of letting
+			// sessionQuery.listSessions() scan all project directories and then
+			// calling persistence.list() a second time for revisions.
+			if (persistence && typeof persistence.list === "function" && sessionsService && typeof sessionsService.list === "function") {
+				try {
+					const records = await persistence.list();
+					for (const record of Array.isArray(records) ? records : []) {
+						const header = record?.header || record;
+						if (!header || typeof header.id !== "string") continue;
+						persistedHeadersById.set(header.id, header);
+						if (objectRecord(record) && typeof record.revision === "string" && record.revision && objectRecord(record.header)) {
+							persistedSnapshotsById.set(header.id, record);
+						}
+					}
+					for (const live of sessionsService.list() || []) {
+						if (live?.header && typeof live.header.id === "string") persistedHeadersById.set(live.header.id, live.header);
+					}
+					persistedHeaders = [...persistedHeadersById.values()];
+					sessionListResolved = true;
+				} catch (error) {
+					if (!sessionQuery || typeof sessionQuery.listSessions !== "function") {
+						warnings.push({ code: "OFFICIAL_SESSION_LIST_FAILED", message: error?.message || String(error) });
+					}
+				}
+			}
 			// session-query owns the live-preferred logical corpus and delegates the
-			// persisted listing to the official persistence seam. Prefer it so a
-			// transient backend error cannot be mistaken for an empty workspace.
-			if (sessionQuery && typeof sessionQuery.listSessions === "function") {
+			// persisted listing to the official persistence seam. Prefer it when
+			// sessions.list() is absent or direct listing failed.
+			if (!sessionListResolved && sessionQuery && typeof sessionQuery.listSessions === "function") {
 				try {
 					const records = await sessionQuery.listSessions();
 					persistedHeaders = records.map((record) => record?.header).filter((header) => header && typeof header.id === "string");
@@ -333,7 +394,7 @@ let StatsService = (() => {
 				} catch (error) {
 					warnings.push({ code: "OFFICIAL_SESSION_LIST_FAILED", message: error?.message || String(error) });
 				}
-			} else if (sessionListResolved && canUsePersistedRevision && persistence && typeof persistence.list === "function") {
+			} else if (sessionListResolved && persistedSnapshotsById.size === 0 && canUsePersistedRevision && persistence && typeof persistence.list === "function") {
 				// One batch persistence.list() supplies every cold session's revision
 				// (and JSONL path) in O(N) instead of calling persistence.stat(id)
 				// per session, which rescans every project directory (O(N * P)).
@@ -394,6 +455,8 @@ let StatsService = (() => {
 				if (owners.length > 1) warnings.push({ code: "SESSION_MULTIPLE_WORKSPACES", sessionId, message: `session ${sessionId} belonged to multiple workspaces and was counted only in ${owner.wsId}` });
 			}
 
+			let diskCacheDirty = false;
+			let allSessionsAdmittedToReadCache = true;
 			// 处理一个会话：容错（坏日志不拖垮整体），返回会话记录或 null
 			const processSession = async (sessionId, cwdFallback) => {
 				seen.add(sessionId);
@@ -545,18 +608,32 @@ let StatsService = (() => {
 							title: officialValues.title
 						};
 						if (afterRevision === revision) {
-							rememberOfficialRead(readCache, sessionId, {
+							const computedSlots = info.precomputedSlots ?? slotDurations(info.activityTimes ?? info.times);
+							const computedIntervals = info.precomputedIntervals ?? activityIntervals(info.activityTimes ?? info.times);
+							const compactInfo = compactCachedInfo(info, computedSlots, computedIntervals);
+							const diskPersistable = Boolean(persistedSnapshot && isRealFileRevision(persistedSnapshot.revision));
+							const admitted = rememberOfficialRead(readCache, sessionId, {
 								revision, metadataKey, services: readServices,
 								cacheOnly,
 								cacheAsOfSeq: officialValues?.[PROJECTION_CACHE_AS_OF_SEQ],
-								bytes: sessionInfoBytes(info) + (JSON.stringify(cachedValues) || "").length + 512,
+								diskPersistable,
+								bytes: compactInfoBytes(compactInfo) + (JSON.stringify(cachedValues) || "").length + 512,
 								warnings: readWarnings.map(row => ({ ...row })),
-								value: structuredClone({ info, officialValues: cachedValues, cacheOnly, officialSource: officialSource ? {
+								value: structuredClone({ info: compactInfo, officialValues: cachedValues, cacheOnly, officialSource: officialSource ? {
 									header: officialSource.header, source: officialSource.source, inheritedEventCount: officialSource.inheritedEventCount
 								} : null })
 							});
-							activeCacheEntry = readCache.entries.get(sessionId) || null;
+							if (admitted) {
+								activeCacheEntry = readCache.entries.get(sessionId) || null;
+								if (diskPersistable) diskCacheDirty = true;
+							} else {
+								allSessionsAdmittedToReadCache = false;
+							}
+						} else {
+							allSessionsAdmittedToReadCache = false;
 						}
+					} else {
+						allSessionsAdmittedToReadCache = false;
 					}
 					warnings.push(...readWarnings);
 				}
@@ -759,15 +836,22 @@ let StatsService = (() => {
 				const cachedDerived = activeCacheEntry && derivedKey !== null && activeCacheEntry.derived?.key === derivedKey
 					? activeCacheEntry.derived
 					: null;
-				const perSlotUsage = cachedDerived ? cachedDerived.perSlotUsage
-					: usedProjectionUsage && updatedAt !== null
-						? [projectionSlotUsage(info, projectionUsage, updatedAt, priceEngine)]
-						: slotUsages(info.usages, priceEngine);
+				let rawPerSlot = null;
+				let perSlotUsage;
+				if (cachedDerived) {
+					perSlotUsage = cachedDerived.perSlotUsage;
+				} else if (usedProjectionUsage && updatedAt !== null) {
+					perSlotUsage = [projectionSlotUsage(info, projectionUsage, updatedAt, priceEngine)];
+				} else if (overridePricing) {
+					perSlotUsage = slotUsages(info.usages, priceEngine, { onRaw: (rows) => { rawPerSlot = rows; } });
+				} else {
+					perSlotUsage = slotUsages(info.usages, priceEngine);
+				}
 				const modelUsage = cachedDerived ? cachedDerived.modelUsage : modelUsages(perSlotUsage);
 				const primaryIdentity = rawIdentity(info.providerId, info.model, info.accountType, updatedAt);
 				const sessionCost = cachedDerived ? cachedDerived.sessionCost : summarizeCostsCny(perSlotUsage.map((row) => row.cost));
-				const slots = cachedDerived ? cachedDerived.slots : slotDurations(info.activityTimes ?? info.times);
-				const intervals = cachedDerived ? cachedDerived.intervals : activityIntervals(info.activityTimes ?? info.times);
+				const slots = cachedDerived ? cachedDerived.slots : (info.precomputedSlots ?? slotDurations(info.activityTimes ?? info.times));
+				const intervals = cachedDerived ? cachedDerived.intervals : (info.precomputedIntervals ?? activityIntervals(info.activityTimes ?? info.times));
 				if (activeCacheEntry && derivedKey !== null && !cachedDerived) {
 					activeCacheEntry.derived = { key: derivedKey, perSlotUsage, modelUsage, sessionCost, slots, intervals };
 				}
@@ -796,6 +880,7 @@ let StatsService = (() => {
 					cwd
 				};
 				Object.defineProperty(session, "_intervals", { value: intervals, enumerable: false });
+				if (rawPerSlot) Object.defineProperty(session, "_rawSlotUsage", { value: rawPerSlot, enumerable: false });
 				return session;
 			};
 				const processTasks = async (tasks, limit = SESSION_PROCESS_CONCURRENCY) => {
@@ -834,6 +919,54 @@ let StatsService = (() => {
 					seen.add(sessionId);
 					tasks.push({ sessionId, cwdFallback: null });
 				}
+
+				// When every session has a verified persisted revision (or live seq)
+				// and pricing/workspaces/archived state match the previous completed
+				// snapshot, skip re-processing all sessions and return immediately.
+				let snapshotSignature = null;
+				if (!overridePricing && warnings.length === 0 && canUsePersistedRevision && tasks.length > 0 && persistedSnapshotsById.size > 0) {
+					let cacheable = true;
+					const taskRevisions = new Array(tasks.length);
+					for (let i = 0; i < tasks.length; i++) {
+						const id = tasks[i].sessionId;
+						let live;
+						try { live = sessionsService?.get?.(id); } catch { cacheable = false; break; }
+						if (live) {
+							if (!Number.isSafeInteger(live.seq)) { cacheable = false; break; }
+							taskRevisions[i] = `L:${id}:${live.seq}:${live.header?.updatedAt ?? ""}`;
+						} else {
+							const snap = persistedSnapshotsById.get(id);
+							const rev = snap ? officialRevisionKey(snap.revision, snap.header) : null;
+							if (!rev) { cacheable = false; break; }
+							const metaKey = JSON.stringify([projectionDomainVersion, sessionsTable[id]?.identity]);
+							taskRevisions[i] = `P:${id}:${rev}:${metaKey}`;
+						}
+					}
+					if (cacheable) {
+						snapshotSignature = JSON.stringify([
+							home,
+							pricingFingerprint,
+							projectionDomainVersion ?? null,
+							workspaceEntries.map((w) => [w.wsId, w.ws.title, w.ws.path, w.sessionIds]),
+							[...archivedSet].sort(),
+							taskRevisions
+						]);
+						const cachedSnap = aggregateSnapshotCache.get(this);
+						if (cachedSnap && cachedSnap.signature === snapshotSignature &&
+							readServices.every((service, index) => service === cachedSnap.services[index]) &&
+							tasks.every((task) => sessionsService?.get?.(task.sessionId) || readCache.entries.has(task.sessionId))) {
+							for (const task of tasks) touchOfficialRead(readCache, task.sessionId);
+							if (cachedSnap.result.cost.unpricedTokens > 0 && this._pricingAuto && Date.now() >= (this._pricingAutoAt || 0)) {
+								void priceStore.refresh({ unknown: true });
+							}
+							return {
+								...cachedSnap.result,
+								meta: { ...cachedSnap.result.meta, generatedAt: Date.now() }
+							};
+						}
+					}
+				}
+
 				const processed = await processTasks(tasks);
 
 				const projects = [];
@@ -876,8 +1009,10 @@ let StatsService = (() => {
 				if (!strayByCwd.has(cwd)) strayByCwd.set(cwd, []);
 				strayByCwd.get(cwd).push(s);
 			}
+			const projectByPath = new Map();
+			for (const p of projects) if (p.path && !projectByPath.has(p.path)) projectByPath.set(p.path, p);
 			strayByCwd.forEach((sessions, cwd) => {
-				const existing = projects.find((p) => p.path === cwd);
+				const existing = projectByPath.get(cwd);
 				const target = existing ?? {
 					id: "cwd-" + cwd,
 					name: cwd === "(uncategorized)" ? cwd : basename(cwd) || "?",
@@ -888,7 +1023,10 @@ let StatsService = (() => {
 					stats: emptyRaw(),
 					sessions: []
 				};
-				if (!existing) projects.push(target);
+				if (!existing) {
+					projects.push(target);
+					if (cwd) projectByPath.set(cwd, target);
+				}
 				sessions.forEach((s) => {
 					target.sessions.push(s);
 					if (s.subagent) target.subagentCount++;
@@ -950,12 +1088,31 @@ let StatsService = (() => {
 			days.forEach((d) => d.slotBlocks.sort((a, b) => a.slot - b.slot));
 
 			const warningSummary = finalizeWarnings(warnings);
-			return {
+			const result = {
 				projects,
 				cost,
 				timeline: { slotMinutes: SLOT_MINUTES, days },
 					meta: { schemaVersion: STATS_SCHEMA_VERSION, source: "host", generatedAt: Date.now(), pricingVersion: priceEngine.catalog.version, pricingFingerprint, degraded: warningSummary.unique.some((warning) => !/^OFFICIAL_.*_USED$/.test(warning.code)), warnings: warningSummary.warnings }
 			};
+			if (!overridePricing && snapshotSignature && allSessionsAdmittedToReadCache && !result.meta.degraded) {
+				aggregateSnapshotCache.set(this, { signature: snapshotSignature, services: readServices, result });
+			}
+			if (!overridePricing && persistence && diskCacheDirty) {
+				const diskEntries = new Map();
+				for (const [id, entry] of readCache.entries) {
+					if (!entry.diskPersistable || !seen.has(id)) continue;
+					diskEntries.set(id, {
+						revision: entry.revision,
+						metadataKey: entry.metadataKey,
+						cacheOnly: entry.cacheOnly === true,
+						cacheAsOfSeq: entry.cacheAsOfSeq,
+						warnings: entry.warnings,
+						value: entry.value
+					});
+				}
+				if (diskEntries.size > 0) scheduleDiskCacheSave(home, diskEntries);
+			}
+			return result;
 			};
 				if (overridePricing) return run();
 				const promise = run();

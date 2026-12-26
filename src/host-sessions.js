@@ -106,11 +106,11 @@ function encodeSegment(raw) {
 	return out;
 }
 
-function* expandStorageRecord(record, remaining = Infinity, eventLimit = LEGACY_LOG_LIMITS.events) {
-	if (!record || typeof record !== "object") { yield record; return; }
-	if (remaining < 1) throw logLimitError("expanded events", eventLimit);
+// Validate a packed chunk storage record without allocating synthetic event
+// objects. Returns `{ members, count, endTime }` on success or throws on a
+// corrupt/over-budget record (preserving exact expandStorageRecord semantics).
+function validatePackedChunkRecord(record, remaining = Infinity, eventLimit = LEGACY_LOG_LIMITS.events) {
 	const type = record.type;
-	if (type !== "text-chunks" && type !== "reasoning-chunks" && type !== "tool-call-chunks") { yield record; return; }
 	const exactKeys = (value, keys) => value && typeof value === "object" && !Array.isArray(value)
 		&& Object.keys(value).length === keys.length && keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
 	const data = record.data;
@@ -132,14 +132,26 @@ function* expandStorageRecord(record, remaining = Infinity, eventLimit = LEGACY_
 	if (!Array.isArray(data.dt) || data.dt.length !== members.length - 1 || data.dt.some((dt) => !Number.isSafeInteger(dt))) throw new Error("corrupt session log: invalid packed chunk offsets");
 	if (type === "tool-call-chunks" && (typeof data.id !== "string" || (Object.prototype.hasOwnProperty.call(data, "name") && typeof data.name !== "string"))) throw new Error("corrupt session log: invalid packed tool call");
 	if (!Number.isSafeInteger(record.seq0 + members.length - 1)) throw new Error("corrupt session log: packed chunk sequence overflow");
-	// Validate the whole batch before emitting any event, preserving atomic
-	// rejection of malformed packed records without allocating their expansion.
 	let time = record.time0;
 	for (const dt of data.dt) {
 		time += dt;
 		if (!Number.isSafeInteger(time)) throw new Error("corrupt session log: packed chunk time overflow");
 	}
-	time = record.time0;
+	return { members, count: members.length };
+}
+
+function isPackedChunkType(type) {
+	return type === "text-chunks" || type === "reasoning-chunks" || type === "tool-call-chunks";
+}
+
+function* expandStorageRecord(record, remaining = Infinity, eventLimit = LEGACY_LOG_LIMITS.events) {
+	if (!record || typeof record !== "object") { yield record; return; }
+	if (remaining < 1) throw logLimitError("expanded events", eventLimit);
+	const type = record.type;
+	if (!isPackedChunkType(type)) { yield record; return; }
+	const { members } = validatePackedChunkRecord(record, remaining, eventLimit);
+	const data = record.data;
+	let time = record.time0;
 	for (let index = 0; index < members.length; index++) {
 		const value = members[index];
 		if (index > 0) time += data.dt[index - 1];
@@ -276,37 +288,51 @@ function routeProjectionState(header = null, count) {
 const validatedRouteRows = new WeakSet();
 const validatedRouteViews = new WeakSet();
 
-function routeProjectionSchema(value) {
-	if (validatedRouteViews.has(value)) return value;
-	const record = objectRecord(value);
-	if (!record || !objectRecord(record.current) || !Array.isArray(record.routes)) throw new TypeError("invalid statsRoute projection");
+const validatedRouteStates = new WeakSet();
+const ROUTE_SERVICE_TIERS = new Set(["standard", "priority", "batch", "flex", "unknown"]);
+
+function validateRouteRow(row) {
+	if (validatedRouteRows.has(row)) return;
+	if (!objectRecord(row) || (row.model !== null && typeof row.model !== "string") || typeof row.providerId !== "string" || typeof row.accountType !== "string" || !ROUTE_SERVICE_TIERS.has(row.serviceTier) || !Number.isSafeInteger(row.slot) || row.slot < 0 || !Number.isFinite(row.time) || row.time < 0) throw new TypeError("invalid statsRoute row");
+	for (const key of ["uncached", "output", "cacheRead", "cacheWrite", "reasoning", "contextTokens"]) if (!Number.isFinite(row[key]) || row[key] < 0) throw new TypeError("invalid statsRoute token count");
+	if (!Number.isSafeInteger(row.count) || row.count < 1) throw new TypeError("invalid statsRoute request count");
+	if (Object.isFrozen(row)) validatedRouteRows.add(row);
+}
+
+function validateRouteHeader(record) {
+	if (!record || !objectRecord(record.current)) throw new TypeError("invalid statsRoute projection");
 	if (record.origin !== null && typeof record.origin !== "string") throw new TypeError("invalid statsRoute origin");
 	if (record.parentSession !== null && typeof record.parentSession !== "string") throw new TypeError("invalid statsRoute parentSession");
 	if (record.seedLength !== null && (!Number.isSafeInteger(record.seedLength) || record.seedLength < 0)) throw new TypeError("invalid statsRoute seedLength");
-	if (typeof record.current.providerId !== "string" || (record.current.model !== null && typeof record.current.model !== "string") || typeof record.current.accountType !== "string" || !["standard", "priority", "batch", "flex", "unknown"].includes(record.current.serviceTier)) throw new TypeError("invalid statsRoute current route");
-	for (const row of record.routes) {
-		if (validatedRouteRows.has(row)) continue;
-		if (!objectRecord(row) || (row.model !== null && typeof row.model !== "string") || typeof row.providerId !== "string" || typeof row.accountType !== "string" || !["standard", "priority", "batch", "flex", "unknown"].includes(row.serviceTier) || !Number.isSafeInteger(row.slot) || row.slot < 0 || !Number.isFinite(row.time) || row.time < 0) throw new TypeError("invalid statsRoute row");
-		for (const key of ["uncached", "output", "cacheRead", "cacheWrite", "reasoning", "contextTokens"]) if (!Number.isFinite(row[key]) || row[key] < 0) throw new TypeError("invalid statsRoute token count");
-		if (!Number.isSafeInteger(row.count) || row.count < 1) throw new TypeError("invalid statsRoute request count");
-		if (Object.isFrozen(row)) validatedRouteRows.add(row);
-	}
+	if (typeof record.current.providerId !== "string" || (record.current.model !== null && typeof record.current.model !== "string") || typeof record.current.accountType !== "string" || !ROUTE_SERVICE_TIERS.has(record.current.serviceTier)) throw new TypeError("invalid statsRoute current route");
+}
+
+function routeProjectionSchema(value) {
+	if (validatedRouteViews.has(value)) return value;
+	const record = objectRecord(value);
+	if (!record || !Array.isArray(record.routes)) throw new TypeError("invalid statsRoute projection");
+	validateRouteHeader(record);
+	for (const row of record.routes) validateRouteRow(row);
 	return value;
 }
 
 // rc2 persists the fold state separately from its client-visible wire view,
 // while rc6 validates only the view. Keep one validator for both contracts so
-// a malformed checkpoint cannot be accepted on either host generation.
+// a malformed checkpoint cannot be accepted on either host generation, while
+// avoiding cloning/freezing a throwaway wire view during state validation.
 function routeProjectionStateSchema(value) {
+	if (validatedRouteStates.has(value)) return value;
 	const record = objectRecord(value);
 	if (!record || !objectRecord(record.routeTree) || !Number.isSafeInteger(record.inheritedEventCount) || record.inheritedEventCount < 0) throw new TypeError("invalid statsRoute state");
-	routeProjectionSchema({ ...routeProjectionView(record), current: record.current });
+	validateRouteHeader(record);
+	for (const row of routeData.routeRows(record)) validateRouteRow(row);
 	if (record.last !== null) {
 		if (!objectRecord(record.last) || typeof record.last.key !== "string" || typeof record.last.routeKey !== "string") throw new TypeError("invalid statsRoute last sample");
 		for (const field of ["uncached", "output", "cacheRead", "cacheWrite", "reasoning"]) {
 			if (!Number.isFinite(record.last[field]) || record.last[field] < 0) throw new TypeError("invalid statsRoute last sample");
 		}
 	}
+	if (Object.isFrozen(value)) validatedRouteStates.add(value);
 	return value;
 }
 
@@ -493,27 +519,33 @@ const STATS_ROUTE_PROJECTION = Object.freeze({
 
 function* deriveSessionInfoSteps(rawEvents, header = null, quality = {}, limits = null) {
 	const events = [];
+	let expandedCount = 0;
 	let malformedRecords = 0;
 	let work = 0;
 	let firstHeader = null, seedMarker = null;
 	if (limits && rawEvents?.length > limits.records) throw logLimitError("records", limits.records);
 	for (const raw of Array.isArray(rawEvents) ? rawEvents : []) {
 		if (++work % LOG_BATCH_SIZE === 0) yield;
-		try {
-			const expanded = expandStorageRecord(raw, limits ? limits.events - events.length : Infinity, limits?.events);
-			for (const event of expanded) {
-				if (++work % LOG_BATCH_SIZE === 0) yield;
-				if (!objectRecord(event)) malformedRecords++;
-				else {
-					events.push(event);
-					if (!firstHeader && event.type === "session") firstHeader = event;
-					if (!seedMarker && event.type === "session/end-seed" && event.data?.inherited === true) seedMarker = event;
-				}
-			}
-		} catch (error) {
-			if (error.code === "SESSION_LOG_BUDGET_EXCEEDED") throw error;
+		if (!objectRecord(raw)) {
 			malformedRecords++;
+			continue;
 		}
+		if (isPackedChunkType(raw.type)) {
+			try {
+				const { count } = validatePackedChunkRecord(raw, limits ? limits.events - expandedCount : Infinity, limits?.events);
+				expandedCount += count;
+				events.push(raw);
+			} catch (error) {
+				if (error.code === "SESSION_LOG_BUDGET_EXCEEDED") throw error;
+				malformedRecords++;
+			}
+			continue;
+		}
+		if (limits && limits.events - expandedCount < 1) throw logLimitError("expanded events", limits.events);
+		expandedCount++;
+		events.push(raw);
+		if (!firstHeader && raw.type === "session") firstHeader = raw;
+		if (!seedMarker && raw.type === "session/end-seed" && raw.data?.inherited === true) seedMarker = raw;
 	}
 	header = header || firstHeader;
 	// The end-seed marker itself is declared inherited (data.inherited === true),
@@ -562,6 +594,33 @@ function* deriveSessionInfoSteps(rawEvents, header = null, quality = {}, limits 
 	let seqGap = false;
 	for (const ev of events) {
 		if (++work % LOG_BATCH_SIZE === 0) yield;
+		if (ev && isPackedChunkType(ev.type)) {
+			const data = ev.data;
+			const members = ev.type === "tool-call-chunks" ? data.args : data.texts;
+			const hasName = ev.type === "tool-call-chunks" && data.name !== undefined;
+			const matchesOpenStep = !!(openStep && openStep.turn === data.turn && openStep.step === data.step);
+			let time = ev.time0;
+			for (let index = 0; index < members.length; index++) {
+				if (index > 0) {
+					time += data.dt[index - 1];
+					if (++work % LOG_BATCH_SIZE === 0) yield;
+				}
+				const evSeq = ev.seq0 + index;
+				if (evSeq !== expectedSeq) {
+					if (!(evSeq === firstOwnSeq && expectedSeq < firstOwnSeq)) seqGap = true;
+				}
+				if (evSeq >= expectedSeq) expectedSeq = evSeq + 1;
+				lastSeq = Math.max(lastSeq, evSeq);
+				if (unknownSeed || evSeq < firstOwnSeq) continue;
+				if (time < 0) { malformedRecords++; continue; }
+				times.push(time);
+				activityTimes.push(time);
+				if (matchesOpenStep && openStep.firstTokenTime === null && (members[index] !== "" || hasName)) {
+					openStep.firstTokenTime = time;
+				}
+			}
+			continue;
+		}
 		const evSeq = ev?.seq;
 		if (evSeq !== undefined && (!Number.isSafeInteger(evSeq) || evSeq < 0)) { malformedRecords++; continue; }
 		if (Number.isSafeInteger(evSeq)) {
@@ -727,7 +786,7 @@ function admitCacheEntry(cache, key, entry) {
 // revision must be observed before and after the read; live/unversioned sources
 // always use their authoritative services. Weak ownership follows StatsService.
 // Tests may lower the limits to exercise eviction without huge fixtures.
-const OFFICIAL_READ_LIMITS = { entries: 4096, bytes: 32 * 1024 * 1024 };
+const OFFICIAL_READ_LIMITS = { entries: 8192, bytes: 96 * 1024 * 1024 };
 const officialReadCaches = new WeakMap();
 function officialReadCache(owner) {
 	let cache = officialReadCaches.get(owner);
@@ -876,8 +935,20 @@ async function officialProjectionValues(ctx, source, entry, warnings, sessionId,
 					return Number.isSafeInteger(otherSeq) && otherSeq > routeSeq;
 				});
 				const staleExternalWrite = options?.skipCacheSeq !== undefined && cut?.asOfSeq === options.skipCacheSeq;
-				if (values && route && !routeSeeded && !routeStopped && !routeBehind && !staleExternalWrite) {
-					const lifecycleMismatch = projectionLifecycleMismatch(route, entry?.identity, header);
+				const zeroUsageCandidate = !route && values && !staleExternalWrite && (() => {
+					if (meta?.tokenUsage?.error === true || meta?.sessionStats?.error === true) return false;
+					const usage = normalizeProjectionUsage(values.tokenUsage);
+					const stats = objectRecord(values.sessionStats);
+					if (!usage || !stats) return false;
+					const totalTokens = usage.uncached + usage.output + usage.cacheRead + usage.cacheWrite;
+					return totalTokens === 0
+						&& nonNegativeNumber(stats.turns) === 0
+						&& nonNegativeNumber(stats.steps) === 0
+						&& nonNegativeNumber(stats.llmMs) === 0
+						&& nonNegativeNumber(stats.toolMs) === 0;
+				})();
+				if (values && ((route && !routeSeeded && !routeStopped && !routeBehind && !staleExternalWrite) || zeroUsageCandidate)) {
+					const lifecycleMismatch = route ? projectionLifecycleMismatch(route, entry?.identity, header) : null;
 					if (lifecycleMismatch) {
 						warnings.push({ code: "SESSION_CACHE_LIFECYCLE_MISMATCH", sessionId, message: `official projection snapshot ${lifecycleMismatch} did not match the session lifecycle` });
 					} else {

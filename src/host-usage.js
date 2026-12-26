@@ -25,10 +25,105 @@ function slotDurations(times) {
 	return [...slotMs.entries()].map(([slot, ms]) => ({ slot, ms }));
 }
 
-// 按「provider + 模型 + 账户类型 + 服务档 + 上下文 + 槽 + 请求时间」聚合。
-// 保留精确请求时间，使同一 30 分钟槽内跨价格生效点的请求分别计价；
-// 上下文 token 数保留到请求粒度，避免 OpenAI/Gemini/MiniMax 的不同阈值被槽聚合破坏。
-function slotUsages(usages, engine = pricing) {
+// 按规则目录动态收集全部长上下文阈值，合并同一 30 分钟槽的已计价行时
+// 保持每档阶梯独立，确保汇总金额与后续缓存节省估算零精度损失。
+const thresholdsByCatalog = new WeakMap();
+function contextThresholdsFor(engine) {
+	const catalog = engine?.catalog;
+	if (!catalog || !Array.isArray(catalog.rules)) return [100_000, 200_000, 272_000, LONG_CONTEXT_TOKENS];
+	let cached = thresholdsByCatalog.get(catalog);
+	if (!cached) {
+		const set = new Set([LONG_CONTEXT_TOKENS]);
+		for (const rule of catalog.rules) {
+			if (Number.isFinite(rule?.contextThreshold) && rule.contextThreshold > 0) set.add(rule.contextThreshold);
+		}
+		cached = [...set].sort((a, b) => a - b);
+		thresholdsByCatalog.set(catalog, cached);
+	}
+	return cached;
+}
+
+function contextTierBucket(contextTokens, thresholds) {
+	if (!Number.isFinite(contextTokens) || contextTokens <= 0) return 0;
+	let bucket = 0;
+	for (let i = 0; i < thresholds.length; i++) {
+		if (contextTokens > thresholds[i]) bucket = i + 1;
+		else break;
+	}
+	return bucket;
+}
+
+// 逐请求精确计价后，按「30 分钟槽 + 模型路由 + 上下文价格档 + 实际计价口径」合并，
+// 把单会话数十上百条毫秒级请求压缩为同槽单行，同时保持金额、峰谷差价与汇率分桶完全精确。
+function mergePricedSlotUsages(rows, engine = pricing) {
+	if (!Array.isArray(rows) || rows.length <= 1) return rows;
+	const thresholds = contextThresholdsFor(engine);
+	const merged = new Map();
+	for (const row of rows) {
+		const cost = row.cost || {};
+		const meta = cost.pricing || null;
+		const key = [
+			row.providerId,
+			row.modelRaw || row.model,
+			row.accountType,
+			row.serviceTier,
+			contextTierBucket(row.contextTokens, thresholds),
+			row.contextOver512k ? 1 : 0,
+			row.slot,
+			cost.status || "",
+			cost.currency || "",
+			cost.ruleId || "",
+			cost.providerFamily || "",
+			cost.modelCanonical || "",
+			meta?.catalogVersion ?? "",
+			meta?.ruleRevision ?? "",
+			meta?.basis ?? "",
+			meta?.timeOfUse ?? "",
+			meta?.calendarEstimate ? 1 : 0,
+			meta?.historicalEstimate ? 1 : 0,
+			meta?.fxDate ?? "",
+			meta?.fxRate ?? "",
+			meta?.nativeCurrency ?? "",
+			meta?.offPeakAmount != null ? 1 : 0,
+			row._pricingIncomplete ? 1 : 0
+		].join("\u0000");
+		const existing = merged.get(key);
+		if (!existing) {
+			const copy = {
+				...row,
+				cost: {
+					...cost,
+					...(meta ? { pricing: { ...meta } } : {})
+				}
+			};
+			Object.defineProperty(copy, "_pricingIncomplete", { value: row._pricingIncomplete === true });
+			merged.set(key, copy);
+			continue;
+		}
+		existing.uncached += row.uncached || 0;
+		existing.output += row.output || 0;
+		existing.cacheRead += row.cacheRead || 0;
+		existing.cacheWrite += row.cacheWrite || 0;
+		existing.reasoning += row.reasoning || 0;
+		if (Number.isFinite(row.contextTokens) && row.contextTokens > existing.contextTokens) existing.contextTokens = row.contextTokens;
+		existing.contextOver512k = existing.contextOver512k || row.contextOver512k;
+		if (Number.isFinite(row.time) && !(existing.time >= row.time)) existing.time = row.time;
+		if (cost.amount != null) existing.cost.amount = (existing.cost.amount || 0) + cost.amount;
+		existing.cost.exactAmount += cost.exactAmount || 0;
+		existing.cost.estimatedAmount += cost.estimatedAmount || 0;
+		existing.cost.unpricedTokens += cost.unpricedTokens || 0;
+		if (meta && existing.cost.pricing) {
+			if (Number.isFinite(meta.pricedAt) && !(existing.cost.pricing.pricedAt >= meta.pricedAt)) existing.cost.pricing.pricedAt = meta.pricedAt;
+			if (Number.isFinite(meta.offPeakAmount)) existing.cost.pricing.offPeakAmount = (existing.cost.pricing.offPeakAmount || 0) + meta.offPeakAmount;
+			if (Number.isFinite(meta.nativeAmount)) existing.cost.pricing.nativeAmount = (existing.cost.pricing.nativeAmount || 0) + meta.nativeAmount;
+		}
+	}
+	return [...merged.values()];
+}
+
+// 先按「provider + 模型 + 账户类型 + 服务档 + 上下文 + 槽 + 请求时间」精确逐请求计价，
+// 再按 30 分钟槽 + 计价口径合并输出，既保精确费率又避免 RPC 体积膨胀。
+function rawSlotUsages(usages, engine = pricing) {
 	const m = new Map();
 	for (const u of usages) {
 		const k = Math.floor(u.time / SLOT_MS);
@@ -59,6 +154,12 @@ function slotUsages(usages, engine = pricing) {
 	return [...m.values()].map(({ pricingIncomplete, ...row }) => pricedUsage(row, pricingIncomplete, engine));
 }
 
+function slotUsages(usages, engine = pricing, options = null) {
+	const raw = rawSlotUsages(usages, engine);
+	if (options && typeof options.onRaw === "function") options.onRaw(raw);
+	return mergePricedSlotUsages(raw, engine);
+}
+
 // Keep the pricing qualification on this observation without changing the RPC
 // shape. A preview must never read a generating session a second time.
 function pricedUsage(row, incomplete, engine) {
@@ -70,7 +171,9 @@ function pricedUsage(row, incomplete, engine) {
 function repriceSnapshot(snapshot, engine) {
 	const projects = snapshot.projects.map(project => {
 		const sessions = project.sessions.map(session => {
-			const slotUsage = session.slotUsage.map(row => pricedUsage(row, row._pricingIncomplete, engine));
+			const sourceRows = Array.isArray(session._rawSlotUsage) ? session._rawSlotUsage : session.slotUsage;
+			const repriced = sourceRows.map(row => pricedUsage(row, row._pricingIncomplete, engine));
+			const slotUsage = mergePricedSlotUsages(repriced, engine);
 			return { ...session, slotUsage, modelUsage: modelUsages(slotUsage), cost: engine.summarizeCostsCny(slotUsage.map(row => row.cost)) };
 		});
 		return { ...project, sessions, cost: engine.mergeCostSummariesCny(sessions.map(session => session.cost)) };
@@ -119,4 +222,4 @@ function projectionSlotUsage(info, usage, updatedAt, engine = pricing) {
 	return pricedUsage(row, true, engine);
 }
 
-export { addRaw, emptyRaw, modelUsages, projectionSlotUsage, repriceSnapshot, slotDurations, slotUsages };
+export { addRaw, emptyRaw, mergePricedSlotUsages, modelUsages, projectionSlotUsage, rawSlotUsages, repriceSnapshot, slotDurations, slotUsages };

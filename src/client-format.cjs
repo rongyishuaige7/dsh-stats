@@ -160,7 +160,9 @@ function usageCacheSaving(usage, fallbackModel, fallbackProvider, fallbackAccoun
 	var read = usage && Number.isFinite(usage.cacheRead) && usage.cacheRead > 0 ? usage.cacheRead : 0;
 	if (!read) return null;
 	var identity = identityForUsage(usage, fallbackModel, fallbackProvider, fallbackAccountType);
-	var actual = convertCostToCny(pricing.priceUsage(usage, identity));
+	var hostCost = usage && usage.cost && typeof usage.cost === "object" ? usage.cost : null;
+	var reuseHostActual = !!(hostCost && hostCost.pricing && hostCost.pricing.catalogVersion === pricing.catalog.version && hostCost.pricing.basis !== "custom");
+	var actual = reuseHostActual ? convertCostToCny(hostCost) : convertCostToCny(pricing.priceUsage(usage, identity));
 	if (!actual || actual.status === "subscription" || actual.status === "free") return null;
 	var uncached = Number.isFinite(usage.uncached) && usage.uncached > 0 ? usage.uncached : 0;
 	var miss = convertCostToCny(pricing.priceUsage({ ...usage, uncached: uncached + read, cacheRead: 0 }, identity));

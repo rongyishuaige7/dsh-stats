@@ -4,6 +4,7 @@ let { parsePricingResult, parseAggregateResult, parseBalanceResult, parseAccount
 const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, exportFileName, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
 const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
 const { NS, STATS_REMOTE_CONTRIBUTION, alertsRemote, budgetRemote, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
+const { readAggregateSnapshot, writeAggregateSnapshot } = require("./client-cache.cjs");
 const { createAlertSync } = require("./client-alert-sync.cjs");
 const { createBudgetSync } = require("./client-budget-sync.cjs");
 const { normalizeMonthlyBudget } = require("./monthly-budget.cjs");
@@ -287,6 +288,8 @@ function StatsPanel(props) {
 	var [remoteData, setRemoteData] = useState(null);
 	var remoteDataRef = useRef(remoteData);
 	remoteDataRef.current = remoteData;
+	var liveAggregateResolvedRef = useRef(false);
+	var snapshotHydratedRef = useRef(false);
 	var aggregateFlightRef = useRef(null);
 	if (!aggregateFlightRef.current) aggregateFlightRef.current = createSingleFlight();
 	// Browser snapshots are only inputs to the local fallback. Once host data
@@ -444,14 +447,33 @@ function StatsPanel(props) {
 		return aggregateFlightRef.current(function() {
 			setSourceSyncing(true);
 			return aggregateRemote().then((r) => {
+				liveAggregateResolvedRef.current = true;
 				setRemoteData(r);
 				setSourceState({ kind: r.meta?.degraded ? "partial" : "exact", error: r.meta?.warnings?.filter(function(w) { return !/^OFFICIAL_.*_USED$/.test(w.code) && w.code !== "OFFICIAL_LEGACY_DESCRIPTOR" && w.code !== "SESSION_CACHE_STALE" && w.code !== "SESSION_ORPHAN_FORK_DISCARDED"; }).map(function(w) { return w.message; }).join("; ") || null, at: r.meta?.generatedAt ?? Date.now() });
+				if (props.disableSnapshotCache !== true) void writeAggregateSnapshot(r);
 			}).catch((err) => {
 				console.warn("[dsh-stats] aggregate 调用失败:", err);
 				setSourceState({ kind: remoteDataRef.current ? "stale" : "fallback", error: err?.message || String(err), at: remoteDataRef.current?.meta?.generatedAt || null });
 			}).finally(function() { setSourceSyncing(false); });
 		});
-	}, [aggregateRemote, remoteMountError]);
+	}, [aggregateRemote, remoteMountError, props.disableSnapshotCache]);
+
+	// Hydrate the last known host snapshot from IndexedDB on first open so the
+	// panel paints immediately while the live host aggregate refreshes.
+	useEffect(() => {
+		if (!open || !open.open || !aggregateRemote || props.disableSnapshotCache === true) return;
+		if (snapshotHydratedRef.current || remoteDataRef.current || liveAggregateResolvedRef.current) return;
+		snapshotHydratedRef.current = true;
+		var cancelled = false;
+		readAggregateSnapshot().then(function(cached) {
+			if (cancelled || !cached || liveAggregateResolvedRef.current || remoteDataRef.current) return;
+			setRemoteData(cached);
+			setSourceState(function(prev) {
+				return prev.kind === "loading" ? { kind: "refreshing", error: null, at: cached.meta?.generatedAt ?? null } : prev;
+			});
+		}).catch(function() {});
+		return function() { cancelled = true; };
+	}, [open, aggregateRemote, props.disableSnapshotCache]);
 
 	useEffect(() => {
 		if (!open || !open.open) return;
