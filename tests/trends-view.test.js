@@ -180,9 +180,12 @@ test('partial pricing marks the cost and offers the pending chip', () => {
 	expect(html.slice(html.indexOf('<tbody>'))).toContain('data-action="pricing-pending"');
 });
 
-test('renders the model ring and a sortable table', () => {
+test('renders the model ring and a sortable table inside a bounded scroll card', () => {
 	const html = render();
 	expect((html.match(/class="dss-tr-mrow"/g) || []).length).toBe(2);
+	expect(html).toContain('class="dss-tr-mcard"');
+	expect(html).toContain('class="dss-tr-mscroll"');
+	expect(html).toMatch(/<div class="dss-tr-mcard"><div class="dss-tr-mscroll"[^>]*><table class="dss-tr-mtable">/);
 	expect(html).toMatch(/<th [^>]*class="c-cost"[^>]*aria-sort="descending"/);
 	expect(html).toContain('class="dss-tr-ring"');
 	expect(html).toContain('role="img"');

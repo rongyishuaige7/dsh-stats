@@ -590,6 +590,44 @@ function DonutRing({ stops, activeKey, onHover, ringAria, center, isRow, othersC
 	);
 }
 
+function ModelScrollCard({ resetKey, rowCount, label, children }) {
+	const portRef = useRef(null);
+	useEffect(function() {
+		const node = portRef.current;
+		if (node) node.scrollTop = 0;
+	}, [resetKey]);
+	useEffect(function() {
+		const node = portRef.current;
+		if (!node) return undefined;
+		const nativeState = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("container-type", "scroll-state");
+		if (nativeState) return undefined;
+		const sync = function() {
+			const overflow = node.scrollHeight > node.clientHeight + 2;
+			node.classList.toggle("is-scroll-top", overflow && node.scrollTop > 2);
+			node.classList.toggle("is-scroll-bottom", overflow && node.scrollTop + node.clientHeight < node.scrollHeight - 2);
+		};
+		sync();
+		node.addEventListener("scroll", sync, { passive: true });
+		let ro = null;
+		if (typeof ResizeObserver !== "undefined") {
+			ro = new ResizeObserver(sync);
+			ro.observe(node);
+		}
+		return function() {
+			node.removeEventListener("scroll", sync);
+			if (ro) ro.disconnect();
+		};
+	}, [resetKey, rowCount]);
+	return e("div", { className: "dss-tr-mcard" },
+		e("div", {
+			ref: portRef,
+			className: "dss-tr-mscroll",
+			tabIndex: 0,
+			"aria-label": label
+		}, children)
+	);
+}
+
 function ModelSection(props) {
 	const { models, modelColors, visibleProjects, projectColors, metric, range, totals, sort, onSort, onSortNarrow, onOpenPricing, t } = props;
 	const isToken = metric === "token";
@@ -675,49 +713,51 @@ function ModelSection(props) {
 					center: pCenter, isRow: !!activeProj, othersCount: pOthers.length ? pOthers[0].keys.length : 0, t
 				}),
 				e("div", { className: "dss-tr-mtable-wrap" },
-					e("table", { className: "dss-tr-mtable" },
-						e("thead", null, e("tr", null,
-							e("th", { scope: "col", className: "c-model" }, t("th.project")),
-							e("th", { scope: "col", className: "c-sessions" }, t("th.sessions")),
-							e("th", { scope: "col", className: "c-tokens" }, t("kpi.tokens")),
-							e("th", { scope: "col", className: "c-hit" }, t("th.cacheHit")),
-							e("th", { scope: "col", className: "c-cost" }, t("th.cost")),
-							e("th", { scope: "col", className: "c-share" }, t("tr.col.share"))
-						)),
-						e("tbody", {
-							onMouseLeave: function() { setRingKey(null); },
-							onBlur: function(ev) { if (!ev.currentTarget.contains(ev.relatedTarget)) setRingKey(null); }
-						}, projData.rows.map(function(row) {
-							const dotColor = pColors.get(row.key);
-							const hit = row.input > 0 ? Math.round((row.cacheRead || 0) / row.input * 100) + "%" : "—";
-							const hi = ringKey === row.key;
-							return e("tr", {
-								key: row.key,
-								className: "dss-tr-mrow" + (hi ? " is-hi" : ""),
-								"data-project-key": row.key,
-								onMouseEnter: function() { setRingKey(row.key); },
-								onFocus: function() { setRingKey(row.key); }
-							},
-								e("td", { className: "c-model" },
-									e("div", { className: "dss-tr-mname" },
-										dotColor == null ? e("i", { className: "dss-pdot is-other" }) : e("i", { className: "dss-pdot", "data-color": String(dotColor) }),
-										e("span", { title: row.name }, row.name)
+					e(ModelScrollCard, { resetKey: "project|" + range + "|" + metric, rowCount: projData.rows.length, label: t("tr.projects") },
+						e("table", { className: "dss-tr-mtable" },
+							e("thead", null, e("tr", null,
+								e("th", { scope: "col", className: "c-model" }, t("th.project")),
+								e("th", { scope: "col", className: "c-sessions" }, t("th.sessions")),
+								e("th", { scope: "col", className: "c-tokens" }, t("kpi.tokens")),
+								e("th", { scope: "col", className: "c-hit" }, t("th.cacheHit")),
+								e("th", { scope: "col", className: "c-cost" }, t("th.cost")),
+								e("th", { scope: "col", className: "c-share" }, t("tr.col.share"))
+							)),
+							e("tbody", {
+								onMouseLeave: function() { setRingKey(null); },
+								onBlur: function(ev) { if (!ev.currentTarget.contains(ev.relatedTarget)) setRingKey(null); }
+							}, projData.rows.map(function(row) {
+								const dotColor = pColors.get(row.key);
+								const hit = row.input > 0 ? Math.round((row.cacheRead || 0) / row.input * 100) + "%" : "—";
+								const hi = ringKey === row.key;
+								return e("tr", {
+									key: row.key,
+									className: "dss-tr-mrow" + (hi ? " is-hi" : ""),
+									"data-project-key": row.key,
+									onMouseEnter: function() { setRingKey(row.key); },
+									onFocus: function() { setRingKey(row.key); }
+								},
+									e("td", { className: "c-model" },
+										e("div", { className: "dss-tr-mname" },
+											dotColor == null ? e("i", { className: "dss-pdot is-other" }) : e("i", { className: "dss-pdot", "data-color": String(dotColor) }),
+											e("span", { title: row.name }, row.name)
+										),
+										row.path ? e("div", { className: "dss-cell-sub" }, row.path) : null
 									),
-									row.path ? e("div", { className: "dss-cell-sub" }, row.path) : null
-								),
-								e("td", { className: "c-meta" }, fmtTokens(row.tokens) + " · " + hit),
-								e("td", { className: "c-sessions" }, fmtN(row.sessions || 0)),
-								e("td", { className: "c-tokens" }, fmtTokens(row.tokens)),
-								e("td", { className: "c-hit" }, hit),
-								e("td", { className: "c-cost" }, e("span", { className: "dss-cost-amt" }, e(CostText, { summary: row.costSummary, t }))),
-								e("td", { className: "c-share" },
-									e("div", { className: "dss-share" },
-										e("span", { className: "dss-share-bar dss-tr-share" + (dotColor == null ? " is-other" : ""), "data-color": dotColor == null ? undefined : String(dotColor) }, e("i", { style: { width: (row.share * 100) + "%" } })),
-										e("span", { className: "dss-share-pct" }, fmtSharePct(row.share * 100))
+									e("td", { className: "c-meta" }, fmtTokens(row.tokens) + " · " + hit),
+									e("td", { className: "c-sessions" }, fmtN(row.sessions || 0)),
+									e("td", { className: "c-tokens" }, fmtTokens(row.tokens)),
+									e("td", { className: "c-hit" }, hit),
+									e("td", { className: "c-cost" }, e("span", { className: "dss-cost-amt" }, e(CostText, { summary: row.costSummary, t }))),
+									e("td", { className: "c-share" },
+										e("div", { className: "dss-share" },
+											e("span", { className: "dss-share-bar dss-tr-share" + (dotColor == null ? " is-other" : ""), "data-color": dotColor == null ? undefined : String(dotColor) }, e("i", { style: { width: (row.share * 100) + "%" } })),
+											e("span", { className: "dss-share-pct" }, fmtSharePct(row.share * 100))
+										)
 									)
-								)
-							);
-						}))
+								);
+							}))
+						)
 					)
 				)
 			)
@@ -770,50 +810,52 @@ function ModelSection(props) {
 					center: cCenter, isRow: !!activeChan, othersCount: 0, t
 				}),
 				e("div", { className: "dss-tr-mtable-wrap" },
-					e("table", { className: "dss-tr-mtable" },
-						e("thead", null, e("tr", null,
-							e("th", { scope: "col", className: "c-model" }, t("tr.col.channel")),
-							e("th", { scope: "col", className: "c-sessions" }, t("th.sessions")),
-							e("th", { scope: "col", className: "c-tokens" }, t("kpi.tokens")),
-							e("th", { scope: "col", className: "c-hit" }, t("th.cacheHit")),
-							e("th", { scope: "col", className: "c-cost" }, t("th.cost")),
-							e("th", { scope: "col", className: "c-share" }, t("tr.col.share"))
-						)),
-						e("tbody", {
-							onMouseLeave: function() { setRingKey(null); },
-							onBlur: function(ev) { if (!ev.currentTarget.contains(ev.relatedTarget)) setRingKey(null); }
-						}, chanData.rows.map(function(row) {
-							const dotColor = cColors.get(row.key);
-							const hit = row.input > 0 ? Math.round((row.cacheRead || 0) / row.input * 100) + "%" : "—";
-							const hi = ringKey === row.key;
-							const prov = row.providerId && row.providerId !== "unknown" ? row.providerId : t("tr.providerUnknown");
-							return e("tr", {
-								key: row.key,
-								className: "dss-tr-mrow" + (hi ? " is-hi" : ""),
-								"data-channel-key": row.key.replace(/\u0000/g, "|"),
-								onMouseEnter: function() { setRingKey(row.key); },
-								onFocus: function() { setRingKey(row.key); }
-							},
-								e("td", { className: "c-model" },
-									e("div", { className: "dss-tr-mname" },
-										dotColor == null ? e("i", { className: "dss-pdot is-other" }) : e("i", { className: "dss-pdot", "data-color": String(dotColor) }),
-										e("span", null, prov)
+					e(ModelScrollCard, { resetKey: "channel|" + range + "|" + metric, rowCount: chanData.rows.length, label: t("tr.channels") },
+						e("table", { className: "dss-tr-mtable" },
+							e("thead", null, e("tr", null,
+								e("th", { scope: "col", className: "c-model" }, t("tr.col.channel")),
+								e("th", { scope: "col", className: "c-sessions" }, t("th.sessions")),
+								e("th", { scope: "col", className: "c-tokens" }, t("kpi.tokens")),
+								e("th", { scope: "col", className: "c-hit" }, t("th.cacheHit")),
+								e("th", { scope: "col", className: "c-cost" }, t("th.cost")),
+								e("th", { scope: "col", className: "c-share" }, t("tr.col.share"))
+							)),
+							e("tbody", {
+								onMouseLeave: function() { setRingKey(null); },
+								onBlur: function(ev) { if (!ev.currentTarget.contains(ev.relatedTarget)) setRingKey(null); }
+							}, chanData.rows.map(function(row) {
+								const dotColor = cColors.get(row.key);
+								const hit = row.input > 0 ? Math.round((row.cacheRead || 0) / row.input * 100) + "%" : "—";
+								const hi = ringKey === row.key;
+								const prov = row.providerId && row.providerId !== "unknown" ? row.providerId : t("tr.providerUnknown");
+								return e("tr", {
+									key: row.key,
+									className: "dss-tr-mrow" + (hi ? " is-hi" : ""),
+									"data-channel-key": row.key.replace(/\u0000/g, "|"),
+									onMouseEnter: function() { setRingKey(row.key); },
+									onFocus: function() { setRingKey(row.key); }
+								},
+									e("td", { className: "c-model" },
+										e("div", { className: "dss-tr-mname" },
+											dotColor == null ? e("i", { className: "dss-pdot is-other" }) : e("i", { className: "dss-pdot", "data-color": String(dotColor) }),
+											e("span", null, prov)
+										),
+										e("div", { className: "dss-cell-sub" }, t("tr.channel." + row.channelKind) + " · " + t("tr.modelCount").replace("%d", String(row.modelCount)))
 									),
-									e("div", { className: "dss-cell-sub" }, t("tr.channel." + row.channelKind) + " · " + t("tr.modelCount").replace("%d", String(row.modelCount)))
-								),
-								e("td", { className: "c-meta" }, t("tr.channel." + row.channelKind) + " · " + fmtTokens(row.tokens)),
-								e("td", { className: "c-sessions" }, fmtN(row.sessions || 0)),
-								e("td", { className: "c-tokens" }, fmtTokens(row.tokens)),
-								e("td", { className: "c-hit" }, hit),
-								e("td", { className: "c-cost" }, e("span", { className: "dss-cost-amt" }, e(CostText, { summary: row.costSummary, t }))),
-								e("td", { className: "c-share" },
-									e("div", { className: "dss-share" },
-										e("span", { className: "dss-share-bar dss-tr-share" + (dotColor == null ? " is-other" : ""), "data-color": dotColor == null ? undefined : String(dotColor) }, e("i", { style: { width: (row.share * 100) + "%" } })),
-										e("span", { className: "dss-share-pct" }, fmtSharePct(row.share * 100))
+									e("td", { className: "c-meta" }, t("tr.channel." + row.channelKind) + " · " + fmtTokens(row.tokens)),
+									e("td", { className: "c-sessions" }, fmtN(row.sessions || 0)),
+									e("td", { className: "c-tokens" }, fmtTokens(row.tokens)),
+									e("td", { className: "c-hit" }, hit),
+									e("td", { className: "c-cost" }, e("span", { className: "dss-cost-amt" }, e(CostText, { summary: row.costSummary, t }))),
+									e("td", { className: "c-share" },
+										e("div", { className: "dss-share" },
+											e("span", { className: "dss-share-bar dss-tr-share" + (dotColor == null ? " is-other" : ""), "data-color": dotColor == null ? undefined : String(dotColor) }, e("i", { style: { width: (row.share * 100) + "%" } })),
+											e("span", { className: "dss-share-pct" }, fmtSharePct(row.share * 100))
+										)
 									)
-								)
-							);
-						}))
+								);
+							}))
+						)
 					)
 				)
 			)
@@ -949,10 +991,16 @@ function ModelSection(props) {
 				}, columns.filter(function(column) { return column.sortable !== false; }).map(function(column) {
 					return e("option", { key: column.key, value: column.key }, column.label);
 				})),
-				e("table", { className: "dss-tr-mtable" },
-					e("caption", { className: "dss-sr" }, t("tr.tableLabel").replace("%s", rangeText)),
-					head,
-					body
+				e(ModelScrollCard, {
+					resetKey: "model|" + range + "|" + metric + "|" + sort.key + "|" + sort.dir,
+					rowCount: rows.length,
+					label: t("tr.tableLabel").replace("%s", rangeText)
+				},
+					e("table", { className: "dss-tr-mtable" },
+						e("caption", { className: "dss-sr" }, t("tr.tableLabel").replace("%s", rangeText)),
+						head,
+						body
+					)
 				)
 			)
 		)

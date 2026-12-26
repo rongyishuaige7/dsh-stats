@@ -200,12 +200,21 @@ test('balance rules never create a second scroll container', () => {
 	expect(offenders).toEqual([]);
 });
 
-test('trends rules never create a second scroll container', () => {
+test('trends only scrolls inside the bounded model breakdown card', () => {
 	const offenders = parsed
 		.filter(rule => rule.selector.includes('.dss-tr-'))
+		.filter(rule => !rule.selector.includes('.dss-tr-mscroll'))
 		.filter(rule => /(?:^|;)\s*overflow(?:-[xy])?\s*:\s*(?:auto|scroll)\b/.test(rule.declarations))
 		.map(rule => rule.selector);
 	expect(offenders).toEqual([]);
+	const scroller = parsed.find(rule => rule.selector === '.dss-tr-mscroll');
+	expect(scroller.declarations).toContain('max-height:var(--dss-tr-mscroll-max)');
+	expect(scroller.declarations).toContain('overflow-y:auto');
+	expect(scroller.declarations).toContain('overscroll-behavior:contain');
+	expect(scroller.declarations).toContain('container-type:scroll-state');
+	const stickyHead = parsed.find(rule => rule.selector === '.dss-tr-mscroll .dss-tr-mtable th');
+	expect(stickyHead.declarations).toContain('position:sticky');
+	expect(stickyHead.declarations).toContain('top:0');
 });
 
 test('pricing drawer is 560px wide with one body scroll container', () => {
