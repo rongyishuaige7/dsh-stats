@@ -66,7 +66,6 @@ test('host-variable fallbacks keep their a833247 values', () => {
 		['--dss-mask', 'var(--dsw-alias-bg-mask-1, rgba(10,12,16,.65))'],
 		['--dss-shadow', 'var(--dsw-shadow-lv3, 0 20px 60px rgba(0,0,0,.5))'],
 		['--dss-shadow-pop', '0 8px 24px rgba(0,0,0,.45)'],
-		['--dss-tip-bg', 'var(--dsw-alias-tooltip-bg, #1d222c)'],
 		['--dss-hover', 'var(--dsw-alias-interactive-bg-hover, rgba(255,255,255,.08))'],
 		['--dss-hover-soft', 'var(--dsw-alias-interactive-bg-hover, rgba(255,255,255,.06))'],
 		['--dss-hover-row', 'var(--dsw-alias-interactive-bg-hover, rgba(255,255,255,.04))'],
@@ -77,10 +76,26 @@ test('host-variable fallbacks keep their a833247 values', () => {
 	];
 	for (const [name, value] of legacy) {
 		const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-		// A count of two would mean a light-theme override was reintroduced and
-		// the fallback no longer matches a833247.
 		expect(css.match(new RegExp(name + ':\\s*' + escaped + ';', 'g'))).toHaveLength(1);
 	}
+});
+
+test('hover tooltip cards use matching light/dark surface tokens instead of inverted host tooltip bg', () => {
+	// DSH defines --dsw-alias-tooltip-bg as dark charcoal even in light theme;
+	// pairing it with light-mode --dss-text caused black-on-black hover cards.
+	expect(css).not.toContain('--dsw-alias-tooltip-bg');
+	const darkTokens = parsed.find(rule => rule.selector.includes(':where(.dss-overlay'));
+	const lightTokens = parsed.find(rule => rule.selector.includes('body:not([data-ds-dark-theme])'));
+	expect(darkTokens.declarations).toContain('--dss-tip-bg: var(--dsw-alias-bg-layer-2, #1d222c)');
+	expect(lightTokens.declarations).toContain('--dss-tip-bg: var(--dsw-alias-bg-layer-1, #ffffff)');
+	expect(lightTokens.declarations).toContain('--dss-shadow-pop:');
+	const tt = parsed.find(rule => rule.selector === '.dss-tt');
+	expect(tt.declarations).toContain('background:var(--dss-tip-bg)');
+	expect(tt.declarations).toContain('color:var(--dss-text)');
+	const rowLabel = parsed.find(rule => rule.selector === '.dss-tip-row>span');
+	expect(rowLabel.declarations).toContain('white-space:nowrap');
+	const rowVal = parsed.find(rule => rule.selector === '.dss-tip-row b');
+	expect(rowVal.declarations).toContain('text-align:right');
 });
 
 test('every referenced --dss-* token is defined', () => {
