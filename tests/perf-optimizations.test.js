@@ -77,6 +77,37 @@ describe('post-pricing 30-minute slotUsage merge', () => {
 		expect(repriced.projects[0].sessions[0].slotUsage).toHaveLength(1);
 		expect(repriced.cost.totals[0].amount).toBeCloseTo(42, 8);
 	});
+
+	test('pre-bucketed slotUsages preserves partial cacheWrite status and mid-slot effectiveFrom splits', () => {
+		const slotBase = Date.parse('2026-09-10T10:00:00Z');
+		const midSlot = new Date(slotBase + 10 * 60 * 1000).toISOString();
+		const engine = pricing.createPricing(pricing.BUILTIN, [
+			{
+				id: 'custom/null-cw-a', providerId: 'custom-co', family: 'custom', canonical: 'custom-m', aliases: ['custom-m'],
+				currency: 'CNY', sourceUrl: null, retrievedAt: '2026-09-10', confidence: 'exact', reasoningIncludedInOutput: true,
+				effectiveTo: midSlot,
+				rates: { uncached: 10, cacheRead: 1, cacheWrite: null, output: 20 },
+			},
+			{
+				id: 'custom/null-cw-b', providerId: 'custom-co', family: 'custom', canonical: 'custom-m', aliases: ['custom-m'],
+				currency: 'CNY', sourceUrl: null, retrievedAt: '2026-09-10', confidence: 'exact', reasoningIncludedInOutput: true,
+				effectiveFrom: midSlot,
+				rates: { uncached: 30, cacheRead: 3, cacheWrite: null, output: 60 },
+			}
+		]);
+		const usages = [
+			{ time: slotBase + 1000, providerId: 'custom-co', model: 'custom-m', accountType: 'api', serviceTier: 'standard', uncached: 100000, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
+			{ time: slotBase + 2000, providerId: 'custom-co', model: 'custom-m', accountType: 'api', serviceTier: 'standard', uncached: 100000, output: 0, cacheRead: 0, cacheWrite: 5000, reasoning: 0 },
+			{ time: slotBase + 15 * 60 * 1000, providerId: 'custom-co', model: 'custom-m', accountType: 'api', serviceTier: 'standard', uncached: 100000, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
+		];
+		const fast = slotUsages(usages, engine);
+		const ref = mergePricedSlotUsages(rawSlotUsages(usages, engine), engine);
+		expect(fast).toHaveLength(3);
+		expect(fast).toEqual(ref);
+		expect(fast.map(r => r.cost.status)).toEqual(['exact', 'partial', 'exact']);
+		expect(fast.reduce((s, r) => s + r.cost.exactAmount, 0)).toBeCloseTo(4, 10);
+		expect(fast.reduce((s, r) => s + r.cost.estimatedAmount, 0)).toBeCloseTo(1, 10);
+	});
 });
 
 describe('fast strict aggregate validator', () => {

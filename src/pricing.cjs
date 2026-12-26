@@ -69,12 +69,14 @@ var OFFICIAL_PROVIDER_IDS = {
 	openrouter: new Set(["openrouter"])
 };
 
+var PROVIDER_FAMILY_BY_ID = new Map();
+for (var _fam of Object.keys(OFFICIAL_PROVIDER_IDS)) {
+	for (var _pid of OFFICIAL_PROVIDER_IDS[_fam]) PROVIDER_FAMILY_BY_ID.set(_pid, _fam);
+}
+
 function providerFamilyOf(providerId) {
 	var id = String(providerId || "unknown").trim().toLowerCase();
-	for (var family of Object.keys(OFFICIAL_PROVIDER_IDS)) {
-		if (OFFICIAL_PROVIDER_IDS[family].has(id)) return family;
-	}
-	return "unknown";
+	return PROVIDER_FAMILY_BY_ID.get(id) || "unknown";
 }
 
 function matchModelAlias(rule, model) {
@@ -123,10 +125,24 @@ function* modelCandidates(raw) {
 	}
 }
 
+const ruleTransitionSet = new Set();
+const pricingTransitionSet = new Set([DEEPSEEK_CHANGE_AT]);
+const ruleObservedFromMs = new Map();
+function recordRuleTransitions(rule) {
+	const from = rule.effectiveFrom ? Date.parse(rule.effectiveFrom) : -Infinity;
+	const to = rule.effectiveTo ? Date.parse(rule.effectiveTo) : Infinity;
+	if (Number.isFinite(from)) { ruleTransitionSet.add(from); pricingTransitionSet.add(from); }
+	if (Number.isFinite(to)) { ruleTransitionSet.add(to); pricingTransitionSet.add(to); }
+	if (rule.observedFrom) {
+		const obs = Date.parse(rule.observedFrom);
+		if (Number.isFinite(obs)) { ruleObservedFromMs.set(rule, obs); pricingTransitionSet.add(obs); }
+	}
+	return { from, to };
+}
 function ruleIndex() { return { aliases: new Map(), dated: new Map() }; }
 function indexRule(index, rule) {
-	const entry = { rule, from: rule.effectiveFrom ? Date.parse(rule.effectiveFrom) : -Infinity,
-		to: rule.effectiveTo ? Date.parse(rule.effectiveTo) : Infinity };
+	const { from, to } = recordRuleTransitions(rule);
+	const entry = { rule, from, to };
 	const add = (map, key) => { const rows = map.get(key) || []; rows.push(entry); map.set(key, rows); };
 	for (const alias of rule.aliases) add(index.aliases, alias);
 	const family = String(rule.family || "").trim().toLowerCase();
@@ -159,6 +175,30 @@ for (const rule of RULES) {
 	if (!MODEL_FALLBACK_EXCLUDED_FAMILIES.has(family) && !rule.providerId && rule.confidence === "exact") indexRule(fallbackIndex, rule);
 }
 for (const rule of overrides) addScoped(customIndexes, normalizedProviderKey(rule.providerId), rule);
+
+// Every rule's [effectiveFrom, effectiveTo) interval only changes across the
+// small sorted set of distinct finite transition timestamps in this catalog +
+// overrides. Two timestamps in the same epoch select the exact same rules.
+const ruleTransitions = Array.from(ruleTransitionSet).sort((a, b) => a - b);
+const pricingTransitions = Array.from(pricingTransitionSet).sort((a, b) => a - b);
+function transitionEpoch(list, when) {
+	let lo = 0, hi = list.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >>> 1;
+		if (list[mid] <= when) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo;
+}
+function ruleEpoch(when) {
+	return transitionEpoch(ruleTransitions, when);
+}
+function pricingEpoch(when) {
+	if (!Number.isFinite(when)) return -1;
+	return transitionEpoch(pricingTransitions, when);
+}
+const IDENTITY_CACHE_LIMIT = 4096;
+const identityCache = new Map();
 
 // Precedence applies to the whole candidate set: a literal thinking model
 // wins before any rule can match its shorter, separately priced base model.
@@ -277,20 +317,28 @@ function normalizeAccountType(value) {
 function resolveIdentity(providerId, modelRaw, accountType, at) {
 	var provider = typeof providerId === "string" && providerId.trim() ? providerId.trim() : "unknown";
 	var raw = typeof modelRaw === "string" && modelRaw.trim() ? modelRaw.trim() : "(unknown)";
+	var normAccount = normalizeAccountType(accountType);
+	var when = Number.isFinite(at) ? at : Date.now();
+	var cacheKey = provider + "\u0000" + raw + "\u0000" + normAccount + "\u0000" + ruleEpoch(when);
+	var cached = identityCache.get(cacheKey);
+	if (cached) return cached;
 	var family = providerFamilyOf(provider);
-	var resolved = rulesForIdentity(family, raw, at, provider, normalizeAccountType(accountType));
+	var resolved = rulesForIdentity(family, raw, when, provider, normAccount);
 	var matches = resolved.matches;
-	return { resolved, identity: {
+	var result = { resolved, identity: {
 		providerId: provider,
 		providerFamily: family,
 		modelRaw: raw,
 		modelCanonical: matches.length === 1 ? matches[0].canonical : raw,
-		accountType: normalizeAccountType(accountType),
+		accountType: normAccount,
 		ambiguous: matches.length > 1
 	} };
+	if (identityCache.size >= IDENTITY_CACHE_LIMIT) identityCache.clear();
+	identityCache.set(cacheKey, result);
+	return result;
 }
 function normalizeIdentity(providerId, modelRaw, accountType, at) {
-	return resolveIdentity(providerId, modelRaw, accountType, at).identity;
+	return { ...resolveIdentity(providerId, modelRaw, accountType, at).identity };
 }
 
 function tokenCounts(usage) {
@@ -422,12 +470,25 @@ function deepSeekPeak(slot) {
 
 // DeepSeek excludes weekends, including make-up work weekends.
 // Future weekday peaks remain estimates until that calendar is reviewed.
+// Every millisecond in the same 30-minute slot shares the same Beijing calendar
+// day and peak/off-peak state (+08:00 is an exact multiple of 30 minutes).
+var touCacheByCalendar = new WeakMap();
 function timeOfUsePeriod(rule, at) {
-  const bj = new Date(at + BEIJING_OFFSET_MS), day = bj.toISOString().slice(0, 10);
   const c = rule.timeOfUse.calendar;
   const slot = Math.floor(at / 1800000);
+  let cache = touCacheByCalendar.get(c);
+  if (!cache) {
+    cache = { holidays: new Set(c.holidays), bySlot: new Map() };
+    touCacheByCalendar.set(c, cache);
+  }
+  const hit = cache.bySlot.get(slot);
+  if (hit) return hit;
+  const bj = new Date(slot * 1800000 + BEIJING_OFFSET_MS), day = bj.toISOString().slice(0, 10);
   const potentialPeak = deepSeekPeakDay(slot) && deepSeekPeak(slot);
-  return { peak: potentialPeak && !c.holidays.includes(day), uncertain: potentialPeak && (day < c.from || day > c.to) };
+  const value = { peak: potentialPeak && !cache.holidays.has(day), uncertain: potentialPeak && (day < c.from || day > c.to) };
+  if (cache.bySlot.size >= 4096) cache.bySlot.clear();
+  cache.bySlot.set(slot, value);
+  return value;
 }
 
 function normalizeServiceTier(value) {
@@ -537,8 +598,10 @@ function priceUsage(usage, identityInput) {
 	if (unpricedTokens > 0 && fields.every(key => rates[key] === null || tokens[key] === 0)) return emptyCost("unsupported", identity, tokens);
 	if (!Number.isFinite(amount)) return emptyCost("unsupported", identity, tokens);
 	var allZero = rates.uncached === 0 && rates.cacheRead === 0 && rates.cacheWrite === 0 && rates.output === 0;
+	var observedFromMs = ruleObservedFromMs.get(rule);
+	var historicalEstimate = observedFromMs !== undefined && at < observedFromMs;
 	var uncertain = !!(period && period.uncertain) || usage?.pricingIncomplete === true || resolved.estimatedFallback || rule.confidence === "estimated"
-		|| rule.observedFrom && at < Date.parse(rule.observedFrom)
+		|| historicalEstimate
 		|| rule.cacheWriteDurationUnknown && tokens.cacheWrite > 0
 		|| rule.cacheStorageUnknown && tokens.cacheWrite > 0
 		|| rule.cacheWritePriceUnknown && tokens.cacheWrite > 0;
@@ -571,7 +634,7 @@ function priceUsage(usage, identityInput) {
 		pricing: { catalogVersion: catalog.version, ruleRevision: rule.id, pricedAt: at,
 			basis: resolved.custom ? "custom" : resolved.estimatedFallback ? "reference" : "provider",
 			calendarEstimate: !!(period && period.uncertain),
-			historicalEstimate: !!(rule.observedFrom && at < Date.parse(rule.observedFrom)),
+			historicalEstimate: historicalEstimate,
 			...(tou ? { timeOfUse: tou.peak ? "peak" : "offPeak" } : {}),
 			...(Number.isFinite(offPeakAmount) ? { offPeakAmount: offPeakAmount } : {}) }
 	};
@@ -677,6 +740,7 @@ return {
 	normalizeAccountType: normalizeAccountType,
 	normalizeServiceTier: normalizeServiceTier,
 	normalizeIdentity: normalizeIdentity,
+	pricingEpoch: pricingEpoch,
 	priceUsage: priceUsage,
 	summarizeCosts: summarizeCosts,
 	mergeCostSummaries: mergeCostSummaries,
