@@ -25,21 +25,29 @@ function slotDurations(times) {
 	return [...slotMs.entries()].map(([slot, ms]) => ({ slot, ms }));
 }
 
-// 按规则目录动态收集全部长上下文阈值，合并同一 30 分钟槽的已计价行时
-// 保持每档阶梯独立，确保汇总金额与后续缓存节省估算零精度损失。
-const thresholdsByCatalog = new WeakMap();
+// 按规则目录与自定义覆盖规则动态收集全部长上下文阈值，合并同一 30 分钟槽的
+// 已计价行时保持每档阶梯独立，确保汇总金额与后续缓存节省估算零精度损失。
+const thresholdsByEngine = new WeakMap();
 function contextThresholdsFor(engine) {
-	const catalog = engine?.catalog;
-	if (!catalog || !Array.isArray(catalog.rules)) return [100_000, 200_000, 272_000, LONG_CONTEXT_TOKENS];
-	let cached = thresholdsByCatalog.get(catalog);
-	if (!cached) {
-		const set = new Set([LONG_CONTEXT_TOKENS]);
-		for (const rule of catalog.rules) {
+	if (!engine || typeof engine !== "object") return [100_000, 200_000, 272_000, LONG_CONTEXT_TOKENS];
+	let cached = thresholdsByEngine.get(engine);
+	if (cached) return cached;
+	const catalogRules = Array.isArray(engine.catalog?.rules) ? engine.catalog.rules : null;
+	const overrideRules = Array.isArray(engine.overrides) ? engine.overrides : null;
+	if (!catalogRules && !overrideRules) return [100_000, 200_000, 272_000, LONG_CONTEXT_TOKENS];
+	const set = new Set([LONG_CONTEXT_TOKENS]);
+	if (catalogRules) {
+		for (const rule of catalogRules) {
 			if (Number.isFinite(rule?.contextThreshold) && rule.contextThreshold > 0) set.add(rule.contextThreshold);
 		}
-		cached = [...set].sort((a, b) => a - b);
-		thresholdsByCatalog.set(catalog, cached);
 	}
+	if (overrideRules) {
+		for (const rule of overrideRules) {
+			if (Number.isFinite(rule?.contextThreshold) && rule.contextThreshold > 0) set.add(rule.contextThreshold);
+		}
+	}
+	cached = [...set].sort((a, b) => a - b);
+	thresholdsByEngine.set(engine, cached);
 	return cached;
 }
 

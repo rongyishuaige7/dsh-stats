@@ -212,6 +212,7 @@ test('trends only scrolls inside the bounded model breakdown card', () => {
 	expect(scroller.declarations).toContain('overflow-y:auto');
 	expect(scroller.declarations).toContain('overscroll-behavior:contain');
 	expect(scroller.declarations).toContain('container-type:scroll-state');
+	expect(scroller.declarations).not.toContain('scrollbar-gutter:stable');
 	const stickyHead = parsed.find(rule => rule.selector === '.dss-tr-mscroll .dss-tr-mtable th');
 	expect(stickyHead.declarations).toContain('position:sticky');
 	expect(stickyHead.declarations).toContain('top:0');

@@ -729,6 +729,7 @@ function mergeCostSummaries(summaries) {
 
 return {
 	catalog,
+	overrides,
 	SOURCES: SOURCES,
 	RULES: RULES,
 	DISPLAY_CURRENCY: DISPLAY_CURRENCY,

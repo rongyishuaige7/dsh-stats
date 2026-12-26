@@ -7,12 +7,25 @@ import { z } from 'zod';
 import { StatsService } from '../src/index.js';
 import { mergePricedSlotUsages, rawSlotUsages, repriceSnapshot, slotUsages } from '../src/host-usage.js';
 import { deriveSessionInfoFromEvents } from '../src/host-sessions.js';
-import { diskCachePath, isRealFileRevision, loadDiskCache, writeDiskCacheAtomic } from '../src/host-disk-cache.js';
+import {
+	diskCachePath,
+	flushDiskCache,
+	isRealFileRevision,
+	loadDiskCache,
+	loadDiskCacheAsync,
+	scheduleDiskCacheSave,
+	serializeEntriesWithinBudget,
+	writeDiskCacheAtomic
+} from '../src/host-disk-cache.js';
 
 const require = createRequire(import.meta.url);
 const pricing = require('../src/pricing.cjs');
 const createRpcSchemas = require('../src/rpc-schemas.cjs');
-const { readAggregateSnapshot, writeAggregateSnapshot } = require('../src/client-cache.cjs');
+const {
+	aggregateSnapshotFingerprint,
+	readAggregateSnapshot,
+	writeAggregateSnapshot
+} = require('../src/client-cache.cjs');
 
 const createdHomes = [];
 const originalHome = process.env.DSH_HOME;
@@ -55,6 +68,37 @@ describe('post-pricing 30-minute slotUsage merge', () => {
 		];
 		const mergedGemini = mergePricedSlotUsages(rawSlotUsages(geminiUsages, pricing), pricing);
 		expect(mergedGemini).toHaveLength(2);
+	});
+
+	test('respects custom override contextThreshold during slotUsages pre-bucketing', () => {
+		const slotBase = Date.parse('2026-09-10T10:00:00+08:00');
+		const customEngine = pricing.createPricing(pricing.BUILTIN, [{
+			id: 'custom-tiered-128k',
+			family: 'custom',
+			providerId: 'my-relay',
+			canonical: 'relay-x',
+			aliases: ['relay-x'],
+			currency: 'CNY',
+			confidence: 'exact',
+			sourceUrl: null,
+			retrievedAt: '2026-10-01',
+			reasoningIncludedInOutput: true,
+			contextThreshold: 128000,
+			contextTiers: {
+				short: { uncached: 1, cacheRead: 0.1, cacheWrite: 1, output: 2 },
+				long: { uncached: 10, cacheRead: 1, cacheWrite: 10, output: 20 }
+			}
+		}]);
+		const usages = [
+			{ time: slotBase + 1000, providerId: 'my-relay', model: 'relay-x', accountType: 'api', serviceTier: 'standard', contextTokens: 50000, uncached: 50000, output: 1000, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
+			{ time: slotBase + 2000, providerId: 'my-relay', model: 'relay-x', accountType: 'api', serviceTier: 'standard', contextTokens: 140000, uncached: 140000, output: 1000, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
+		];
+		const raw = rawSlotUsages(usages, customEngine);
+		const bucketed = slotUsages(usages, customEngine);
+		expect(bucketed).toHaveLength(2);
+		const rawSum = raw.reduce((sum, row) => sum + row.cost.amount, 0);
+		const bucketSum = bucketed.reduce((sum, row) => sum + row.cost.amount, 0);
+		expect(bucketSum).toBeCloseTo(rawSum, 10);
 	});
 
 	test('repriceSnapshot uses _rawSlotUsage when present for exact preview repricing', () => {
@@ -243,12 +287,45 @@ describe('host persistent disk cache, zero-token skip, deduped listing and snaps
 		await StatsService.prototype.aggregate.call(owner3);
 		expect(open3).toHaveBeenCalledTimes(1);
 
-		// Corrupt disk cache file fails soft.
+		// Corrupt disk cache file fails soft, and an explicit atomic write
+		// supersedes any pending scheduled flush without racing.
 		mkdirSync(join(home, 'cache'), { recursive: true });
 		writeFileSync(diskCachePath(home), '{broken-json');
 		expect(loadDiskCache(home).size).toBe(0);
 		await writeDiskCacheAtomic(home, { version: 999, entries: {} });
+		await flushDiskCache(home);
 		expect(loadDiskCache(home).size).toBe(0);
+		expect((await loadDiskCacheAsync(home)).size).toBe(0);
+
+		// Eviction keeps newest sessions when UTF-8 payload exceeds budget.
+		const entries = new Map();
+		for (let i = 0; i < 6; i++) {
+			entries.set(`s-${i}`, {
+				revision: `1:2:3:4:${i}`,
+				metadataKey: '[]',
+				warnings: [],
+				value: { info: { lastTime: 1000 + i * 100, usages: [], note: '中'.repeat(200) } }
+			});
+		}
+		const trimmedJson = serializeEntriesWithinBudget(entries, 1800);
+		expect(trimmedJson).not.toBeNull();
+		expect(Buffer.byteLength(trimmedJson, 'utf8')).toBeLessThanOrEqual(1800);
+		const trimmedIds = Object.keys(JSON.parse(trimmedJson).entries);
+		expect(trimmedIds.length).toBeGreaterThan(0);
+		expect(trimmedIds.length).toBeLessThan(6);
+		expect(trimmedIds).toContain('s-5');
+		expect(trimmedIds).not.toContain('s-0');
+
+		// Deleted sessions are garbage-collected from disk even when zero sessions remain.
+		const owner4 = makeOwner(vi.fn(async () => ({ header, inheritedEventCount: 0, readEvents: async () => events, close: async () => {} })));
+		await StatsService.prototype.aggregate.call(owner4);
+		await flushDiskCache(home);
+		expect((await loadDiskCacheAsync(home)).has('s-disk')).toBe(true);
+		owner4.ctx.workspaceRegistry = { list: () => [{ id: 'w1', title: 'Disk', path: '/tmp/disk', sessionIds: [] }] };
+		owner4.ctx.sessionPersistence = { list: async () => [] };
+		await StatsService.prototype.aggregate.call(owner4);
+		await flushDiskCache(home);
+		expect((await loadDiskCacheAsync(home)).size).toBe(0);
 	});
 
 	test('skips sessionData.open for empty zero-token v4 sessions without statsRoute', async () => {
@@ -326,6 +403,65 @@ describe('host persistent disk cache, zero-token skip, deduped listing and snaps
 		expect(second.projects).toBe(first.projects);
 		expect(second.meta.generatedAt).toBeGreaterThanOrEqual(first.meta.generatedAt);
 	});
+
+	test('snapshotSignature caches live sessions, invalidates when live title changes, and explicit atomic write wins over queued flush', async () => {
+		const home = tempHome();
+		const now = Date.parse('2026-12-12T12:00:00+08:00');
+		const liveHeader = { id: 'live-1', title: 'Initial Title', cwd: '/tmp/live', createdAt: now, updatedAt: now, version: 4, isSeeded: false };
+		const readEvents = vi.fn(async () => [
+			{ type: 'step/start', seq: 0, time: now, data: { turn: 1, step: 0 } },
+			{ type: 'assistant/message', seq: 1, time: now + 100, data: { turn: 1, step: 0, usage: { inputTokens: 100, outputTokens: 10 }, message: { source: { provider: 'deepseek', model: 'deepseek-v4-flash' } } } },
+			{ type: 'step/end', seq: 2, time: now + 120, data: { turn: 1, step: 0 } }
+		]);
+		const liveSession = {
+			seq: 3,
+			header: liveHeader,
+			inheritedEventCount: 0,
+			readEvents
+		};
+		let persistedTitle = 'Initial Title';
+		const owner = {
+			ctx: {
+				workspaceRegistry: { list: () => [{ id: 'w1', title: 'Live', path: '/tmp/live', sessionIds: ['live-1'] }] },
+				sessions: { get: (id) => (id === 'live-1' ? liveSession : undefined), list: () => [liveSession] },
+				sessionPersistence: { list: async () => [{ header: { ...liveHeader, title: persistedTitle }, revision: 'rev-live', formatStatus: 'current' }] },
+				sessionData: { open: vi.fn() },
+				sessionProjections: {
+					getProjections: () => ({ asOfSeq: 3, values: { title: liveSession.header.title }, meta: {} }),
+					getProjectionsFromCache: () => undefined
+				}
+			}
+		};
+
+		const first = await StatsService.prototype.aggregate.call(owner);
+		expect(first.projects[0].sessions[0].title).toBe('Initial Title');
+		expect(readEvents).toHaveBeenCalledTimes(1);
+
+		// Unchanged live session reuses aggregateSnapshotCache with zero extra reads.
+		const cached = await StatsService.prototype.aggregate.call(owner);
+		expect(cached.projects).toBe(first.projects);
+		expect(readEvents).toHaveBeenCalledTimes(1);
+
+		// Mutate live title without bumping live.seq or updatedAt -> must invalidate snapshot cache.
+		liveSession.header = { ...liveHeader, title: 'Renamed Title' };
+		persistedTitle = 'Renamed Title';
+		const second = await StatsService.prototype.aggregate.call(owner);
+		expect(second.projects).not.toBe(first.projects);
+		expect(second.projects[0].sessions[0].title).toBe('Renamed Title');
+		expect(readEvents).toHaveBeenCalledTimes(2);
+
+		// Explicit writeDiskCacheAtomic must win over a 0ms scheduled disk flush.
+		const sampleEntries = new Map([['s1', {
+			revision: '1:2:3:4:5',
+			metadataKey: '[]',
+			warnings: [],
+			value: { info: { lastTime: now, usages: [] } }
+		}]]);
+		scheduleDiskCacheSave(home, sampleEntries, { debounceMs: 0 });
+		await writeDiskCacheAtomic(home, { version: 999, entries: {} });
+		await flushDiskCache(home);
+		expect(loadDiskCache(home).size).toBe(0);
+	});
 });
 
 describe('client IndexedDB instant-paint snapshot cache', () => {
@@ -369,16 +505,34 @@ describe('client IndexedDB instant-paint snapshot cache', () => {
 		};
 	}
 
-	test('fails soft without indexedDB and round-trips valid snapshots with TTL check', async () => {
+	test('fails soft without indexedDB, validates schema v2 shape, and fingerprints without generatedAt', async () => {
 		expect(await readAggregateSnapshot({ indexedDB: null })).toBeNull();
 		expect(await writeAggregateSnapshot({ projects: [] }, { indexedDB: null })).toBe(false);
 
 		const fakeIdb = makeFakeIndexedDB();
 		const now = 1_700_000_000_000;
-		const payload = { projects: [{ id: 'p1' }], meta: { source: 'host', generatedAt: now } };
+		const payload = {
+			projects: [{ id: 'p1', name: 'Demo', sessionCount: 1, lastActiveAt: now, stats: { turns: 1, steps: 1, uncached: 100, output: 20, cacheRead: 0, cacheWrite: 0 }, sessions: [{ id: 's1', updatedAt: now, calls: 1, archived: false, blank: false, title: 'Hi', stats: { uncached: 100, output: 20, cacheRead: 0, cacheWrite: 0 } }] }],
+			cost: { status: 'exact', totals: [{ currency: 'CNY', amount: 1.25, exactAmount: 1.25, estimatedAmount: 0 }], unpricedTokens: 0, unknownRows: 0 },
+			timeline: { slotMinutes: 30, days: [{ date: '2026-12-26', dayTotalMs: 60000, slotBlocks: [] }] },
+			meta: { schemaVersion: 2, source: 'host', pricingVersion: 1, pricingFingerprint: 'fp-1', generatedAt: now, degraded: false, warnings: [] }
+		};
 		expect(await writeAggregateSnapshot(payload, { indexedDB: fakeIdb, now: () => now })).toBe(true);
 		expect(await readAggregateSnapshot({ indexedDB: fakeIdb, now: () => now + 60_000 })).toEqual(payload);
 		// Expired (> 7 days) returns null.
 		expect(await readAggregateSnapshot({ indexedDB: fakeIdb, now: () => now + 8 * 86_400_000 })).toBeNull();
+		// Fingerprint ignores generatedAt bumps but detects real data changes.
+		const sameDataNewTime = { ...payload, meta: { ...payload.meta, generatedAt: now + 60_000 } };
+		expect(aggregateSnapshotFingerprint(sameDataNewTime)).toBe(aggregateSnapshotFingerprint(payload));
+		const changedCost = { ...payload, cost: { ...payload.cost, totals: [{ currency: 'CNY', amount: 2.5, exactAmount: 2.5, estimatedAmount: 0 }] } };
+		expect(aggregateSnapshotFingerprint(changedCost)).not.toBe(aggregateSnapshotFingerprint(payload));
+		// Rejects legacy/malformed payloads without schemaVersion 2 or timeline/cost.
+		expect(await writeAggregateSnapshot({ projects: [], meta: { schemaVersion: 1, source: 'host', generatedAt: now } }, { indexedDB: fakeIdb, now: () => now })).toBe(false);
+		expect(await writeAggregateSnapshot({ projects: [], meta: { schemaVersion: 2, source: 'host', generatedAt: now } }, { indexedDB: fakeIdb, now: () => now })).toBe(false);
+		// Manually poison IDB with a v1 record and ensure read rejects it cleanly.
+		const req = fakeIdb.open();
+		await new Promise((resolve) => { queueMicrotask(resolve); });
+		req.result.transaction('snapshots').objectStore('snapshots').put({ savedAt: now, data: { projects: [], meta: { schemaVersion: 1, source: 'host', generatedAt: now } } }, 'aggregate-v2');
+		expect(await readAggregateSnapshot({ indexedDB: fakeIdb, now: () => now + 1000 })).toBeNull();
 	});
 });

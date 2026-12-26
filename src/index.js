@@ -32,6 +32,7 @@ function officialRevisionKey(revision, header) {
 const aggregateInflight = new WeakMap();
 const aggregateSnapshotCache = new WeakMap();
 const diskCacheHydrated = new WeakMap();
+const diskCacheHasPersisted = new WeakMap();
 
 // Keep the RPC payload bounded and stable: diagnostics are grouped by
 // code/session/message, and only the first MAX_WARNINGS details are returned.
@@ -82,7 +83,7 @@ function finalizeWarnings(warnings) {
 	return { warnings: output, unique: actionableFinal };
 }
 import { BALANCE_CACHE_MS, balanceErrorCode, balanceState, fetchDeepSeekBalance, normalizeBalanceInfo, staleBalancePayload, unavailableBalancePayload } from "./host-balance.js";
-import { compactCachedInfo, compactInfoBytes, isRealFileRevision, loadDiskCache, scheduleDiskCacheSave } from "./host-disk-cache.js";
+import { cancelDiskCacheSave, compactCachedInfo, compactInfoBytes, isRealFileRevision, loadDiskCacheAsync, scheduleDiskCacheSave } from "./host-disk-cache.js";
 import { STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, touchOfficialRead } from "./host-sessions.js";
 import { addRaw, emptyRaw, modelUsages, projectionSlotUsage, repriceSnapshot, slotDurations, slotUsages } from "./host-usage.js";
 // ES decorators 运行时（与官方编译产物一致）
@@ -236,7 +237,7 @@ let StatsService = (() => {
 				if (!hasOfficial) return;
 				const warm = setTimeout(() => { void this.aggregate().catch(() => {}); }, 2500);
 				warm.unref?.();
-				return () => { clearTimeout(warm); };
+				return () => { clearTimeout(warm); cancelDiskCacheSave(dshHome(ctx)); };
 			}, "dsh-stats: startup pre-warm");
 		}
 
@@ -264,22 +265,26 @@ let StatsService = (() => {
 			// when official persistence is mounted. Only real filesystem stat
 			// revisions are persisted, keeping mock unit tests isolated.
 			if (!overridePricing && persistence && diskCacheHydrated.get(readCache) !== home) {
-				diskCacheHydrated.set(readCache, home);
-				for (const [sessionId, diskEntry] of loadDiskCache(home)) {
-					if (readCache.entries.has(sessionId)) continue;
-					const info = diskEntry.value?.info;
-					const cachedValues = diskEntry.value?.officialValues ?? null;
-					rememberOfficialRead(readCache, sessionId, {
-						revision: diskEntry.revision,
-						metadataKey: diskEntry.metadataKey,
-						services: readServices,
-						cacheOnly: diskEntry.cacheOnly === true,
-						cacheAsOfSeq: diskEntry.cacheAsOfSeq,
-						diskPersistable: true,
-						bytes: compactInfoBytes(info) + (JSON.stringify(cachedValues) || "").length + 512,
-						warnings: diskEntry.warnings.map((row) => ({ ...row })),
-						value: diskEntry.value
-					});
+				const diskEntries = await loadDiskCacheAsync(home);
+				if (diskCacheHydrated.get(readCache) !== home) {
+					diskCacheHydrated.set(readCache, home);
+					if (diskEntries.size > 0) diskCacheHasPersisted.set(readCache, true);
+					for (const [sessionId, diskEntry] of diskEntries) {
+						if (readCache.entries.has(sessionId)) continue;
+						const info = diskEntry.value?.info;
+						const cachedValues = diskEntry.value?.officialValues ?? null;
+						rememberOfficialRead(readCache, sessionId, {
+							revision: diskEntry.revision,
+							metadataKey: diskEntry.metadataKey,
+							services: readServices,
+							cacheOnly: diskEntry.cacheOnly === true,
+							cacheAsOfSeq: diskEntry.cacheAsOfSeq,
+							diskPersistable: true,
+							bytes: compactInfoBytes(info) + (JSON.stringify(cachedValues) || "").length + 512,
+							warnings: diskEntry.warnings.map((row) => ({ ...row })),
+							value: diskEntry.value
+						});
+					}
 				}
 			}
 			const officialWorkspaceAvailable = typeof workspaceRegistry?.list === "function";
@@ -632,7 +637,8 @@ let StatsService = (() => {
 						} else {
 							allSessionsAdmittedToReadCache = false;
 						}
-					} else {
+					} else if (!(liveSession && Number.isSafeInteger(liveSession.seq) && officialSource && info && !info.partial && !info.stale &&
+						readWarnings.every(row => row.code.startsWith("OFFICIAL_") && row.code.endsWith("_USED")))) {
 						allSessionsAdmittedToReadCache = false;
 					}
 					warnings.push(...readWarnings);
@@ -927,19 +933,49 @@ let StatsService = (() => {
 				if (!overridePricing && warnings.length === 0 && canUsePersistedRevision && tasks.length > 0 && persistedSnapshotsById.size > 0) {
 					let cacheable = true;
 					const taskRevisions = new Array(tasks.length);
+					const tableMetaKey = (id) => {
+						const row = sessionsTable[id];
+						return JSON.stringify([
+							projectionDomainVersion,
+							row?.identity,
+							row?.rows?.title,
+							row?.rows?.sessionListMetadata,
+							row?.rows?.sessionStats?.seq,
+							row?.rows?.tokenUsage?.seq
+						]);
+					};
 					for (let i = 0; i < tasks.length; i++) {
 						const id = tasks[i].sessionId;
 						let live;
 						try { live = sessionsService?.get?.(id); } catch { cacheable = false; break; }
 						if (live) {
 							if (!Number.isSafeInteger(live.seq)) { cacheable = false; break; }
-							taskRevisions[i] = `L:${id}:${live.seq}:${live.header?.updatedAt ?? ""}`;
+							let liveProjValues = null;
+							const readLiveCut = typeof sessionProjections?.getProjections === "function" ? sessionProjections.getProjections
+								: typeof sessionProjections?.snapshot === "function" ? sessionProjections.snapshot : null;
+							if (readLiveCut) {
+								try {
+									const cut = readLiveCut.call(sessionProjections, live, ["title", "sessionListMetadata"]);
+									liveProjValues = cut?.values ? [cut.values.title ?? null, cut.values.sessionListMetadata ?? null] : null;
+								} catch {
+									cacheable = false;
+									break;
+								}
+							}
+							taskRevisions[i] = JSON.stringify([
+								"L", id, live.seq,
+								live.header?.updatedAt ?? null,
+								live.header?.lastPromptAt ?? null,
+								live.header?.title ?? null,
+								live.header?.cwd ?? null,
+								liveProjValues,
+								tableMetaKey(id)
+							]);
 						} else {
 							const snap = persistedSnapshotsById.get(id);
 							const rev = snap ? officialRevisionKey(snap.revision, snap.header) : null;
 							if (!rev) { cacheable = false; break; }
-							const metaKey = JSON.stringify([projectionDomainVersion, sessionsTable[id]?.identity]);
-							taskRevisions[i] = `P:${id}:${rev}:${metaKey}`;
+							taskRevisions[i] = `P:${id}:${rev}:${tableMetaKey(id)}`;
 						}
 					}
 					if (cacheable) {
@@ -947,6 +983,7 @@ let StatsService = (() => {
 							home,
 							pricingFingerprint,
 							projectionDomainVersion ?? null,
+							new Date().getTimezoneOffset(),
 							workspaceEntries.map((w) => [w.wsId, w.ws.title, w.ws.path, w.sessionIds]),
 							[...archivedSet].sort(),
 							taskRevisions
@@ -1097,20 +1134,36 @@ let StatsService = (() => {
 			if (!overridePricing && snapshotSignature && allSessionsAdmittedToReadCache && !result.meta.degraded) {
 				aggregateSnapshotCache.set(this, { signature: snapshotSignature, services: readServices, result });
 			}
-			if (!overridePricing && persistence && diskCacheDirty) {
-				const diskEntries = new Map();
+			if (!overridePricing && persistence) {
+				// Prune deleted sessions from the revision cache so removed
+				// sessions are also garbage-collected from the disk cache even
+				// when no remaining session changed.
+				const deletedIds = [];
 				for (const [id, entry] of readCache.entries) {
-					if (!entry.diskPersistable || !seen.has(id)) continue;
-					diskEntries.set(id, {
-						revision: entry.revision,
-						metadataKey: entry.metadataKey,
-						cacheOnly: entry.cacheOnly === true,
-						cacheAsOfSeq: entry.cacheAsOfSeq,
-						warnings: entry.warnings,
-						value: entry.value
-					});
+					if (entry.diskPersistable && !seen.has(id)) deletedIds.push(id);
 				}
-				if (diskEntries.size > 0) scheduleDiskCacheSave(home, diskEntries);
+				if (deletedIds.length > 0) {
+					for (const id of deletedIds) forgetOfficialRead(readCache, id);
+					diskCacheDirty = true;
+				}
+				if (diskCacheDirty) {
+					const diskEntries = new Map();
+					for (const [id, entry] of readCache.entries) {
+						if (!entry.diskPersistable || !seen.has(id)) continue;
+						diskEntries.set(id, {
+							revision: entry.revision,
+							metadataKey: entry.metadataKey,
+							cacheOnly: entry.cacheOnly === true,
+							cacheAsOfSeq: entry.cacheAsOfSeq,
+							warnings: entry.warnings,
+							value: entry.value
+						});
+					}
+					if (diskEntries.size > 0 || diskCacheHasPersisted.get(readCache) === true) {
+						diskCacheHasPersisted.set(readCache, diskEntries.size > 0);
+						scheduleDiskCacheSave(home, diskEntries);
+					}
+				}
 			}
 			return result;
 			};

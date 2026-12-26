@@ -4,7 +4,7 @@ let { parsePricingResult, parseAggregateResult, parseBalanceResult, parseAccount
 const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, exportFileName, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
 const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
 const { NS, STATS_REMOTE_CONTRIBUTION, alertsRemote, budgetRemote, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
-const { readAggregateSnapshot, writeAggregateSnapshot } = require("./client-cache.cjs");
+const { aggregateSnapshotFingerprint, readAggregateSnapshot, writeAggregateSnapshot } = require("./client-cache.cjs");
 const { createAlertSync } = require("./client-alert-sync.cjs");
 const { createBudgetSync } = require("./client-budget-sync.cjs");
 const { normalizeMonthlyBudget } = require("./monthly-budget.cjs");
@@ -301,10 +301,13 @@ function StatsPanel(props) {
 	if (!layerStackRef.current) layerStackRef.current = createLayerStack();
 	var layerStack = layerStackRef.current;
 	var [remoteData, setRemoteData] = useState(null);
+	var [hasLiveAggregate, setHasLiveAggregate] = useState(false);
 	var remoteDataRef = useRef(remoteData);
 	remoteDataRef.current = remoteData;
 	var liveAggregateResolvedRef = useRef(false);
 	var snapshotHydratedRef = useRef(false);
+	var snapshotHydratingRef = useRef(false);
+	var lastPersistedFingerprintRef = useRef(null);
 	var aggregateFlightRef = useRef(null);
 	if (!aggregateFlightRef.current) aggregateFlightRef.current = createSingleFlight();
 	// Browser snapshots are only inputs to the local fallback. Once host data
@@ -463,9 +466,16 @@ function StatsPanel(props) {
 			setSourceSyncing(true);
 			return aggregateRemote().then((r) => {
 				liveAggregateResolvedRef.current = true;
+				setHasLiveAggregate(true);
 				setRemoteData(r);
 				setSourceState({ kind: r.meta?.degraded ? "partial" : "exact", error: r.meta?.warnings?.filter(function(w) { return !/^OFFICIAL_.*_USED$/.test(w.code) && w.code !== "OFFICIAL_LEGACY_DESCRIPTOR" && w.code !== "SESSION_CACHE_STALE" && w.code !== "SESSION_ORPHAN_FORK_DISCARDED"; }).map(function(w) { return w.message; }).join("; ") || null, at: r.meta?.generatedAt ?? Date.now() });
-				if (props.disableSnapshotCache !== true) void writeAggregateSnapshot(r);
+				if (props.disableSnapshotCache !== true) {
+					var fp = aggregateSnapshotFingerprint(r);
+					if (fp === null || lastPersistedFingerprintRef.current !== fp) {
+						lastPersistedFingerprintRef.current = fp;
+						void writeAggregateSnapshot(r);
+					}
+				}
 			}).catch((err) => {
 				console.warn("[dsh-stats] aggregate 调用失败:", err);
 				setSourceState({ kind: remoteDataRef.current ? "stale" : "fallback", error: err?.message || String(err), at: remoteDataRef.current?.meta?.generatedAt || null });
@@ -477,17 +487,26 @@ function StatsPanel(props) {
 	// panel paints immediately while the live host aggregate refreshes.
 	useEffect(() => {
 		if (!open || !open.open || !aggregateRemote || props.disableSnapshotCache === true) return;
-		if (snapshotHydratedRef.current || remoteDataRef.current || liveAggregateResolvedRef.current) return;
-		snapshotHydratedRef.current = true;
+		if (snapshotHydratedRef.current || snapshotHydratingRef.current || remoteDataRef.current || liveAggregateResolvedRef.current) return;
+		snapshotHydratingRef.current = true;
 		var cancelled = false;
 		readAggregateSnapshot().then(function(cached) {
-			if (cancelled || !cached || liveAggregateResolvedRef.current || remoteDataRef.current) return;
+			snapshotHydratingRef.current = false;
+			if (cancelled) return;
+			snapshotHydratedRef.current = true;
+			if (!cached || liveAggregateResolvedRef.current || remoteDataRef.current) return;
+			lastPersistedFingerprintRef.current = aggregateSnapshotFingerprint(cached);
 			setRemoteData(cached);
 			setSourceState(function(prev) {
 				return prev.kind === "loading" ? { kind: "refreshing", error: null, at: cached.meta?.generatedAt ?? null } : prev;
 			});
-		}).catch(function() {});
-		return function() { cancelled = true; };
+		}).catch(function() {
+			snapshotHydratingRef.current = false;
+		});
+		return function() {
+			cancelled = true;
+			snapshotHydratingRef.current = false;
+		};
 	}, [open, aggregateRemote, props.disableSnapshotCache]);
 
 	useEffect(() => {
@@ -687,9 +706,10 @@ function StatsPanel(props) {
 	var balanceSpend30 = useMemo(function() {
 		return tab === "balance" ? providerSpend(data.projects, todayKey, 30) : null;
 	}, [tab, data.projects, todayKey]);
-	// 当日已同步花费快照（仅在面板打开且数据到位后顺手计算，零额外 RPC）。
+	// 当日已同步花费快照（仅在面板打开且实时数据到位后顺手计算，避免用未校验的
+	// IndexedDB 旧快照把侧边栏悬浮卡误标为刚刚同步）。
 	var todaySpend = useMemo(function() {
-		if (!isOpen || !data.projects.length) return null;
+		if (!isOpen || !data.projects.length || (aggregateRemote && !hasLiveAggregate)) return null;
 		var todayProjects = applyDate(data.projects, todayKey).filter(hasTokenUsage);
 		if (!todayProjects.length) return null;
 		var summary = overviewTotals(todayProjects).cost;
@@ -700,7 +720,7 @@ function StatsPanel(props) {
 		var partial = summary.status === "partial" || summary.unpricedTokens > 0;
 		if (!(cny > 0) && !partial) return null;
 		return { date: todayKey, amount: cny, partial: partial };
-	}, [isOpen, data.projects, todayKey]);
+	}, [isOpen, data.projects, todayKey, aggregateRemote, hasLiveAggregate]);
 	// Each balance read updates the sidebar glance, kept across restarts with its time.
 	// Only on the balance tab: elsewhere the 7-day spend behind the runway is not computed.
 	var glanceStore = props.glanceStore;

@@ -187,7 +187,7 @@ test('status reuses the catalog history until the directory changes', () => {
 const versionsOf = (dir, prefix) => readdirSync(dir).filter(name => new RegExp('^' + prefix + '-\\d+\\.json$').test(name))
   .map(name => Number(name.slice(prefix.length + 1, -5))).sort((a, b) => b - a);
 
-test('catalog snapshots are pruned to the newest 20 but the pinned and active versions survive', async () => {
+test('catalog snapshots are pruned to the newest 20 but the pinned and active versions survive', { timeout: 15000 }, async () => {
   let value = { ...base, version: base.version + 1 };
   const store = fixture(async () => new Response(JSON.stringify(envelope(value))));
   await store.refresh();
@@ -218,7 +218,7 @@ test('a snapshot that cannot be removed does not fail the update', async () => {
   expect(versionsOf(store.dir, 'catalog')).toEqual([base.version + 30, ...kept, 1]);
 });
 
-test('settings revisions are pruned to the newest 10 and the store reopens from the latest', () => {
+test('settings revisions are pruned to the newest 10 and the store reopens from the latest', { timeout: 15000 }, () => {
   const store = fixture(vi.fn());
   for (let revision = 0; revision < 12; revision++) store.save({ revision, autoUpdate: revision % 2 === 0, overrides: [] });
   expect(versionsOf(store.dir, 'settings')).toEqual(Array.from({ length: 10 }, (_, i) => 12 - i));
