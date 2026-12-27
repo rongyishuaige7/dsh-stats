@@ -512,6 +512,14 @@ function createFastAggregateSchema(legacy) {
 const fastAggregateV2 = createFastAggregateSchema(false);
 const fastAggregateLegacy = createFastAggregateSchema(true);
 
+// Typert loaders before Harness 0.1.7 only register result codecs that are real
+// Zod v4 schemas, so the manifests get the fast validator inside one. The browser
+// bundle passes a Zod subset without `any` and only uses parseAggregateResult.
+const aggregateSchema = typeof z.any !== 'function' ? undefined : z.any().check((ctx) => {
+  const err = checkAggregatePayload(ctx.value, false);
+  if (err) ctx.issues.push({ code: 'custom', input: ctx.value, path: err.path, message: formatIssue(err) });
+});
+
 function validate(schema, value) {
   const result = schema.safeParse(value);
   if (!result.success) {
@@ -531,7 +539,7 @@ const parseProvidersResult = value => validate(_providersResult$schema, value);
 
 return {
   pricingRequestSchema, pricingResultSchema, parsePricingResult: value => validate(pricingResultSchema, value),
-  aggregateSchema: fastAggregateV2, balanceSchema: _balanceResult$schema,
+  aggregateSchema, balanceSchema: _balanceResult$schema,
   accountSchema: _accountResult$schema, providersSchema: _providersResult$schema, forceSchema: _accountForce$schema,
   alertsRequestSchema, alertsResultSchema, parseAlertsResult: value => validate(alertsResultSchema, value),
   budgetRequestSchema, budgetResultSchema, parseBudgetResult: value => validate(budgetResultSchema, value),

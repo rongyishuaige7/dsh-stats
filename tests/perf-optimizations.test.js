@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { z } from 'zod';
 import { StatsService } from '../src/index.js';
+import { TYPERT } from '../src/typert-host.js';
+import { TYPERT_REMOTE } from '../src/typert-remote-client.js';
 import { mergePricedSlotUsages, rawSlotUsages, repriceSnapshot, slotUsages } from '../src/host-usage.js';
 import { deriveSessionInfoFromEvents } from '../src/host-sessions.js';
 import {
@@ -206,6 +208,27 @@ describe('fast strict aggregate validator', () => {
 		const negToken = validPayload();
 		negToken.projects[0].stats.uncached = -1;
 		expect(() => schemas.aggregateSchema.parse(negToken)).toThrow(/projects\[0\]\.stats\.uncached/);
+	});
+
+	test('every manifest codec is a real Zod v4 schema, as typert loaders before Harness 0.1.7 require', () => {
+		const codecs = [
+			...TYPERT.invocations.map(row => [row.id, row]),
+			...TYPERT_REMOTE.descriptors.map(row => ['remote ' + row.id, row]),
+		].flatMap(([id, row]) => [[id + ':result', row.result], ...row.parameters.map(param => [id + ':' + param.name, param.codec])]);
+		expect(codecs.length).toBeGreaterThanOrEqual(14);
+		for (const [name, codec] of codecs) expect(codec.schema instanceof z.ZodType && '_zod' in codec.schema, name).toBe(true);
+	});
+
+	test('the manifest schema returns the payload as is and reports the failing path', () => {
+		const ok = validPayload();
+		expect(schemas.aggregateSchema.safeParse(ok)).toMatchObject({ success: true });
+		expect(schemas.aggregateSchema.safeParse(ok).data).toBe(ok);
+		const bad = validPayload();
+		bad.projects[0].sessions[0].stats.output = 'x';
+		const result = schemas.aggregateSchema.safeParse(bad);
+		expect(result.success).toBe(false);
+		expect(result.error.issues[0].path).toEqual(['projects', 0, 'sessions', 0, 'stats', 'output']);
+		expect(schemas.aggregateSchema.safeParse(undefined).success).toBe(false);
 	});
 });
 
