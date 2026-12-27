@@ -5,7 +5,14 @@ monthly trends with a breakdown by project and channel, subscription alerts in
 the sidebar and a seasonal Year in Review entry. The panel opens from a saved
 snapshot, and the host re-reads far fewer logs after a restart.
 
-**Status: not published yet.**
+**Status: published 2026-12-27 as `v0.8.0` (tag on `bf0526d`) through npm
+trusted publishing, with SLSA v1 provenance; npm `latest` points at it.**
+
+The publish run succeeded on its first attempt. All 10 files in the tarball
+(shasum `f2579ff4`) match `bf0526d`. Its provenance is in the Sigstore
+transparency log at index `4595852551`.
+
+CI at `bf0526d` passed all 16 jobs before the tag was pushed.
 
 **Version number.** There is a new host RPC (`stats/budget`) and a new
 host-side file, so this is a minor release, by the same rule as `0.7.0`.
