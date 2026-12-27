@@ -368,6 +368,9 @@ dsh plugin --profile web remove @rongyi7/dsh-stats
   已配置接口但缺少凭证的账户会单独列出缺少的变量名。原因相同的账户合并成一行。
 - 自定义路由只有在 baseURL 是 HTTPS、并且中转实现了 `/v1/usage` 时才能查到余额；本机 `http://127.0.0.1` 的中转
   和没有这个接口的中转会以「自定义路由未提供 HTTPS 的 /v1/usage 余额接口」列在「未接入」组。
+- 自定义路由的 baseURL 直接指向 `https://api.deepseek.com` 或 `https://api.moonshot.cn` 时，不论路由叫什么名字，
+  都用这条路由自己的 Key 读取官方余额，「约可用 N 天」也只按这条路由的用量计算。多条路由引用同一个 Key 时只列一次；
+  同一账号的两个不同 Key 无法识别为同一个钱包，会各列一行，合计也会各算一次。
 
 ## 5. 数据来源、导出与操作
 

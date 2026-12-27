@@ -51,6 +51,15 @@ const DEFAULTS = {
 	minimax: { apiKeyRef: "MINIMAX_API_KEY", baseURL: "https://www.minimax.io", actionUrl: "https://platform.minimaxi.com/console/usage" }
 };
 
+// Official API hosts whose balance endpoint accepts the inference key itself.
+// A custom route on one of them already sends its key there, whatever the route
+// is called. Hosts that need another key (OpenRouter) or depend on the plan
+// (Kimi For Coding, Z.ai) are left out.
+const OFFICIAL_WALLET_HOSTS = new Map([
+	["api.deepseek.com", { family: "deepseek", adapter: "deepseek-balance" }],
+	["api.moonshot.cn", { family: "moonshot", adapter: "moonshot-balance" }]
+]);
+
 // cc-switch's common account script is intentionally represented as a
 // declarative request plus a local extractor. The built-in template places the
 // key only in the Authorization header; explicitly configured templates may
@@ -118,6 +127,12 @@ function validTemplateBase(baseURL) {
 	} catch {
 		return false;
 	}
+}
+
+function officialWallet(baseURL) {
+	if (!validTemplateBase(baseURL)) return null;
+	const url = new URL(baseURL);
+	return url.port ? null : OFFICIAL_WALLET_HOSTS.get(url.hostname) || null;
 }
 
 function defaultUsageTemplateFor(baseURL) {
@@ -285,9 +300,9 @@ async function configuredProviders(ctx) {
 	return [...unique.values()];
 }
 
-function accountSpec(provider) {
+function accountSpec(provider, { matchHost = true } = {}) {
 	const id = String(provider.id || "unknown").toLowerCase();
-	const family = providerFamilyOf(id);
+	let family = providerFamilyOf(id);
 	const configuredAccountType = nonEmpty(provider.accountType);
 	const accountType = normalizeAccountType(configuredAccountType || (family === "minimax" ? "token-plan" : "api"));
 	const subscription = accountType === "subscription" || accountType === "token-plan";
@@ -313,12 +328,18 @@ function accountSpec(provider) {
 	// catalog. When it exposes an HTTPS endpoint and a credential reference,
 	// use the same read-only `/v1/usage` contract as cc-switch. Specialized
 	// first-party adapters above keep their precedence, and subscriptions stay
-	// on their quota-specific paths.
+	// on their quota-specific paths. An official API host has its own balance
+	// endpoint instead; the route's own key is required, never the default one.
 	const customRoute = provider.source === "pi-ai" || family === "unknown";
 	const hasCredentialRef = firstNonEmpty(configuredApiKeyRef, configuredAccountApiKeyRef, usageTemplate?.apiKeyRef, usageTemplate?.apiKeyEnv);
 	if (!adapter && !subscription && customRoute && validTemplateBase(configuredBaseURL) && hasCredentialRef) {
-		adapter = "generic-usage";
+		const wallet = matchHost ? officialWallet(configuredBaseURL) : null;
+		adapter = wallet?.adapter || "generic-usage";
 		mode = "balance";
+		if (wallet) {
+			family = wallet.family;
+			defaults = DEFAULTS[family];
+		}
 	}
 	// OpenRouter's credits endpoint requires a Management Key. Keep its
 	// account-specific reference separate from the normal inference API key.
@@ -340,6 +361,22 @@ function accountSpec(provider) {
 			? (usageTemplate?.request ? usageTemplate : defaultUsageTemplateFor(configuredBaseURL))
 			: usageTemplate
 	};
+}
+
+/**
+ * Specs for all configured providers. A route recognised by its host is skipped
+ * when an earlier one already reads the same key, so no wallet counts twice.
+ */
+function providerSpecs(providers) {
+	const walletKey = (spec) => `${spec.adapter}\n${spec.apiKeyRef}`;
+	const byId = providers.map((provider) => accountSpec(provider, { matchHost: false }));
+	const read = new Set(byId.map(walletKey));
+	return byId.map((spec, index) => {
+		const matched = accountSpec(providers[index]);
+		if (matched.adapter === spec.adapter || read.has(walletKey(matched))) return spec;
+		read.add(walletKey(matched));
+		return matched;
+	});
 }
 
 function allowedUrl(baseURL, path, allowedHosts) {
@@ -849,8 +886,10 @@ function credentialsFrom(ctx) {
 	return serviceFrom(ctx, "credentials");
 }
 
+// Only the built-in ids: a custom route's key may belong to another account.
 function isDeepSeekApiKey(spec) {
-	return spec.id === "deepseek-official" || spec.adapter === "deepseek-balance";
+	const id = String(spec.id).toLowerCase();
+	return id === "deepseek-official" || id === "deepseek" && spec.adapter === "deepseek-balance";
 }
 
 /**
@@ -860,7 +899,7 @@ function isDeepSeekApiKey(spec) {
  * wallet is listed once.
  */
 async function accountSpecs(ctx, credentials) {
-	const specs = (await configuredProviders(ctx)).map(accountSpec);
+	const specs = providerSpecs(await configuredProviders(ctx));
 	const service = serviceFrom(ctx, "deepseekAccount");
 	const signedIn = await readAccountState(service);
 	if (!signedIn) return { specs, service: null, deepseekIdentity: null };
