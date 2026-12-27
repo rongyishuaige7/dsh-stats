@@ -2540,7 +2540,15 @@ try {
   const sessionIds = await collectPages('sessions', '.dss-sess:not(.dss-sess-h)', 'node.dataset.sessionId');
   assert.equal(sessionIds.length, 205, 'main and subagent sessions all reachable');
   assert(await evaluate('document.querySelector(".dss-group").textContent.includes("95")'));
-  await click('.dss-sess-title');
+  // The layers button opens the inline detail; only the title opens the conversation.
+  await click('.dss-sess-inspect');
+  await until('document.querySelector(".dss-sess-drawer")');
+  assert.equal(await evaluate('document.querySelector(".dss-sess-inspect").getAttribute("aria-expanded")'), 'true', 'session detail button exposes its state');
+  assert(await evaluate('!!document.querySelector(".dss-panel") && !window.__fixture.openedSession'), 'session detail stays in the panel');
+  await layout('session-inspector-1440'); await capture('session-inspector-1440');
+  await click('.dss-sess-inspect');
+  await until('!document.querySelector(".dss-sess-drawer")');
+  await click('.dss-sess-title-btn');
   assert(sessionIds.includes(await evaluate('window.__fixture.openedSession')), 'paged sessions retain navigation');
   assert(await evaluate('document.activeElement !== document.querySelector(".dss-trigger")'), 'opening a session must not restore focus to the trigger');
   assert.equal(await evaluate('document.querySelector(".dss-trigger").getAttribute("aria-expanded")'), 'false', 'trigger closes its expanded state');
