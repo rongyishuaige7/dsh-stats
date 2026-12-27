@@ -374,10 +374,11 @@ try {
   const accountCalls = () => evaluate('window.__fixture.calls.filter(row => row[0] === "account").map(row => row[1])');
   const providerCalls = () => evaluate('window.__fixture.calls.filter(row => row[0] === "providers").length');
   assert.deepEqual(await accountCalls(), [], 'balance must not be queried outside its tab');
-  assert.equal(await providerCalls(), 0, 'providers must not be queried outside the balance tab');
+  // Opening the panel asks providers once: its hostScope decides which cached snapshot may be shown.
+  assert.equal(await providerCalls(), 1, 'opening the panel asks providers once for the snapshot scope');
   await tab(4); await until('document.querySelector(".dss-bal-row")');
   assert.deepEqual(await accountCalls(), [false]);
-  assert.equal(await providerCalls(), 1, 'providers is queried once when the balance tab first loads');
+  assert.equal(await providerCalls(), 1, 'the balance tab reuses the providers answer from opening the panel');
   await refresh(); await delay(300);
   await tab(1); await tab(4); await until('document.querySelector(".dss-bal-row")'); await delay(300);
   assert.deepEqual(await accountCalls(), [false, true, false], 'forced refresh applies once; re-entry uses the host cache');
