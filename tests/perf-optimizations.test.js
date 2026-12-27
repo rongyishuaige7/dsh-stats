@@ -396,10 +396,11 @@ describe('host persistent disk cache, zero-token skip, deduped listing and snaps
 		expect(queryList).not.toHaveBeenCalled();
 		expect(getProjectionsFromCache).toHaveBeenCalledTimes(1);
 
-		// Second call with identical revision hits aggregateSnapshotCache immediately.
+		// Second call with identical revision and projection watermark hits
+		// aggregateSnapshotCache immediately without opening any log files.
 		const second = await StatsService.prototype.aggregate.call(owner);
 		expect(persistenceList).toHaveBeenCalledTimes(2);
-		expect(getProjectionsFromCache).toHaveBeenCalledTimes(1);
+		expect(owner.ctx.sessionData.open).not.toHaveBeenCalled();
 		expect(second.projects).toBe(first.projects);
 		expect(second.meta.generatedAt).toBeGreaterThanOrEqual(first.meta.generatedAt);
 	});

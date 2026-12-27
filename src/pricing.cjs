@@ -385,6 +385,7 @@ function convertCostToCny(cost, options) {
 	// Move the converted amount into the estimated bucket so the UI and summary
 	// never describe it as an exact charge.
 	var convertedAmount = cost.amount * rate;
+	var convertedSaving = Number.isFinite(cost.pricing?.cacheSavingAmount) ? cost.pricing.cacheSavingAmount * rate : undefined;
 	return {
 		...cost,
 		status: convertedAmount > 0 ? "estimated" : cost.status === "free" ? "free" : cost.status,
@@ -392,7 +393,7 @@ function convertCostToCny(cost, options) {
 		amount: convertedAmount,
 		exactAmount: 0,
 		estimatedAmount: convertedAmount,
-		pricing: { ...cost.pricing, nativeAmount: cost.amount, nativeCurrency: "USD", fxRate: rate, fxDate: fx.date, fxSource: fx.sourceUrl }
+		pricing: { ...cost.pricing, nativeAmount: cost.amount, nativeCurrency: "USD", fxRate: rate, fxDate: fx.date, fxSource: fx.sourceUrl, ...(convertedSaving !== undefined ? { cacheSavingAmount: convertedSaving } : {}) }
 	};
 }
 
@@ -618,6 +619,10 @@ function priceUsage(usage, identityInput) {
 			offPeakAmount = fields.reduce((total, key) => total + (tokens[key] === 0 ? 0 : tokens[key] * offRates[key]), 0) / MILLION;
 		}
 	}
+	var cacheSavingAmount = null;
+	if (tokens.cacheRead > 0 && status !== "free" && status !== "subscription" && unpricedTokens === 0 && rates.uncached != null && rates.cacheRead != null) {
+		cacheSavingAmount = Math.max(0, tokens.cacheRead * (rates.uncached - rates.cacheRead) / MILLION);
+	}
 	return {
 		status: status,
 		amount: amount,
@@ -636,7 +641,8 @@ function priceUsage(usage, identityInput) {
 			calendarEstimate: !!(period && period.uncertain),
 			historicalEstimate: historicalEstimate,
 			...(tou ? { timeOfUse: tou.peak ? "peak" : "offPeak" } : {}),
-			...(Number.isFinite(offPeakAmount) ? { offPeakAmount: offPeakAmount } : {}) }
+			...(Number.isFinite(offPeakAmount) ? { offPeakAmount: offPeakAmount } : {}),
+			...(Number.isFinite(cacheSavingAmount) ? { cacheSavingAmount: cacheSavingAmount } : {}) }
 	};
 }
 

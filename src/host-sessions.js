@@ -958,6 +958,7 @@ async function officialProjectionValues(ctx, source, entry, warnings, sessionId,
 							kept[key] = value;
 						}
 						if (cut?.asOfSeq !== undefined) Object.defineProperty(kept, PROJECTION_CACHE_AS_OF_SEQ, { value: cut.asOfSeq, enumerable: false });
+						Object.defineProperty(kept, PROJECTION_CACHE_WATERMARK, { value: cutSignatureFromCut(cut), enumerable: false });
 						return kept;
 					}
 				}
@@ -1035,6 +1036,74 @@ async function officialProjectionValues(ctx, source, entry, warnings, sessionId,
 	return null;
 }
 
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function spansMultipleBeijingDays(times) {
+	if (!Array.isArray(times) || times.length < 2) return false;
+	let firstDay = null;
+	for (const ts of times) {
+		if (!Number.isFinite(ts) || ts < 0) continue;
+		const day = Math.floor((ts + BEIJING_OFFSET_MS) / DAY_MS);
+		if (firstDay === null) firstDay = day;
+		else if (day !== firstDay) return true;
+	}
+	return false;
+}
+
+const PROJECTION_CACHE_WATERMARK = Symbol.for("dsh-stats.projectionCacheWatermark");
+
+function cutSignatureFromCut(cut) {
+	if (!cut || typeof cut !== "object") return "none";
+	const values = objectRecord(cut.values);
+	const meta = objectRecord(cut.meta);
+	const usage = normalizeProjectionUsage(values?.tokenUsage);
+	const tokenSum = usage ? (usage.uncached + usage.output + usage.cacheRead + usage.cacheWrite) : -1;
+	const route = objectRecord(values?.statsRoute);
+	const routes = Array.isArray(route?.routes) ? route.routes : null;
+	const routeCount = routes ? routes.length : -1;
+	let routeTokens = -1;
+	if (routes) {
+		routeTokens = 0;
+		for (const r of routes) {
+			if (!r || typeof r !== "object") continue;
+			routeTokens += nonNegativeNumber(r.uncached) + nonNegativeNumber(r.output) + nonNegativeNumber(r.cacheRead) + nonNegativeNumber(r.cacheWrite);
+		}
+	}
+	const stats = objectRecord(values?.sessionStats);
+	const statSteps = stats ? (nonNegativeNumber(stats.turns) + nonNegativeNumber(stats.steps) + nonNegativeNumber(stats.llmMs) + nonNegativeNumber(stats.toolMs)) : -1;
+	return [
+		cut.asOfSeq ?? "",
+		meta?.statsRoute?.seq ?? "",
+		meta?.statsRoute?.error ? 1 : 0,
+		meta?.tokenUsage?.seq ?? "",
+		meta?.sessionStats?.seq ?? "",
+		routeCount,
+		routeTokens,
+		tokenSum,
+		statSteps
+	].join(":");
+}
+
+// Lightweight O(1) watermark over DSH's in-memory projection cache for cold
+// unseeded sessions so cacheOnly entries invalidate as soon as background
+// projections advance past a lagging or zero-token snapshot.
+function projectionCacheCutSignature(projections, header) {
+	if (typeof projections?.getProjectionsFromCache !== "function") return null;
+	const h = objectRecord(header);
+	if (!h || typeof h.id !== "string" || !Number.isSafeInteger(h.version) || !Number.isFinite(h.createdAt) || h.isSeeded !== false) return null;
+	const headerSeeded = (Number.isSafeInteger(h.seedLength) && h.seedLength > 0)
+		|| (Number.isSafeInteger(h.inheritedEventCount) && h.inheritedEventCount > 0);
+	if (headerSeeded) return null;
+	let cut;
+	try {
+		cut = projections.getProjectionsFromCache(h, STATS_PROJECTION_KEYS);
+	} catch {
+		return null;
+	}
+	return cutSignatureFromCut(cut);
+}
+
 // A cold projection snapshot can be sufficient for an archived/missing log.
 // Keep that path explicit so the host never has to synchronously scan files
 // merely to recover token totals from the official cache service.
@@ -1059,8 +1128,13 @@ function infoFromProjectionValues(values, entry, warnings = null, sessionId = nu
 		}
 	}
 	const routeTimes = routeRows.map((row) => row.time).filter((value) => Number.isFinite(value) && value >= 0);
-	const times = [createdAt, lastPromptAt, ...routeTimes].filter((value, index, list) => value !== null && list.indexOf(value) === index).sort((a, b) => a - b);
-	const activityTimes = [lastPromptAt, ...routeTimes].filter((value, index, list) => value !== null && list.indexOf(value) === index).sort((a, b) => a - b);
+	const uniqueSortedTimes = (items) => {
+		const uniq = new Set();
+		for (const value of items) if (value !== null) uniq.add(value);
+		return Array.from(uniq).sort((a, b) => a - b);
+	};
+	const times = uniqueSortedTimes([createdAt, lastPromptAt, ...routeTimes]);
+	const activityTimes = uniqueSortedTimes([lastPromptAt, ...routeTimes]);
 	const usages = routeRows.map((row) => ({
 		time: row.time,
 		model: row.model,
@@ -1182,4 +1256,4 @@ async function sessionInfo(home, sessionId) {
 	return info;
 }
 
-export { OFFICIAL_READ_LIMITS, SESSION_CACHE_LIMITS, STATS_METADATA_PROJECTION_KEYS, STATS_PROJECTION_KEYS, STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, deriveSessionInfoFromEvents, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, touchOfficialRead };
+export { OFFICIAL_READ_LIMITS, SESSION_CACHE_LIMITS, STATS_METADATA_PROJECTION_KEYS, STATS_PROJECTION_KEYS, STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, deriveSessionInfoFromEvents, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCacheCutSignature, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, spansMultipleBeijingDays, touchOfficialRead };

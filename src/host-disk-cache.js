@@ -126,37 +126,35 @@ function entryRecency(entry) {
 	return best;
 }
 
-// Serialize a Map of session cache entries, evicting the oldest entries by
-// session recency via binary search if the UTF-8 payload would exceed maxBytes.
+// Serialize each session cache entry at most once, then accumulate UTF-8 bytes
+// in descending recency order so trimming under maxBytes never re-stringifies.
 function serializeEntriesWithinBudget(entries, maxBytes = MAX_DISK_CACHE_BYTES) {
-	const buildJson = (pairs) => {
-		const serializable = Object.create(null);
-		for (const [id, entry] of pairs) serializable[id] = entry;
-		return JSON.stringify({
-			version: DISK_CACHE_VERSION,
-			derivationVersion: DISK_CACHE_DERIVATION_VERSION,
-			entries: serializable
-		});
-	};
-	const allPairs = Array.from(entries);
-	const fullJson = buildJson(allPairs);
-	if (Buffer.byteLength(fullJson, "utf8") <= maxBytes) return fullJson;
-	// Keep the most recently active sessions first.
-	allPairs.sort((a, b) => entryRecency(b[1]) - entryRecency(a[1]));
-	let lo = 0;
-	let hi = allPairs.length;
-	let bestJson = buildJson([]);
-	while (lo < hi) {
-		const mid = Math.ceil((lo + hi) / 2);
-		const candidate = buildJson(allPairs.slice(0, mid));
-		if (Buffer.byteLength(candidate, "utf8") <= maxBytes) {
-			bestJson = candidate;
-			lo = mid;
-		} else {
-			hi = mid - 1;
-		}
+	const prefix = `{"version":${DISK_CACHE_VERSION},"derivationVersion":${DISK_CACHE_DERIVATION_VERSION},"entries":{`;
+	const suffix = "}}";
+	const wrapperBytes = Buffer.byteLength(prefix, "utf8") + Buffer.byteLength(suffix, "utf8");
+	if (wrapperBytes > maxBytes) return null;
+	const items = [];
+	let totalBytes = wrapperBytes;
+	for (const [id, entry] of entries) {
+		const chunk = JSON.stringify(String(id)) + ":" + JSON.stringify(entry);
+		const bytes = Buffer.byteLength(chunk, "utf8");
+		totalBytes += (items.length ? 1 : 0) + bytes;
+		items.push({ recency: entryRecency(entry), chunk, bytes });
 	}
-	return Buffer.byteLength(bestJson, "utf8") <= maxBytes ? bestJson : null;
+	if (totalBytes <= maxBytes) {
+		return prefix + items.map((item) => item.chunk).join(",") + suffix;
+	}
+	// Keep the most recently active sessions first.
+	items.sort((a, b) => b.recency - a.recency);
+	const kept = [];
+	let usedBytes = wrapperBytes;
+	for (const item of items) {
+		const nextBytes = usedBytes + (kept.length ? 1 : 0) + item.bytes;
+		if (nextBytes > maxBytes) continue;
+		kept.push(item.chunk);
+		usedBytes = nextBytes;
+	}
+	return prefix + kept.join(",") + suffix;
 }
 
 // Per-home serialized write queue + debounced scheduler so explicit writes and

@@ -154,7 +154,7 @@ function checkCostSummary(v, path) {
   return null;
 }
 
-const COST_PRICING_KEYS = new Set(['catalogVersion', 'ruleRevision', 'pricedAt', 'basis', 'historicalEstimate', 'calendarEstimate', 'timeOfUse', 'offPeakAmount', 'nativeAmount', 'nativeCurrency', 'fxRate', 'fxDate', 'fxSource']);
+const COST_PRICING_KEYS = new Set(['catalogVersion', 'ruleRevision', 'pricedAt', 'basis', 'historicalEstimate', 'calendarEstimate', 'timeOfUse', 'offPeakAmount', 'cacheSavingAmount', 'nativeAmount', 'nativeCurrency', 'fxRate', 'fxDate', 'fxSource']);
 function checkCostPricing(v, path) {
   if (!isPlainObj(v)) return issue(path, 'Expected object');
   for (const key in v) {
@@ -164,7 +164,7 @@ function checkCostPricing(v, path) {
     if (val === undefined) continue;
     if (key === 'catalogVersion' && !isPosInt(val)) return issue(path.concat(key), 'Expected positive integer');
     else if ((key === 'ruleRevision' || key === 'nativeCurrency' || key === 'fxDate' || key === 'fxSource') && !isStr(val)) return issue(path.concat(key), 'Expected string');
-    else if ((key === 'pricedAt' || key === 'offPeakAmount' || key === 'nativeAmount') && !isNonNeg(val)) return issue(path.concat(key), 'Expected non-negative number');
+    else if ((key === 'pricedAt' || key === 'offPeakAmount' || key === 'cacheSavingAmount' || key === 'nativeAmount') && !isNonNeg(val)) return issue(path.concat(key), 'Expected non-negative number');
     else if (key === 'fxRate' && !isPos(val)) return issue(path.concat(key), 'Expected positive number');
     else if (key === 'basis' && !PRICING_BASES.has(val)) return issue(path.concat(key), 'Invalid pricing basis');
     else if (key === 'timeOfUse' && !TIME_OF_USE_VALUES.has(val)) return issue(path.concat(key), 'Invalid timeOfUse');
@@ -409,7 +409,7 @@ function checkTimeline(v, path) {
 }
 
 const WARNING_KEYS = new Set(['code', 'message', 'sessionId']);
-const META_KEYS = new Set(['schemaVersion', 'source', 'pricingVersion', 'pricingFingerprint', 'generatedAt', 'degraded', 'warnings']);
+const META_KEYS = new Set(['schemaVersion', 'source', 'hostScope', 'pricingVersion', 'pricingFingerprint', 'generatedAt', 'degraded', 'warnings']);
 function checkMeta(v, path, legacy) {
   if (!isPlainObj(v)) return issue(path, 'Expected object');
   let count = 0;
@@ -425,6 +425,10 @@ function checkMeta(v, path, legacy) {
   }
   if (!hasOwn(v, 'source') || v.source !== 'host') return issue(path.concat('source'), 'Expected literal "host"');
   count++;
+  if (hasOwn(v, 'hostScope')) {
+    count++;
+    if (v.hostScope !== undefined && !isStr(v.hostScope)) return issue(path.concat('hostScope'), 'Expected string');
+  }
   if (hasOwn(v, 'pricingVersion')) {
     count++;
     if (v.pricingVersion !== undefined && !isPosInt(v.pricingVersion)) return issue(path.concat('pricingVersion'), 'Expected positive integer');

@@ -6,6 +6,7 @@
 // 只有旧 rc6 宿主未注入这些能力时，才回退到本地 JSONL 解码器。
 
 import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
+import { createHash } from "node:crypto";
 import { stat as statFile } from "node:fs/promises";
 import { join } from "node:path";
 import pricing from "./pricing.cjs";
@@ -18,6 +19,7 @@ import { isSupportedProjectionDomainVersion, SLOT_MINUTES, SLOT_MS, STATS_SCHEMA
 const MAX_WARNINGS = 200;
 const SESSION_PROCESS_CONCURRENCY = 12;
 const PROJECTION_CACHE_AS_OF_SEQ = Symbol.for("dsh-stats.projectionCacheAsOfSeq");
+const PROJECTION_CACHE_WATERMARK = Symbol.for("dsh-stats.projectionCacheWatermark");
 const JSONL_FILE_REVISION_RE = /^\d+:\d+:\d+:\d+:\d+$/;
 function formatJsonlFileRevision(identity) {
 	return `${identity.dev}:${identity.ino}:${identity.size}:${identity.mtimeNs}:${identity.ctimeNs}`;
@@ -84,7 +86,7 @@ function finalizeWarnings(warnings) {
 }
 import { BALANCE_CACHE_MS, balanceErrorCode, balanceState, fetchDeepSeekBalance, normalizeBalanceInfo, staleBalancePayload, unavailableBalancePayload } from "./host-balance.js";
 import { cancelDiskCacheSave, compactCachedInfo, compactInfoBytes, isRealFileRevision, loadDiskCacheAsync, scheduleDiskCacheSave } from "./host-disk-cache.js";
-import { STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, touchOfficialRead } from "./host-sessions.js";
+import { STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCacheCutSignature, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, spansMultipleBeijingDays, touchOfficialRead } from "./host-sessions.js";
 import { addRaw, emptyRaw, modelUsages, projectionSlotUsage, repriceSnapshot, slotDurations, slotUsages } from "./host-usage.js";
 // ES decorators 运行时（与官方编译产物一致）
 var __runInitializers = function (thisArg, initializers, value) {
@@ -496,8 +498,15 @@ let StatsService = (() => {
 					}
 				}
 				const metadataKey = JSON.stringify([projectionDomainVersion, entry?.identity]);
+				const persistedHeader = persistedHeadersById.get(sessionId) || null;
 				const cachedRead = readCache.entries.get(sessionId);
+				const cacheProjectionStillFresh = !cachedRead?.cacheOnly || (() => {
+					if (typeof sessionProjections?.getProjectionsFromCache !== "function") return true;
+					const currentWatermark = projectionCacheCutSignature(sessionProjections, persistedHeader);
+					return currentWatermark !== null && currentWatermark === cachedRead.cacheWatermark;
+				})();
 				const reuseRead = revision !== null && cachedRead?.revision === revision && cachedRead.metadataKey === metadataKey &&
+					cacheProjectionStillFresh &&
 					readServices.every((service, index) => service === cachedRead.services[index]);
 				let activeCacheEntry = null;
 				if (reuseRead) {
@@ -516,7 +525,6 @@ let StatsService = (() => {
 					// Isolate per-session read warnings so concurrent workers never mix
 					// another session's warning into this session's cacheability check.
 					const readWarnings = [];
-					const persistedHeader = persistedHeadersById.get(sessionId) || null;
 					// Let the official cache service answer first. Its cold ladder uses the
 					// stored watermark and only replays the log suffix when necessary.
 					if (!liveSession && officialProjectionAvailable) {
@@ -535,14 +543,25 @@ let StatsService = (() => {
 						|| objectRecord(officialValues?.tokenUsage) !== null
 						|| routeProjectionAvailable
 					);
-					if (!liveSession && projectionValuesAvailable) {
+					const projectionInfo = !liveSession && projectionValuesAvailable
+						? infoFromProjectionValues(officialValues, entry, readWarnings, sessionId)
+						: null;
+					const projectionHasActivity = projectionInfo !== null && (
+						projectionInfo.usages.length > 0
+						|| nonNegativeNumber(officialValues?.sessionStats?.llmMs) + nonNegativeNumber(officialValues?.sessionStats?.toolMs) > 0
+						|| nonNegativeNumber(officialValues?.sessionStats?.turns) > 0
+					);
+					const crossDayNeedsFullLog = projectionInfo !== null
+						&& projectionHasActivity
+						&& spansMultipleBeijingDays(projectionInfo.times);
+					const canReadFullLog = typeof sessionData?.open === "function";
+					if (projectionInfo !== null && !(crossDayNeedsFullLog && canReadFullLog)) {
 						// Official projection values are already cut at one validated
-						// watermark. Use them directly for cold sessions, including hosts
-						// where the optional route projection is not mounted. They are
-						// complete at that watermark, only coarser (no per-slot durations),
-						// so they are not a partial log read. Without route buckets the
-						// totals still take the projection usage fallback below.
-						info = { ...infoFromProjectionValues(officialValues, entry, readWarnings, sessionId), partial: false };
+						// watermark. Use them directly for single-day cold sessions;
+						// cross-Beijing-day sessions without per-slot durations fall
+						// through to one authoritative log read so daily durations stay
+						// exact, or remain marked partial when no log reader exists.
+						info = { ...projectionInfo, partial: crossDayNeedsFullLog };
 						if (objectRecord(officialValues?.sessionStats)) statsRow = officialValues.sessionStats;
 						const officialUsage = normalizeProjectionUsage(officialValues?.tokenUsage);
 						if (officialUsage) usageTotals = {
@@ -552,6 +571,7 @@ let StatsService = (() => {
 						cacheOnly = true;
 						readWarnings.push({ code: routeProjectionAvailable ? "OFFICIAL_ROUTE_PROJECTION_USED" : "OFFICIAL_PROJECTION_VALUES_USED", sessionId, message: routeProjectionAvailable ? "model route and token buckets came from the official projection cache" : "session statistics and token usage came from the official projection cache" });
 					} else try {
+						if (crossDayNeedsFullLog) officialValues = null;
 						officialSource = await officialSessionSource(hostCtx, sessionId);
 						if (officialSource) {
 							// In-memory official events carry no legacy log budget (null limits),
@@ -616,11 +636,17 @@ let StatsService = (() => {
 							const computedSlots = info.precomputedSlots ?? slotDurations(info.activityTimes ?? info.times);
 							const computedIntervals = info.precomputedIntervals ?? activityIntervals(info.activityTimes ?? info.times);
 							const compactInfo = compactCachedInfo(info, computedSlots, computedIntervals);
-							const diskPersistable = Boolean(persistedSnapshot && isRealFileRevision(persistedSnapshot.revision));
+							// Persist only authoritative log reads to disk: cacheOnly entries
+							// come from DSH's own in-memory projection cache and may lag behind
+							// a newly finished log, so persisting them risks locking stale/zero
+							// counts across restarts.
+							const diskPersistable = Boolean(!cacheOnly && persistedSnapshot && isRealFileRevision(persistedSnapshot.revision));
+							const cacheWatermark = cacheOnly ? (officialValues?.[PROJECTION_CACHE_WATERMARK] ?? projectionCacheCutSignature(sessionProjections, persistedHeader)) : null;
 							const admitted = rememberOfficialRead(readCache, sessionId, {
 								revision, metadataKey, services: readServices,
 								cacheOnly,
 								cacheAsOfSeq: officialValues?.[PROJECTION_CACHE_AS_OF_SEQ],
+								cacheWatermark,
 								diskPersistable,
 								bytes: compactInfoBytes(compactInfo) + (JSON.stringify(cachedValues) || "").length + 512,
 								warnings: readWarnings.map(row => ({ ...row })),
@@ -929,21 +955,34 @@ let StatsService = (() => {
 				// When every session has a verified persisted revision (or live seq)
 				// and pricing/workspaces/archived state match the previous completed
 				// snapshot, skip re-processing all sessions and return immediately.
-				let snapshotSignature = null;
+				let snapshotCanStore = false;
+				let snapshotTaskRevisions = null;
+				let snapshotPersistedIndices = null;
+				const tableMetaKey = (id) => {
+					const row = sessionsTable[id];
+					return JSON.stringify([
+						projectionDomainVersion,
+						row?.identity,
+						row?.rows?.title,
+						row?.rows?.sessionListMetadata,
+						row?.rows?.sessionStats?.seq,
+						row?.rows?.tokenUsage?.seq
+					]);
+				};
+				const buildSnapshotSignature = (revs) => JSON.stringify([
+					home,
+					pricingFingerprint,
+					projectionDomainVersion ?? null,
+					new Date().getTimezoneOffset(),
+					workspaceEntries.map((w) => [w.wsId, w.ws.title, w.ws.path, w.sessionIds]),
+					[...archivedSet].sort(),
+					revs
+				]);
 				if (!overridePricing && warnings.length === 0 && canUsePersistedRevision && tasks.length > 0 && persistedSnapshotsById.size > 0) {
 					let cacheable = true;
+					let lookupAllowed = true;
 					const taskRevisions = new Array(tasks.length);
-					const tableMetaKey = (id) => {
-						const row = sessionsTable[id];
-						return JSON.stringify([
-							projectionDomainVersion,
-							row?.identity,
-							row?.rows?.title,
-							row?.rows?.sessionListMetadata,
-							row?.rows?.sessionStats?.seq,
-							row?.rows?.tokenUsage?.seq
-						]);
-					};
+					const persistedIndices = [];
 					for (let i = 0; i < tasks.length; i++) {
 						const id = tasks[i].sessionId;
 						let live;
@@ -975,34 +1014,44 @@ let StatsService = (() => {
 							const snap = persistedSnapshotsById.get(id);
 							const rev = snap ? officialRevisionKey(snap.revision, snap.header) : null;
 							if (!rev) { cacheable = false; break; }
-							taskRevisions[i] = `P:${id}:${rev}:${tableMetaKey(id)}`;
+							const metaKey = tableMetaKey(id);
+							persistedIndices.push({ index: i, id, rev, metaKey });
+							const cachedEntry = readCache.entries.get(id);
+							let projWatermark = "";
+							if (cachedEntry?.cacheOnly && typeof sessionProjections?.getProjectionsFromCache === "function") {
+								const sig = projectionCacheCutSignature(sessionProjections, snap.header);
+								if (sig === null || sig !== cachedEntry.cacheWatermark) {
+									lookupAllowed = false;
+								} else {
+									projWatermark = sig;
+								}
+							}
+							taskRevisions[i] = `P:${id}:${rev}:${projWatermark}:${metaKey}`;
 						}
 					}
 					if (cacheable) {
-						snapshotSignature = JSON.stringify([
-							home,
-							pricingFingerprint,
-							projectionDomainVersion ?? null,
-							new Date().getTimezoneOffset(),
-							workspaceEntries.map((w) => [w.wsId, w.ws.title, w.ws.path, w.sessionIds]),
-							[...archivedSet].sort(),
-							taskRevisions
-						]);
-						const cachedSnap = aggregateSnapshotCache.get(this);
-						if (cachedSnap && cachedSnap.signature === snapshotSignature &&
-							readServices.every((service, index) => service === cachedSnap.services[index]) &&
-							tasks.every((task) => sessionsService?.get?.(task.sessionId) || readCache.entries.has(task.sessionId))) {
-							for (const task of tasks) touchOfficialRead(readCache, task.sessionId);
-							if (cachedSnap.result.cost.unpricedTokens > 0 && this._pricingAuto && Date.now() >= (this._pricingAutoAt || 0)) {
-								void priceStore.refresh({ unknown: true });
+						snapshotCanStore = true;
+						snapshotTaskRevisions = taskRevisions;
+						snapshotPersistedIndices = persistedIndices;
+						if (lookupAllowed) {
+							const lookupSignature = buildSnapshotSignature(taskRevisions);
+							const cachedSnap = aggregateSnapshotCache.get(this);
+							if (cachedSnap && cachedSnap.signature === lookupSignature &&
+								readServices.every((service, index) => service === cachedSnap.services[index]) &&
+								tasks.every((task) => sessionsService?.get?.(task.sessionId) || readCache.entries.has(task.sessionId))) {
+								for (const task of tasks) touchOfficialRead(readCache, task.sessionId);
+								if (cachedSnap.result.cost.unpricedTokens > 0 && this._pricingAuto && Date.now() >= (this._pricingAutoAt || 0)) {
+									void priceStore.refresh({ unknown: true });
+								}
+								return {
+									...cachedSnap.result,
+									meta: { ...cachedSnap.result.meta, generatedAt: Date.now() }
+								};
 							}
-							return {
-								...cachedSnap.result,
-								meta: { ...cachedSnap.result.meta, generatedAt: Date.now() }
-							};
 						}
 					}
 				}
+				if (!overridePricing) aggregateSnapshotCache.delete(this);
 
 				const processed = await processTasks(tasks);
 
@@ -1125,14 +1174,29 @@ let StatsService = (() => {
 			days.forEach((d) => d.slotBlocks.sort((a, b) => a.slot - b.slot));
 
 			const warningSummary = finalizeWarnings(warnings);
+			const hostScope = typeof home === "string" && home
+				? createHash("sha256").update(home).digest("hex").slice(0, 16)
+				: undefined;
 			const result = {
 				projects,
 				cost,
 				timeline: { slotMinutes: SLOT_MINUTES, days },
-					meta: { schemaVersion: STATS_SCHEMA_VERSION, source: "host", generatedAt: Date.now(), pricingVersion: priceEngine.catalog.version, pricingFingerprint, degraded: warningSummary.unique.some((warning) => !/^OFFICIAL_.*_USED$/.test(warning.code)), warnings: warningSummary.warnings }
+					meta: { schemaVersion: STATS_SCHEMA_VERSION, source: "host", ...(hostScope ? { hostScope } : {}), generatedAt: Date.now(), pricingVersion: priceEngine.catalog.version, pricingFingerprint, degraded: warningSummary.unique.some((warning) => !/^OFFICIAL_.*_USED$/.test(warning.code)), warnings: warningSummary.warnings }
 			};
-			if (!overridePricing && snapshotSignature && allSessionsAdmittedToReadCache && !result.meta.degraded) {
-				aggregateSnapshotCache.set(this, { signature: snapshotSignature, services: readServices, result });
+			if (!overridePricing && snapshotCanStore && allSessionsAdmittedToReadCache && !result.meta.degraded) {
+				let storeable = true;
+				for (const item of snapshotPersistedIndices) {
+					const entry = readCache.entries.get(item.id);
+					let projWatermark = "";
+					if (entry?.cacheOnly) {
+						if (typeof entry.cacheWatermark !== "string") { storeable = false; break; }
+						projWatermark = entry.cacheWatermark;
+					}
+					snapshotTaskRevisions[item.index] = `P:${item.id}:${item.rev}:${projWatermark}:${item.metaKey}`;
+				}
+				if (storeable) {
+					aggregateSnapshotCache.set(this, { signature: buildSnapshotSignature(snapshotTaskRevisions), services: readServices, result });
+				}
 			}
 			if (!overridePricing && persistence) {
 				// Prune deleted sessions from the revision cache so removed

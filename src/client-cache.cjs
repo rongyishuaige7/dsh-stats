@@ -19,6 +19,10 @@ function idbOf(customIdb) {
 	}
 }
 
+function snapshotKeyFor(scope) {
+	return typeof scope === "string" && scope ? SNAPSHOT_KEY + ":" + scope : SNAPSHOT_KEY;
+}
+
 function openSnapshotDb(idb) {
 	return new Promise(function(resolve) {
 		if (!idb || typeof idb.open !== "function") { resolve(null); return; }
@@ -60,11 +64,42 @@ function validAggregateShape(data) {
 	return true;
 }
 
-function validCachedAggregate(record, now) {
+function validCachedAggregate(record, now, expectedHostScope) {
 	if (!record || typeof record !== "object") return null;
 	var savedAt = record.savedAt;
 	if (!Number.isFinite(savedAt) || now - savedAt > MAX_AGE_MS || savedAt - now > 60 * 60 * 1000) return null;
-	return validAggregateShape(record.data) ? record.data : null;
+	if (!validAggregateShape(record.data)) return null;
+	if (expectedHostScope && record.data.meta.hostScope && record.data.meta.hostScope !== expectedHostScope) return null;
+	return record.data;
+}
+
+// Guard against cross-host IndexedDB snapshot bleed on the same origin: if the
+// live client workspace registry already knows concrete workspace ids and the
+// cached snapshot has concrete projects with zero overlap, refuse to hydrate it.
+function snapshotMatchesWorkspaces(data, workspacesSnap) {
+	if (!validAggregateShape(data)) return false;
+	if (!workspacesSnap || typeof workspacesSnap !== "object") return true;
+	var rawList = Array.isArray(workspacesSnap) ? workspacesSnap
+		: Array.isArray(workspacesSnap.workspaces) ? workspacesSnap.workspaces
+		: Array.isArray(workspacesSnap.items) ? workspacesSnap.items
+		: null;
+	if (!rawList || !rawList.length) return true;
+	var liveIds = new Set();
+	for (var i = 0; i < rawList.length; i++) {
+		var ws = rawList[i];
+		if (ws && typeof ws.id === "string" && ws.id) liveIds.add(ws.id);
+	}
+	if (!liveIds.size) return true;
+	var cachedIds = [];
+	for (var p = 0; p < data.projects.length; p++) {
+		var id = data.projects[p]?.id;
+		if (typeof id === "string" && id && !id.startsWith("__")) cachedIds.push(id);
+	}
+	if (!cachedIds.length) return true;
+	for (var j = 0; j < cachedIds.length; j++) {
+		if (liveIds.has(cachedIds[j])) return true;
+	}
+	return false;
 }
 
 // Fast structural fingerprint ignoring meta.generatedAt so periodic 60s
@@ -93,9 +128,13 @@ function aggregateSnapshotFingerprint(data) {
 				sess.id || "",
 				sess.updatedAt ?? "",
 				sess.calls ?? "",
+				sess.durMs ?? "",
 				sess.archived ? 1 : 0,
 				sess.blank ? 1 : 0,
 				sess.title ?? "",
+				sess.cwd ?? "",
+				ss.llmMs ?? "",
+				ss.toolMs ?? "",
 				ss.uncached ?? "",
 				ss.output ?? "",
 				ss.cacheRead ?? "",
@@ -105,10 +144,13 @@ function aggregateSnapshotFingerprint(data) {
 		projParts[p] = [
 			proj.id || "",
 			proj.name || "",
+			proj.path || "",
 			proj.sessionCount ?? "",
 			proj.lastActiveAt ?? "",
 			st.turns ?? "",
 			st.steps ?? "",
+			st.llmMs ?? "",
+			st.toolMs ?? "",
 			st.uncached ?? "",
 			st.output ?? "",
 			st.cacheRead ?? "",
@@ -118,6 +160,7 @@ function aggregateSnapshotFingerprint(data) {
 	}
 	return [
 		meta.schemaVersion,
+		meta.hostScope ?? "",
 		meta.pricingVersion ?? "",
 		meta.pricingFingerprint ?? "",
 		meta.degraded ? 1 : 0,
@@ -137,6 +180,8 @@ function aggregateSnapshotFingerprint(data) {
 function readAggregateSnapshot(options) {
 	var idb = idbOf(options && options.indexedDB);
 	var now = options && typeof options.now === "function" ? options.now() : Date.now();
+	var key = snapshotKeyFor(options && options.scope);
+	var expectedHostScope = options && typeof options.expectedHostScope === "string" ? options.expectedHostScope : null;
 	if (!idb) return Promise.resolve(null);
 	return openSnapshotDb(idb).then(function(db) {
 		if (!db) return null;
@@ -152,8 +197,8 @@ function readAggregateSnapshot(options) {
 			var timer = setTimeout(function() { finish(null); }, IDB_TIMEOUT_MS);
 			try {
 				var tx = db.transaction(STORE_NAME, "readonly");
-				var req = tx.objectStore(STORE_NAME).get(SNAPSHOT_KEY);
-				req.onsuccess = function() { finish(validCachedAggregate(req.result, now)); };
+				var req = tx.objectStore(STORE_NAME).get(key);
+				req.onsuccess = function() { finish(validCachedAggregate(req.result, now, expectedHostScope)); };
 				req.onerror = function() { finish(null); };
 				tx.onabort = function() { finish(null); };
 			} catch {
@@ -166,6 +211,7 @@ function readAggregateSnapshot(options) {
 function writeAggregateSnapshot(data, options) {
 	var idb = idbOf(options && options.indexedDB);
 	var now = options && typeof options.now === "function" ? options.now() : Date.now();
+	var key = snapshotKeyFor(options && options.scope);
 	if (!idb || !validAggregateShape(data)) return Promise.resolve(false);
 	return openSnapshotDb(idb).then(function(db) {
 		if (!db) return false;
@@ -181,7 +227,7 @@ function writeAggregateSnapshot(data, options) {
 			var timer = setTimeout(function() { finish(false); }, IDB_TIMEOUT_MS);
 			try {
 				var tx = db.transaction(STORE_NAME, "readwrite");
-				tx.objectStore(STORE_NAME).put({ savedAt: now, data: data }, SNAPSHOT_KEY);
+				tx.objectStore(STORE_NAME).put({ savedAt: now, data: data }, key);
 				tx.oncomplete = function() { finish(true); };
 				tx.onerror = function() { finish(false); };
 				tx.onabort = function() { finish(false); };
@@ -198,6 +244,8 @@ module.exports = {
 	SNAPSHOT_KEY,
 	EXPECTED_SCHEMA_VERSION,
 	MAX_AGE_MS,
+	snapshotKeyFor,
+	snapshotMatchesWorkspaces,
 	aggregateSnapshotFingerprint,
 	readAggregateSnapshot,
 	writeAggregateSnapshot

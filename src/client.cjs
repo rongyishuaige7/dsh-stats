@@ -4,7 +4,7 @@ let { parsePricingResult, parseAggregateResult, parseBalanceResult, parseAccount
 const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, exportFileName, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
 const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
 const { NS, STATS_REMOTE_CONTRIBUTION, alertsRemote, budgetRemote, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
-const { aggregateSnapshotFingerprint, readAggregateSnapshot, writeAggregateSnapshot } = require("./client-cache.cjs");
+const { aggregateSnapshotFingerprint, readAggregateSnapshot, snapshotMatchesWorkspaces, writeAggregateSnapshot } = require("./client-cache.cjs");
 const { createAlertSync } = require("./client-alert-sync.cjs");
 const { createBudgetSync } = require("./client-budget-sync.cjs");
 const { normalizeMonthlyBudget } = require("./monthly-budget.cjs");
@@ -181,7 +181,8 @@ function projectCsvTable(projects, t) {
 		}
 		project.sessions.forEach(function (session) {
 			var usages = sessionExportUsages(session);
-			var hostCost = usages.length === 1 ? hostCostDetail(session) : null;
+			var hasSlotRows = Array.isArray(session.slotUsage) && session.slotUsage.length > 0;
+			var hostCost = !hasSlotRows && usages.length === 1 ? hostCostDetail(session) : null;
 			usages.forEach(function (usage) {
 				var identity = identityForUsage(usage, session.modelRaw || session.model, session.providerId, session.accountType);
 				var cost = hostCost || usageCostDetail(usage, session.modelRaw || session.model, session.providerId, session.accountType);
@@ -305,6 +306,7 @@ function StatsPanel(props) {
 	var remoteDataRef = useRef(remoteData);
 	remoteDataRef.current = remoteData;
 	var liveAggregateResolvedRef = useRef(false);
+	var liveAggregateFailedRef = useRef(false);
 	var snapshotHydratedRef = useRef(false);
 	var snapshotHydratingRef = useRef(false);
 	var lastPersistedFingerprintRef = useRef(null);
@@ -315,6 +317,9 @@ function StatsPanel(props) {
 	var needsFallback = isOpen && !remoteData;
 	var sessionsSnap = props.useSessions((s) => needsFallback ? s : null);
 	var workspacesSnap = props.useWorkspaces((w) => needsFallback ? w : null);
+	var workspacesSnapRef = useRef(workspacesSnap);
+	workspacesSnapRef.current = workspacesSnap;
+	var cacheScope = typeof props.cacheScope === "string" && props.cacheScope ? props.cacheScope : null;
 	var onClose = props.onClose;
 	var onOpenSession = props.onOpenSession;
 	var t = props.t;
@@ -455,7 +460,7 @@ function StatsPanel(props) {
 
 	// A background request leaves the header as it is while data exists. A
 	// manual one that joins a running background request still shows its state.
-	var requestAggregate = useCallback(function(background) {
+	var requestAggregate = useCallback(function(background, options) {
 		if (!aggregateRemote) {
 			setSourceState({ kind: "fallback", error: remoteMountError || null, at: null });
 			return null;
@@ -465,6 +470,7 @@ function StatsPanel(props) {
 		return aggregateFlightRef.current(function() {
 			setSourceSyncing(true);
 			return aggregateRemote().then((r) => {
+				liveAggregateFailedRef.current = false;
 				liveAggregateResolvedRef.current = true;
 				setHasLiveAggregate(true);
 				setRemoteData(r);
@@ -472,29 +478,32 @@ function StatsPanel(props) {
 				if (props.disableSnapshotCache !== true) {
 					var fp = aggregateSnapshotFingerprint(r);
 					if (fp === null || lastPersistedFingerprintRef.current !== fp) {
-						lastPersistedFingerprintRef.current = fp;
-						void writeAggregateSnapshot(r);
+						void writeAggregateSnapshot(r, { scope: cacheScope }).then(function(ok) {
+							if (ok && fp !== null) lastPersistedFingerprintRef.current = fp;
+						}).catch(function() {});
 					}
 				}
 			}).catch((err) => {
+				liveAggregateFailedRef.current = true;
 				console.warn("[dsh-stats] aggregate 调用失败:", err);
 				setSourceState({ kind: remoteDataRef.current ? "stale" : "fallback", error: err?.message || String(err), at: remoteDataRef.current?.meta?.generatedAt || null });
 			}).finally(function() { setSourceSyncing(false); });
-		});
-	}, [aggregateRemote, remoteMountError, props.disableSnapshotCache]);
+		}, { rerun: Boolean(options && options.rerun) });
+	}, [aggregateRemote, remoteMountError, props.disableSnapshotCache, cacheScope]);
 
 	// Hydrate the last known host snapshot from IndexedDB on first open so the
 	// panel paints immediately while the live host aggregate refreshes.
 	useEffect(() => {
 		if (!open || !open.open || !aggregateRemote || props.disableSnapshotCache === true) return;
-		if (snapshotHydratedRef.current || snapshotHydratingRef.current || remoteDataRef.current || liveAggregateResolvedRef.current) return;
+		if (snapshotHydratedRef.current || snapshotHydratingRef.current || remoteDataRef.current || liveAggregateResolvedRef.current || liveAggregateFailedRef.current) return;
 		snapshotHydratingRef.current = true;
 		var cancelled = false;
-		readAggregateSnapshot().then(function(cached) {
+		readAggregateSnapshot({ scope: cacheScope }).then(function(cached) {
 			snapshotHydratingRef.current = false;
 			if (cancelled) return;
 			snapshotHydratedRef.current = true;
-			if (!cached || liveAggregateResolvedRef.current || remoteDataRef.current) return;
+			if (!cached || liveAggregateResolvedRef.current || liveAggregateFailedRef.current || remoteDataRef.current) return;
+			if (!snapshotMatchesWorkspaces(cached, workspacesSnapRef.current)) return;
 			lastPersistedFingerprintRef.current = aggregateSnapshotFingerprint(cached);
 			setRemoteData(cached);
 			setSourceState(function(prev) {
@@ -507,7 +516,7 @@ function StatsPanel(props) {
 			cancelled = true;
 			snapshotHydratingRef.current = false;
 		};
-	}, [open, aggregateRemote, props.disableSnapshotCache]);
+	}, [open, aggregateRemote, props.disableSnapshotCache, cacheScope]);
 
 	useEffect(() => {
 		if (!open || !open.open) return;
@@ -515,12 +524,11 @@ function StatsPanel(props) {
 		requestAggregate();
 	}, [open, aggregateRemote, remoteMountError, requestAggregate]);
 
-	// A manual refresh or pricing change advances refreshTick; the single-flight
-	// guard coalesces it with an already running aggregate instead of cancelling
-	// the pending result.
+	// A manual refresh or pricing change advances refreshTick; rerun: true
+	// queues one fresh follow-up read if a stale background refresh is active.
 	useEffect(() => {
 		if (!open || !open.open || !refreshTick) return;
-		requestAggregate();
+		requestAggregate(false, { rerun: true });
 	}, [refreshTick, open, requestAggregate]);
 
 	// 面板打开期间每 60 秒自动刷新一次；窗口隐藏时暂停，回到前台时按需补一次

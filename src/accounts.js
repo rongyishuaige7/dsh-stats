@@ -5,8 +5,23 @@
  * this module. Only documented, provider-owned HTTPS endpoints are queried.
  */
 
+import { createHash } from "node:crypto";
 import pricing from "./pricing.cjs";
 import { DEEPSEEK_ACCOUNT_ID, DEEPSEEK_ACCOUNT_ADAPTER, usableService, readAccountState, dshVersion, accountClient, walletTotals } from "./deepseek-account.js";
+
+const serviceIds = new WeakMap();
+let nextServiceId = 1;
+function serviceInstanceId(service) {
+	if (!service || (typeof service !== "object" && typeof service !== "function")) return 0;
+	let id = serviceIds.get(service);
+	if (!id) { id = nextServiceId++; serviceIds.set(service, id); }
+	return id;
+}
+
+function secretFingerprint(secret) {
+	if (typeof secret !== "string" || !secret) return "none";
+	return createHash("sha256").update(secret).digest("hex").slice(0, 16);
+}
 
 const { normalizeAccountType, providerFamilyOf } = pricing;
 const CACHE_MS = 5 * 60 * 1000;
@@ -786,10 +801,15 @@ async function queryProviderAccount(spec, credentials, deps = {}) {
 	}
 	if (!spec.adapter || spec.mode === "unsupported") return emptyAccount(spec, "unsupported", now);
 	let key;
-	try {
-		key = await resolveCredential(credentials, spec.apiKeyRef);
-	} catch {
-		return emptyAccount(spec, "unavailable", now, "credential-unavailable");
+	if (Object.prototype.hasOwnProperty.call(deps, "resolvedKey")) {
+		if (deps.resolvedKeyError) return emptyAccount(spec, "unavailable", now, "credential-unavailable");
+		key = deps.resolvedKey;
+	} else {
+		try {
+			key = await resolveCredential(credentials, spec.apiKeyRef);
+		} catch {
+			return emptyAccount(spec, "unavailable", now, "credential-unavailable");
+		}
 	}
 	if (!key) return emptyAccount(spec, "not-configured", now);
 	try {
@@ -843,14 +863,14 @@ async function accountSpecs(ctx, credentials) {
 	const specs = (await configuredProviders(ctx)).map(accountSpec);
 	const service = serviceFrom(ctx, "deepseekAccount");
 	const signedIn = await readAccountState(service);
-	if (!signedIn) return { specs, service: null };
+	if (!signedIn) return { specs, service: null, deepseekIdentity: null };
 	const apiKey = specs.find(isDeepSeekApiKey);
-	if (apiKey && await hasCredential(credentials, apiKey.apiKeyRef)) return { specs, service: null };
-	return { specs: [...specs, deepseekAccountSpec(signedIn.topUpUrl)], service };
+	if (apiKey && await hasCredential(credentials, apiKey.apiKeyRef)) return { specs, service: null, deepseekIdentity: null };
+	const deepseekIdentity = `${serviceInstanceId(service)}:${signedIn.identityHash ?? ""}`;
+	return { specs: [...specs, deepseekAccountSpec(signedIn.topUpUrl)], service, deepseekIdentity };
 }
 
-async function refreshOne(state, spec, credentials, deps) {
-	const signature = JSON.stringify(spec);
+async function refreshOne(state, spec, credentials, deps, signature = JSON.stringify(spec)) {
 	const active = state.inflight.get(spec.id);
 	if (active?.signature === signature) return active.promise;
 
@@ -875,19 +895,34 @@ async function collectAccounts(owner, ctx, options = {}) {
 	const now = (deps.now || Date.now)();
 	const state = registryState(owner);
 	const credentials = credentialsFrom(ctx);
-	const { specs, service } = await accountSpecs(ctx, credentials);
+	const { specs, service, deepseekIdentity } = await accountSpecs(ctx, credentials);
 	// A later sign-in may be a different account: never reuse the last one's balance.
 	if (!service) state.cache.delete(DEEPSEEK_ACCOUNT_ID);
-	const queryDeps = service ? { ...deps, deepseekAccount: service } : deps;
+	const baseDeps = service ? { ...deps, deepseekAccount: service } : deps;
 	const accounts = await Promise.all(specs.map(async (spec) => {
-		const signature = JSON.stringify(spec);
+		let identityTag = null;
+		let queryDeps = baseDeps;
+		if (spec.adapter === DEEPSEEK_ACCOUNT_ADAPTER) {
+			identityTag = deepseekIdentity;
+		} else if (spec.adapter && spec.mode !== "unsupported" && spec.apiKeyRef) {
+			let resolvedKey = null;
+			let resolvedKeyError = false;
+			try {
+				resolvedKey = await resolveCredential(credentials, spec.apiKeyRef);
+			} catch {
+				resolvedKeyError = true;
+			}
+			identityTag = resolvedKeyError ? "err" : secretFingerprint(resolvedKey);
+			queryDeps = { ...baseDeps, resolvedKey, resolvedKeyError };
+		}
+		const signature = identityTag === null ? JSON.stringify(spec) : JSON.stringify([spec, identityTag]);
 		const hit = state.cache.get(spec.id);
 		const age = now - (hit?.account?.fetchedAt || 0);
 		const settled = hit?.account?.status === "ok" || hit?.account?.status === "unsupported";
 		const successTtl = deps.cacheMs ?? CACHE_MS;
 		const ttl = settled ? successTtl : Math.min(successTtl, deps.errorCacheMs ?? ERROR_CACHE_MS);
 		if (!options.force && hit?.signature === signature && age >= 0 && age < ttl) return hit.account;
-		return refreshOne(state, spec, credentials, queryDeps);
+		return refreshOne(state, spec, credentials, queryDeps, signature);
 	}));
 	const warnings = accounts.filter((account) => account.status !== "ok" && account.status !== "unsupported" && account.status !== "not-configured").map((account) => ({
 		providerId: account.id,
@@ -901,14 +936,28 @@ async function providerViews(owner, ctx) {
 	const now = Date.now();
 	const state = registryState(owner);
 	const credentials = credentialsFrom(ctx);
-	const { specs } = await accountSpecs(ctx, credentials);
+	const { specs, deepseekIdentity } = await accountSpecs(ctx, credentials);
 	const providers = await Promise.all(specs.map(async (spec) => {
-		const signature = JSON.stringify(spec);
+		let identityTag = null;
+		let keyPresent = null;
+		if (spec.adapter === DEEPSEEK_ACCOUNT_ADAPTER) {
+			identityTag = deepseekIdentity;
+		} else if (spec.adapter && spec.mode !== "unsupported" && spec.apiKeyRef) {
+			try {
+				const resolved = await resolveCredential(credentials, spec.apiKeyRef);
+				identityTag = secretFingerprint(resolved);
+				keyPresent = !!resolved;
+			} catch {
+				identityTag = "err";
+				keyPresent = false;
+			}
+		}
+		const signature = identityTag === null ? JSON.stringify(spec) : JSON.stringify([spec, identityTag]);
 		const hit = state.cache.get(spec.id);
 		const cached = hit?.signature === signature ? hit.account : null;
 		// The sign-in is only listed while the account service holds it.
 		const configured = spec.adapter === DEEPSEEK_ACCOUNT_ADAPTER
-			|| spec.adapter !== null && (cached ? cached.status !== "not-configured" : await hasCredential(credentials, spec.apiKeyRef));
+			|| spec.adapter !== null && (cached ? cached.status !== "not-configured" : (keyPresent !== null ? keyPresent : await hasCredential(credentials, spec.apiKeyRef)));
 		return {
 			id: spec.id,
 			displayName: spec.displayName,

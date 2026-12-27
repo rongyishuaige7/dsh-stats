@@ -706,12 +706,13 @@ test('0.3.0 cold sessions with cached statsRoute read zero-I/O without opening l
 		expect.objectContaining({ code: 'OFFICIAL_ROUTE_PROJECTION_USED', sessionId: 'zero-io' }),
 	]));
 
-	// Second call with unchanged revision reuses officialReadCache without re-invoking getProjectionsFromCache.
+	// Second call with unchanged revision checks the in-memory projection watermark
+	// (so lagging projections cannot stay pinned) and reuses the cached snapshot with zero disk I/O.
 	const second = await StatsService.prototype.aggregate.call(owner);
-	expect(getProjectionsFromCache).toHaveBeenCalledTimes(1);
+	expect(getProjectionsFromCache).toHaveBeenCalledTimes(2);
 	expect(open).not.toHaveBeenCalled();
 	expect(stat).not.toHaveBeenCalled();
-	expect(second.projects).toEqual(first.projects);
+	expect(second.projects).toBe(first.projects);
 	TYPERT.invocations.find((invocation) => invocation.method === 'aggregate').result.schema.parse(first);
 });
 

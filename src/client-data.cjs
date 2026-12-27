@@ -84,7 +84,47 @@ function applyWindow(projects, startMs, endMs) {
 				cacheWrite: hasUsageData ? tok.cacheWrite : fallbackUsageInWindow ? (st.cacheWrite || 0) : 0,
 				reasoning: hasUsageData ? tok.reasoning : fallbackUsageInWindow ? (st.reasoning || 0) : 0
 			});
-			var clippedSession = { ...s, slots: activity, slotStats: ss, slotUsage: su, stats: newStats, durMs: newStats.llmMs + newStats.toolMs };
+			var clippedModelUsage = s.modelUsage;
+			if (hasUsageData) {
+				var byModel = new Map();
+				su.forEach(function(usage) {
+					var id = identityForUsage(usage, s.modelRaw || s.model, s.providerId, s.accountType);
+					var key = id.providerId + "\u0000" + id.modelRaw + "\u0000" + id.accountType;
+					var row = byModel.get(key);
+					if (!row) {
+						row = {
+							model: id.modelRaw,
+							providerId: id.providerId,
+							providerFamily: id.providerFamily,
+							modelRaw: id.modelRaw,
+							modelCanonical: usage.modelCanonical || id.modelCanonical,
+							accountType: id.accountType,
+							uncached: 0,
+							output: 0,
+							cacheRead: 0,
+							cacheWrite: 0,
+							reasoning: 0,
+							_costs: []
+						};
+						byModel.set(key, row);
+					}
+					row.uncached += usage.uncached || 0;
+					row.output += usage.output || 0;
+					row.cacheRead += usage.cacheRead || 0;
+					row.cacheWrite += usage.cacheWrite || 0;
+					row.reasoning += usage.reasoning || 0;
+					row._costs.push(usageCostDetail(usage, s.modelRaw || s.model, s.providerId, s.accountType));
+				});
+				clippedModelUsage = Array.from(byModel.values()).map(function(row) {
+					var costs = row._costs;
+					delete row._costs;
+					row.cost = summarizeCosts(costs);
+					return row;
+				});
+			} else if (!fallbackUsageInWindow) {
+				clippedModelUsage = [];
+			}
+			var clippedSession = { ...s, slots: activity, slotStats: ss, slotUsage: su, modelUsage: clippedModelUsage, stats: newStats, durMs: newStats.llmMs + newStats.toolMs };
 			// 宿主逐槽费用必须和当前窗口使用同一批 usage；粗粒度费用
 			// 只归到会话时间戳所在的窗口，不能在每个活动日重复出现。
 			clippedSession.cost = hasUsageData
@@ -117,6 +157,15 @@ function applyMonth(projects, monthKey, days) {
 	var y = Number(monthKey.slice(0, 4)), m = Number(monthKey.slice(5, 7));
 	var next = Date.parse((m === 12 ? (y + 1) + "-01" : y + "-" + (m < 9 ? "0" : "") + (m + 1)) + "-01T00:00:00+08:00");
 	var end = Number.isFinite(days) && days > 0 ? Math.min(next, start + days * 86400000) : next;
+	return applyWindow(projects, start, end);
+}
+// 北京时间跨月闭区间 [firstMonth, lastMonth]，用于月度趋势与下方分布口径对齐。
+function applyMonthRange(projects, firstMonth, lastMonth) {
+	if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(firstMonth || "")) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(lastMonth || ""))) return projects;
+	var start = Date.parse(firstMonth + "-01T00:00:00+08:00");
+	var y = Number(lastMonth.slice(0, 4)), m = Number(lastMonth.slice(5, 7));
+	var end = Date.parse((m === 12 ? (y + 1) + "-01" : y + "-" + (m < 9 ? "0" : "") + (m + 1)) + "-01T00:00:00+08:00");
+	if (!(end > start)) return projects;
 	return applyWindow(projects, start, end);
 }
 
@@ -595,7 +644,12 @@ function providerSpend(projects, endKey, days) {
 				var cost = usage.cost && typeof usage.cost === "object" ? usage.cost
 					: pricing.priceUsage(usage, identityForUsage(usage, s.modelRaw || s.model, s.providerId, s.accountType));
 				row.days.add(localDayKey(at));
-				if (cost && cost.amount != null && cost.currency) {
+				// 宿主已将 USD 费用折算为 CNY，同时保留了原币种金额（nativeCurrency/nativeAmount）；
+				// 美元余额可用天数必须用原币种消费累加，避免与美元余额币种不匹配。
+				if (cost && cost.pricing && cost.pricing.nativeCurrency && Number.isFinite(cost.pricing.nativeAmount)) {
+					var nativeCurrency = String(cost.pricing.nativeCurrency).toUpperCase();
+					row.amounts[nativeCurrency] = (row.amounts[nativeCurrency] || 0) + cost.pricing.nativeAmount;
+				} else if (cost && cost.amount != null && cost.currency) {
 					var currency = String(cost.currency).toUpperCase();
 					row.amounts[currency] = (row.amounts[currency] || 0) + cost.amount;
 				}
@@ -833,4 +887,4 @@ function buildGlobals(projects) {
 	};
 }
 
-module.exports = { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildGlobals, buildTimeline, createOpenStore, dayStartMs, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays };
+module.exports = { activityDates, addBucket, aggregate, applyDate, applyMonth, applyMonthRange, applyRange, buildGlobals, buildTimeline, createOpenStore, dayStartMs, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays };

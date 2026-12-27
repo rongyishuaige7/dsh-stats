@@ -712,7 +712,7 @@ function projectBreakdown(projects, hidden, metric) {
 
 function channelKindOf(row) {
 	if (!row) return "api";
-	if (row.accountType === "subscription" || (row.costSummary && row.costSummary.status === "subscription")) return "subscription";
+	if (row.accountType === "subscription" || row.accountType === "token-plan" || (row.costSummary && row.costSummary.status === "subscription")) return "subscription";
 	if (!(amountOf(row.costSummary) > 0) && row.costSummary && num(row.costSummary.unpricedTokens) > 0) return "pending";
 	return "api";
 }

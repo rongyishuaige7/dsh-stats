@@ -93,6 +93,7 @@ function mergePricedSlotUsages(rows, engine = pricing) {
 			meta?.fxRate ?? "",
 			meta?.nativeCurrency ?? "",
 			meta?.offPeakAmount != null ? 1 : 0,
+			meta?.cacheSavingAmount != null ? 1 : 0,
 			row._pricingIncomplete ? 1 : 0
 		].join("\u0000");
 		const existing = merged.get(key);
@@ -123,6 +124,7 @@ function mergePricedSlotUsages(rows, engine = pricing) {
 		if (meta && existing.cost.pricing) {
 			if (Number.isFinite(meta.pricedAt) && !(existing.cost.pricing.pricedAt >= meta.pricedAt)) existing.cost.pricing.pricedAt = meta.pricedAt;
 			if (Number.isFinite(meta.offPeakAmount)) existing.cost.pricing.offPeakAmount = (existing.cost.pricing.offPeakAmount || 0) + meta.offPeakAmount;
+			if (Number.isFinite(meta.cacheSavingAmount)) existing.cost.pricing.cacheSavingAmount = (existing.cost.pricing.cacheSavingAmount || 0) + meta.cacheSavingAmount;
 			if (Number.isFinite(meta.nativeAmount)) existing.cost.pricing.nativeAmount = (existing.cost.pricing.nativeAmount || 0) + meta.nativeAmount;
 		}
 	}

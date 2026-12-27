@@ -2,7 +2,7 @@
 const react = require("react");
 const { PendingChip, InfoTip, ProjectFilterMenu, CostText, CacheSaved } = require("./client-overview.cjs");
 const { cacheSavings, fmtCostSummary, fmtDuration, fmtN, fmtSharePct, fmtTokens } = require("./client-format.cjs");
-const { hasTokenUsage, modelAgg, modelDisplayName, modelNameOnly, sessionDayTokens } = require("./client-data.cjs");
+const { applyMonthRange, hasTokenUsage, modelAgg, modelDisplayName, modelNameOnly, sessionDayTokens } = require("./client-data.cjs");
 const { costDelta, defaultSortDir, pendingFocus } = require("./client-overview-model.cjs");
 const { addDays, dayCostSummaries, sessionActiveMs } = require("./client-timeline-model.cjs");
 const {
@@ -1146,19 +1146,23 @@ function TrendsView(props) {
 		return isMonthly ? monthRangeTotals(monthlyPoints) : rangeTotals(points);
 	}, [isMonthly, monthlyPoints, points]);
 	const previous = useMemo(function() { return isMonthly ? null : rangeTotals(previousPoints); }, [isMonthly, previousPoints]);
-	const saving = useMemo(function() {
-		return isMonthly ? cacheSavings(visibleSessions) : cacheSavings(visibleSessions, rangeDates(today, range));
-	}, [isMonthly, visibleSessions, today, range]);
+	const effectiveRangeProjects = useMemo(function() {
+		if (!isMonthly || !monthlyPoints.length) return rangeProjects;
+		return applyMonthRange(rangeProjects, monthlyPoints[0].month, monthlyPoints[monthlyPoints.length - 1].month);
+	}, [isMonthly, monthlyPoints, rangeProjects]);
 	const rangeSessions = useMemo(function() {
 		const sessions = [];
-		rangeProjects.forEach(function(project) {
+		effectiveRangeProjects.forEach(function(project) {
 			if (!project || hidden[project.id]) return;
 			(project.sessions || []).forEach(function(session) { sessions.push(session); });
 		});
 		return sessions;
-	}, [rangeProjects, hiddenKey]);
+	}, [effectiveRangeProjects, hiddenKey]);
+	const saving = useMemo(function() {
+		return isMonthly ? cacheSavings(rangeSessions) : cacheSavings(visibleSessions, rangeDates(today, range));
+	}, [isMonthly, rangeSessions, visibleSessions, today, range]);
 	const models = useMemo(function() { return modelAgg(rangeSessions); }, [rangeSessions]);
-	const top = useMemo(function() { return topSessions(rangeProjects, hidden, metric); }, [rangeProjects, hiddenKey, metric]);
+	const top = useMemo(function() { return topSessions(effectiveRangeProjects, hidden, metric); }, [effectiveRangeProjects, hiddenKey, metric]);
 	// 颜色只按全部历史排序，不看筛选和范围：同一个模型换视图不换色。
 	const allModels = useMemo(function() {
 		const sessions = [];
@@ -1169,7 +1173,7 @@ function TrendsView(props) {
 		return modelAgg(sessions);
 	}, [projects]);
 	const modelColors = useMemo(function() { return modelColorIndexes(allModels); }, [allModels]);
-	const rangeWithToken = useMemo(function() { return rangeProjects.filter(hasTokenUsage); }, [rangeProjects]);
+	const rangeWithToken = useMemo(function() { return effectiveRangeProjects.filter(hasTokenUsage); }, [effectiveRangeProjects]);
 	const visibleRange = useMemo(function() { return rangeWithToken.filter(function(project) { return !hidden[project.id]; }); }, [rangeWithToken, hiddenKey]);
 	const pending = useMemo(function() { return pendingFocus(visibleRange); }, [visibleRange]);
 	const anyHistory = useMemo(function() { return projects.some(hasTokenUsage); }, [projects]);

@@ -131,7 +131,8 @@ function costIsPartial(summary) {
 // Export file names carry the window they cover: one day, one month, the last N days, or everything up to today.
 function exportFileName(scope, ext) {
 	var s = scope || {};
-	var part = s.date || s.month || [s.range ? "last" + s.range + "d" : "all", s.today].filter(Boolean).join("-");
+	var rangePart = s.range === "month" ? "monthly" : s.range ? "last" + s.range + "d" : "all";
+	var part = s.date || s.month || [rangePart, s.today].filter(Boolean).join("-");
 	return "dsh-usage-" + part + "." + ext;
 }
 function fmtBalanceAmount(value, currency) {
@@ -159,8 +160,20 @@ function usageCost(usage, fallbackModel, fallbackProvider, fallbackAccountType) 
 function usageCacheSaving(usage, fallbackModel, fallbackProvider, fallbackAccountType) {
 	var read = usage && Number.isFinite(usage.cacheRead) && usage.cacheRead > 0 ? usage.cacheRead : 0;
 	if (!read) return null;
-	var identity = identityForUsage(usage, fallbackModel, fallbackProvider, fallbackAccountType);
 	var hostCost = usage && usage.cost && typeof usage.cost === "object" ? usage.cost : null;
+	if (hostCost) {
+		var hostActual = convertCostToCny(hostCost);
+		if (!hostActual || hostActual.status === "subscription" || hostActual.status === "free") return null;
+		if (hostActual.pricing && Number.isFinite(hostActual.pricing.cacheSavingAmount)) {
+			if (!fullyPriced(hostActual)) return { amount: 0, tokens: 0, pending: read };
+			return { amount: Math.max(0, hostActual.pricing.cacheSavingAmount), tokens: read, pending: 0 };
+		}
+		// Never re-quote a custom host override against the bundled built-in catalog.
+		if (hostCost.pricing && hostCost.pricing.basis === "custom") {
+			return fullyPriced(hostActual) ? { amount: 0, tokens: read, pending: 0 } : { amount: 0, tokens: 0, pending: read };
+		}
+	}
+	var identity = identityForUsage(usage, fallbackModel, fallbackProvider, fallbackAccountType);
 	var reuseHostActual = !!(hostCost && hostCost.pricing && hostCost.pricing.catalogVersion === pricing.catalog.version && hostCost.pricing.basis !== "custom");
 	var actual = reuseHostActual ? convertCostToCny(hostCost) : convertCostToCny(pricing.priceUsage(usage, identity));
 	if (!actual || actual.status === "subscription" || actual.status === "free") return null;
@@ -213,7 +226,7 @@ function usagePeakDetail(usage, detail, fallbackModel, fallbackProvider, fallbac
 	if (!detail || detail.currency !== "CNY" || !Number.isFinite(detail.amount) || detail.unpricedTokens > 0) return null;
 	var meta = detail.pricing || {};
 	var native = Number.isFinite(meta.nativeAmount) ? meta.nativeAmount : detail.amount;
-	if (!meta.timeOfUse && usage && usage.cost) {
+	if (!meta.timeOfUse && meta.basis !== "custom" && usage && usage.cost) {
 		var quote = pricing.priceUsage(usage, identityForUsage(usage, fallbackModel, fallbackProvider, fallbackAccountType));
 		meta = (quote && quote.pricing) || {};
 		native = quote ? quote.amount : null;

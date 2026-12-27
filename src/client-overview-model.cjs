@@ -24,17 +24,36 @@ function overviewTotals(projects) {
 }
 
 // Coalesce overlapping refresh requests into one in-flight promise. A slow
-// aggregate must not be cancelled and restarted by the next timer tick.
+// aggregate must not be cancelled and restarted by the next timer tick, while
+// an explicit rerun (such as right after saving custom pricing) schedules one
+// fresh follow-up run once the in-flight request settles.
 function createSingleFlight() {
 	var active = null;
-	return function(run) {
-		if (active) return active;
+	var queued = null;
+	var queuedRun = null;
+	function start(run) {
 		var current;
 		current = Promise.resolve().then(run).finally(function() {
 			if (active === current) active = null;
 		});
 		active = current;
 		return current;
+	}
+	return function(run, options) {
+		if (!active) return start(run);
+		if (options && options.rerun) {
+			queuedRun = run;
+			if (!queued) {
+				queued = active.then(function() {}, function() {}).then(function() {
+					var next = queuedRun;
+					queued = null;
+					queuedRun = null;
+					return start(next);
+				});
+			}
+			return queued;
+		}
+		return active;
 	};
 }
 

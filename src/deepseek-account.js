@@ -6,8 +6,18 @@
  * 401 expiry. This module never sees the grant.
  */
 
+import { createHash } from "node:crypto";
+
 const DEEPSEEK_ACCOUNT_ID = "deepseek-account";
 const DEEPSEEK_ACCOUNT_ADAPTER = "deepseek-account";
+
+function hashStateIdentity(state) {
+	try {
+		return createHash("sha256").update(JSON.stringify(state)).digest("hex").slice(0, 16);
+	} catch {
+		return null;
+	}
+}
 
 function usableService(service) {
 	return !!service && typeof service.getState === "function" && typeof service.getBalance === "function";
@@ -35,10 +45,10 @@ async function readAccountState(service) {
 	try {
 		state = await service.getState();
 	} catch {
-		return { topUpUrl: null };
+		return { topUpUrl: null, identityHash: "error" };
 	}
 	if (state?.status !== "credential-stored") return null;
-	return { topUpUrl: linkOrNull(state?.links?.topUpUrl) };
+	return { topUpUrl: linkOrNull(state?.links?.topUpUrl), identityHash: hashStateIdentity(state) };
 }
 
 const UNKNOWN_VERSION = "0.0.0";
