@@ -799,8 +799,8 @@ function StatsPanel(props) {
 	var wrappedWin = wrappedWindowState(typeof props.now === "function" ? props.now() : Date.now());
 	var wrappedSummary = useMemo(function() {
 		if (!isOpen || !data.projects.length) return { year: wrappedWin.year, hasData: false };
-		return summarizeWrappedYear(data.projects, wrappedWin.year);
-	}, [isOpen, data.projects, wrappedWin.year]);
+		return summarizeWrappedYear(data.projects, wrappedWin.year, { days: data.timeline.days, hidden: hidden });
+	}, [isOpen, data.projects, data.timeline, wrappedWin.year, hiddenKey]);
 	// 余额页的「约可用 N 天」：近 7 天原币种费用为主，活跃不足 3 天时按近 30 天兜底。
 	var balanceSpend = useMemo(function() {
 		return tab === "balance" ? providerSpend(data.projects, todayKey, 7) : null;

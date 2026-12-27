@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const React = require('react');
 const { zh, en } = require('../src/client-locale.cjs');
-const { createOpenStore } = require('../src/client-data.cjs');
+const { createOpenStore, display } = require('../src/client-data.cjs');
+const { projectDurations } = require('../src/client-timeline-model.cjs');
 const {
 	wrappedWindowState,
 	summarizeWrappedYear,
@@ -360,8 +361,11 @@ describe('summarizeWrappedYear & buildWrappedPrompt', () => {
 		}
 	];
 
+	const dayRow = (date, projectId, ms) => ({ date, dayTotalMs: ms, slotBlocks: [{ slot: 20, projectId, name: projectId, colorIndex: 0, ms }] });
+	const days = [dayRow('2026-12-24', 'p1', 1800000), dayRow('2026-12-25', 'p1', 1800000), dayRow('2027-01-01', 'p1', 1800000)];
+
 	test('aggregates exact UTC+8 yearly stats and excludes next-year boundary slot', () => {
-		const summary = summarizeWrappedYear(projects, 2026);
+		const summary = summarizeWrappedYear(projects, 2026, { days });
 		expect(summary.hasData).toBe(true);
 		expect(summary.sessionCount).toBe(2);
 		expect(summary.subagentCount).toBe(1);
@@ -375,6 +379,43 @@ describe('summarizeWrappedYear & buildWrappedPrompt', () => {
 		expect(summary.llmHours).toBe(0.5);
 		expect(summary.topModels).toEqual(['deepseek-v4', 'claude-sonnet-4']);
 		expect(summary.topProjects).toEqual(['dsh-stats']);
+	});
+
+	test('takes development time from the merged timeline, so parallel sessions count once', () => {
+		const slot = slotAt('2026-12-24T10:00:00+08:00');
+		const session = (id, subagent) => ({ id, subagent, slotUsage: [{ slot, uncached: 10, cacheRead: 0, cacheWrite: 0, output: 1 }], slots: [{ slot, ms: 1800000 }] });
+		const parallel = [{ id: 'p1', name: 'one', sessions: [session('a', false), session('b', true), session('c', true)] }];
+		const timeline = [dayRow('2026-12-24', 'p1', 1800000)];
+		const summary = summarizeWrappedYear(parallel, 2026, { days: timeline });
+		expect(summary.sessionCount).toBe(3);
+		expect(summary.devHours).toBe(0.5);
+		expect(summary.devHours).toBe([...projectDurations(timeline).values()].reduce((a, b) => a + b, 0) / 3600000);
+	});
+
+	test('uses the panel definition of cache hit rate, cache writes included', () => {
+		const raw = { uncached: 100, cacheRead: 600, cacheWrite: 300, output: 50 };
+		const one = [{ id: 'p1', name: 'one', sessions: [{ id: 'a', slotUsage: [{ slot: slotAt('2026-12-24T10:00:00+08:00'), ...raw }] }] }];
+		const summary = summarizeWrappedYear(one, 2026);
+		expect(summary.cacheHitPct).toBe(60);
+		expect(summary.cacheHitPct).toBe(display(raw).cacheHitPct);
+	});
+
+	test('leaves hidden projects out of every number and out of the prompt', () => {
+		const secret = {
+			id: 'p2', name: 'secret-client',
+			sessions: [{ id: 'x', slotUsage: [{ slot: slotAt('2026-12-20T10:00:00+08:00'), uncached: 5000000, cacheRead: 0, cacheWrite: 0, output: 0, modelCanonical: 'secret-model', cost: { currency: 'CNY', amount: 500 } }] }]
+		};
+		const withSecret = [...days, dayRow('2026-12-20', 'p2', 1800000)];
+		const base = summarizeWrappedYear(projects, 2026, { days });
+		const summary = summarizeWrappedYear([...projects, secret], 2026, { days: withSecret, hidden: { p2: true, p1: false } });
+		expect(summary).toEqual({ ...base, hiddenCount: 1 });
+		for (const isEn of [false, true]) {
+			const prompt = buildWrappedPrompt(summary, isEn);
+			expect(prompt).not.toMatch(/secret/);
+			expect(prompt).toContain(isEn ? '1 workspace(s) hidden in DSH Usage' : '另有 1 个工作区已在面板中隐藏');
+			expect(buildWrappedPrompt(base, isEn)).not.toMatch(/hidden in DSH Usage|已在面板中隐藏/);
+		}
+		expect(summarizeWrappedYear([secret], 2026, { days: withSecret, hidden: { p2: true } }).hasData).toBe(false);
 	});
 
 	test('builds zh and en prompts with real summary stats and parsing spec', () => {
@@ -450,6 +491,46 @@ describe('launchWrappedInChat composer fill & fallback', () => {
 		const toast = doc.getElementById('dss-wrapped-toast');
 		expect(toast.textContent).toContain('copied');
 		clearWrappedToast(doc);
+	});
+
+	test('never replaces an unsent draft and hands the prompt over by clipboard instead', async () => {
+		const { doc, win, textarea, events } = makeFakeComposerDoc(true);
+		textarea.value = 'my unsent draft';
+		const res = await launchWrappedInChat({
+			prompt: 'Generate 2026 Wrapped', year: 2026, copyText: async () => true,
+			t: (k) => zh[k] || k, doc, win, maxAttempts: 3, retryDelayMs: 5
+		});
+		expect(textarea.value).toBe('my unsent draft');
+		expect(events).toEqual([]);
+		expect(res).toEqual({ filled: false, copied: true });
+		expect(doc.getElementById('dss-wrapped-toast').textContent).toBe(zh['wrapped.toastCopied'].replace('%d', '2026'));
+		clearWrappedToast(doc);
+	});
+
+	test('waits for the new session to clear the composer before filling it', async () => {
+		const { doc, win, textarea } = makeFakeComposerDoc(true);
+		textarea.value = 'draft of the previous session';
+		const res = await launchWrappedInChat({
+			prompt: 'Generate 2026 Wrapped', year: 2026, copyText: async () => true,
+			workspaces: { startSession: () => { setTimeout(() => { textarea.value = ''; }, 20); } },
+			t: (k) => zh[k] || k, doc, win, maxAttempts: 40, retryDelayMs: 5
+		});
+		expect(res.filled).toBe(true);
+		expect(textarea.value).toBe('Generate 2026 Wrapped');
+		clearWrappedToast(doc);
+	});
+
+	test('does not claim the prompt was copied when the clipboard write failed', async () => {
+		for (const copyText of [async () => false, async () => { throw new Error('denied'); }]) {
+			for (const dict of [zh, en]) {
+				const { doc, win } = makeFakeComposerDoc(false);
+				const res = await launchWrappedInChat({ prompt: 'p', year: 2026, copyText, t: (k) => dict[k] || k, doc, win, maxAttempts: 1, retryDelayMs: 1 });
+				expect(res).toEqual({ filled: false, copied: false });
+				expect(dict['wrapped.toastFailed']).toBeTruthy();
+				expect(doc.getElementById('dss-wrapped-toast').textContent).toBe(dict['wrapped.toastFailed'].replace('%d', '2026'));
+				clearWrappedToast(doc);
+			}
+		}
 	});
 
 	test('writeComposerElement supports contenteditable fallback', () => {
@@ -549,6 +630,18 @@ describe('StatsPanel WrappedBubble window, dismissal & ExportMenu stowing', () =
 			expect(findInTree(harness.tree(), (n) => n.type === WrappedBubble)).toBeNull();
 			const menuAfter = findInTree(harness.tree(), (n) => n.type === ExportMenu);
 			expect(menuAfter.props.wrappedYear).toBe(2026);
+		} finally {
+			harness.unmount();
+		}
+	});
+
+	test('offers no report when every project with data is hidden', async () => {
+		globalThis.localStorage = makeFakeStorage();
+		globalThis.localStorage.setItem('dsh-stats.hidden', JSON.stringify({ p1: true }));
+		const harness = await mountPanelAt('2026-12-26T12:00:00+08:00');
+		try {
+			expect(findInTree(harness.tree(), (n) => n.type === WrappedBubble)).toBeNull();
+			expect(findInTree(harness.tree(), (n) => n.type === ExportMenu).props.wrappedYear).toBeNull();
 		} finally {
 			harness.unmount();
 		}

@@ -2,6 +2,7 @@
 // assembly, and DSH chat composer hand-off with clipboard + toast fallback.
 const { cnyAmount } = require("./client-overview-model.cjs");
 const { fmtTokens } = require("./client-format.cjs");
+const { projectDurations } = require("./client-timeline-model.cjs");
 
 const BJ_OFFSET_MS = 8 * 3600 * 1000;
 const SLOT_MS = 1800000;
@@ -49,8 +50,13 @@ function longestDayStreak(daySet) {
 	return best;
 }
 
-function summarizeWrappedYear(projects, year) {
+// The numbers follow the panel's own definitions: development time comes from
+// the timeline `days`, where parallel sessions of a project are merged, and
+// projects hidden in the panel are left out.
+function summarizeWrappedYear(projects, year, options) {
 	var prefix = String(year) + "-";
+	var hidden = options?.hidden && typeof options.hidden === "object" ? options.hidden : {};
+	var hiddenCount = 0;
 	var sessionCount = 0;
 	var subagentCount = 0;
 	var totalTokens = 0;
@@ -60,7 +66,6 @@ function summarizeWrappedYear(projects, year) {
 	var cacheWrite = 0;
 	var costCny = 0;
 	var cacheSavedCny = 0;
-	var devMs = 0;
 	var llmMs = 0;
 	var toolMs = 0;
 	var activeDaySet = new Set();
@@ -70,6 +75,7 @@ function summarizeWrappedYear(projects, year) {
 	var list = Array.isArray(projects) ? projects : [];
 	for (var i = 0; i < list.length; i++) {
 		var project = list[i];
+		if (project && hidden[project.id]) { hiddenCount++; continue; }
 		var sessions = Array.isArray(project?.sessions) ? project.sessions : [];
 		var pName = project?.name || project?.id || "";
 		for (var j = 0; j < sessions.length; j++) {
@@ -85,11 +91,11 @@ function summarizeWrappedYear(projects, year) {
 				var dk = r && Number.isFinite(r.slot) ? bjDayKey(r.slot * SLOT_MS) : null;
 				if (dk && dk.startsWith(prefix)) inYearUsage.push({ row: r, day: dk });
 			}
-			var inYearDevMs = 0;
+			var hasActivity = false;
 			for (var k2 = 0; k2 < slots.length; k2++) {
 				var sl = slots[k2];
 				var dk2 = sl && Number.isFinite(sl.slot) ? bjDayKey(sl.slot * SLOT_MS) : null;
-				if (dk2 && dk2.startsWith(prefix) && Number.isFinite(sl.ms)) inYearDevMs += sl.ms;
+				if (dk2 && dk2.startsWith(prefix) && sl.ms > 0) hasActivity = true;
 			}
 			var inYearLlm = 0;
 			var inYearTool = 0;
@@ -106,12 +112,11 @@ function summarizeWrappedYear(projects, year) {
 
 			var fallbackDay = bjDayKey(s.updatedAt || s.createdAt);
 			var fallbackInYear = !slotUsage.length && !slots.length && fallbackDay && fallbackDay.startsWith(prefix);
-			if (!inYearUsage.length && inYearDevMs <= 0 && !fallbackInYear) continue;
+			if (!inYearUsage.length && !hasActivity && !fallbackInYear) continue;
 
 			sessionCount++;
 			if (s.subagent === true) subagentCount++;
 			if (pName) projectSessions.set(pName, (projectSessions.get(pName) || 0) + 1);
-			devMs += inYearDevMs;
 
 			if (hasSlotTiming) {
 				llmMs += inYearLlm;
@@ -168,7 +173,12 @@ function summarizeWrappedYear(projects, year) {
 		}
 	}
 
-	var cacheHitPct = (uncached + cacheRead) > 0 ? Math.round((cacheRead / (uncached + cacheRead)) * 100) : null;
+	var input = uncached + cacheRead + cacheWrite;
+	var cacheHitPct = input > 0 ? Math.round(cacheRead / input * 100) : null;
+	var devMs = 0;
+	projectDurations((Array.isArray(options?.days) ? options.days : []).filter(function(day) {
+		return String(day?.date).startsWith(prefix);
+	}), hidden).forEach(function(ms) { devMs += ms; });
 	var topModels = Array.from(modelTokens.entries())
 		.sort(function(a, b) { return b[1] - a[1]; })
 		.slice(0, 3)
@@ -193,7 +203,8 @@ function summarizeWrappedYear(projects, year) {
 		llmHours: Math.round((llmMs / 3600000) * 10) / 10,
 		toolHours: Math.round((toolMs / 3600000) * 10) / 10,
 		topModels,
-		topProjects
+		topProjects,
+		hiddenCount
 	};
 }
 
@@ -215,6 +226,7 @@ function buildWrappedPrompt(summary, isEn) {
 			summary?.devHours > 0 ? "- Active dev time: " + summary.devHours + "h (LLM thinking: " + summary.llmHours + "h)" : null,
 			modelsText ? "- Top models: " + modelsText : null,
 			projectsText ? "- Top workspaces: " + projectsText : null,
+			summary?.hiddenCount > 0 ? "- " + summary.hiddenCount + " workspace(s) hidden in DSH Usage are not counted above. Use the totals above and do not name any workspace that is not listed here." : null,
 			"",
 			"Requirements:",
 			"1. Parse ~/.dsh/sessions (multi-frame zstd) and ~/.dsh/storages/workspace.json (project titles); use UTC+8 day boundaries; totalTokens = uncached + output + cacheRead + cacheWrite (reasoning is already inside output).",
@@ -235,6 +247,7 @@ function buildWrappedPrompt(summary, isEn) {
 		summary?.devHours > 0 ? "- 活跃开发时长：" + summary.devHours + " 小时（模型思考 " + summary.llmHours + " 小时）" : null,
 		modelsText ? "- 主力模型：" + modelsText : null,
 		projectsText ? "- 主力工作区：" + projectsText : null,
+		summary?.hiddenCount > 0 ? "- 另有 " + summary.hiddenCount + " 个工作区已在面板中隐藏，以上数字未计入。报告总量以本摘要为准，不要写出这里没有列出的工作区名" : null,
 		"",
 		"制作要求：",
 		"1. 口径严格对齐：读取 ~/.dsh/sessions（注意 .v4.jsonl.zstd 为多帧拼接 zstd，按帧解压并剔除 fork 继承前缀）及 ~/.dsh/storages/workspace.json 映射工作区名；按北京时间切日；totalTokens = uncached + output + cacheRead + cacheWrite（reasoningTokens 已含在 output 内不重复相加）。",
@@ -346,6 +359,12 @@ function writeComposerElement(el, text, doc, win) {
 	return false;
 }
 
+// An unsent draft in the composer. The prompt itself does not count as one.
+function hasOtherDraft(el, prompt) {
+	var text = String((typeof el.value === "string" ? el.value : el.textContent) || "").replace(/[\u200b\ufeff]/g, "").trim();
+	return text !== "" && text !== prompt.trim();
+}
+
 var toastTimer = null;
 function showWrappedToast(message, doc) {
 	var d = doc || (typeof document !== "undefined" ? document : null);
@@ -405,7 +424,9 @@ function launchWrappedInChat(options) {
 		var attemptFill = function() {
 			attempts++;
 			var el = findComposerElement(doc, win);
-			if (el && writeComposerElement(el, prompt, doc, win)) {
+			// The new session may still be opening, so a composer holding a draft is
+			// checked again; if the draft stays, the clipboard copy takes over.
+			if (el && !hasOtherDraft(el, prompt) && writeComposerElement(el, prompt, doc, win)) {
 				copyPromise.then(function(copied) {
 					showWrappedToast(String(t("wrapped.toastFilled")).replace("%d", String(year)), doc);
 					resolve({ filled: true, copied: Boolean(copied) });
@@ -417,7 +438,7 @@ function launchWrappedInChat(options) {
 				return;
 			}
 			copyPromise.then(function(copied) {
-				showWrappedToast(String(t("wrapped.toastCopied")).replace("%d", String(year)), doc);
+				showWrappedToast(String(t(copied ? "wrapped.toastCopied" : "wrapped.toastFailed")).replace("%d", String(year)), doc);
 				resolve({ filled: false, copied: Boolean(copied) });
 			});
 		};
