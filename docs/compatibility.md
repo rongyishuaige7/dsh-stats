@@ -287,6 +287,9 @@ With both releases verified:
   errors, 0 runtime exceptions, 0 failed requests. The budget, search, monthly
   trends, shortcuts, reload and Year in Review steps passed too.
 - `0.3.0-rc.5` ran alongside as a control, with the same results.
+- The packed 0.8.2 candidate then went through the same job on both releases
+  ([52115532583](https://github.com/rongyishuaige7/dsh-stats/actions/runs/52115532583)),
+  again with every step passed in both languages.
 - Scope: no provider account, and no desktop app on `0.4.0`.
 
 With this release verified:
