@@ -3,7 +3,15 @@
 Patch release, prepared 2026-12-27. It lets the plugin install on DSH `0.4.x`.
 The code is that of `0.8.1`; only the declared version ranges change.
 
-**Status: not published yet.**
+**Status: published 2026-12-27 as `v0.8.2` (tag on `0c1b4ec`) through npm
+trusted publishing, with SLSA v1 provenance; npm `latest` points at it.**
+
+The publish run succeeded on its first attempt. All 10 files in the tarball
+(shasum `aaf7284f`) match `0c1b4ec`, and it is the same tarball that passed the
+real Web runs. Its provenance is in the Sigstore transparency log at index
+`4596546972`.
+
+CI at `0c1b4ec` passed all 17 jobs before the tag was pushed.
 
 ## What changed
 
