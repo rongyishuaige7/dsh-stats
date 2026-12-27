@@ -159,42 +159,20 @@ function isVisibleElement(el, win) {
 	return true;
 }
 
-function scoreComposerCandidate(el) {
-	var score = 0;
-	var tag = (el.tagName || "").toUpperCase();
-	if (tag === "TEXTAREA") score += 40;
-	if (el.getAttribute?.("contenteditable") === "true") score += 30;
-	var attrText = [
-		el.getAttribute?.("data-testid"),
-		el.getAttribute?.("aria-label"),
-		el.getAttribute?.("placeholder"),
-		el.className
-	].filter(Boolean).join(" ").toLowerCase();
-	if (/composer|prompt|message|chat|input|对话|输入|提问|发送/.test(attrText)) score += 35;
-	if (typeof el.closest === "function" && el.closest("[class*='composer'], [data-testid*='composer'], form, main")) score += 20;
-	if (typeof el.getBoundingClientRect === "function") {
-		var r = el.getBoundingClientRect();
-		if (r && r.width >= 200) score += 15;
-		if (r && r.top > 120) score += 10;
-	}
-	return score;
-}
-
 function findComposerElement(doc, win) {
 	if (!doc || typeof doc.querySelectorAll !== "function") return null;
-	var nodes = Array.from(doc.querySelectorAll("textarea:not([disabled]):not([readonly]), [contenteditable='true']"));
-	var best = null;
-	var bestScore = -1;
-	for (var i = 0; i < nodes.length; i++) {
-		var el = nodes[i];
-		if (!isVisibleElement(el, win)) continue;
-		var s = scoreComposerCandidate(el);
-		if (s > bestScore) {
-			bestScore = s;
-			best = el;
-		}
+	var nodes = doc.querySelectorAll("textarea:not([disabled]):not([readonly]), [contenteditable='true']");
+	var marked = [], legacy = [];
+	for (var el of nodes) {
+		if (!isVisibleElement(el, win) || el.getAttribute?.("aria-disabled") === "true") continue;
+		// DSH's Lexical editor has a dedicated marker. Older clients used a
+		// composer class or test id. Avoid guessing from size or page position.
+		if (el.getAttribute?.("data-composer-input") != null) marked.push(el);
+		else if (/composer/i.test([el.className, el.getAttribute?.("data-testid")].join(" ")) ||
+			el.closest?.("[class*='composer'], [data-testid*='composer']")) legacy.push(el);
 	}
-	return best;
+	var candidates = marked.length ? marked : legacy;
+	return candidates.length === 1 ? candidates[0] : null;
 }
 
 // Editors differ in how they report line breaks, and DSH's drops them from
@@ -208,7 +186,7 @@ function composerText(el) {
 }
 
 function holdsPrompt(el, prompt) {
-	var start = squash(prompt).slice(0, 40);
+	var start = squash(prompt);
 	return start !== "" && composerText(el).startsWith(start);
 }
 
@@ -225,8 +203,12 @@ function pasteIntoEditor(el, text, win) {
 	}
 }
 
+function hasDraft(el) {
+	return !!composerText(el) || !!el.querySelector?.("[data-lexical-decorator], [contenteditable='false'], img, video, audio");
+}
+
 function writeComposerElement(el, text, doc, win) {
-	if (!el) return false;
+	if (!el || hasDraft(el)) return false;
 	var tag = (el.tagName || "").toUpperCase();
 	try {
 		if (tag === "TEXTAREA" || tag === "INPUT") {
@@ -251,7 +233,9 @@ function writeComposerElement(el, text, doc, win) {
 		}
 		if (el.getAttribute?.("contenteditable") === "true" || el.isContentEditable) {
 			if (typeof el.focus === "function") el.focus();
+			if (hasDraft(el)) return false;
 			var inserted = pasteIntoEditor(el, text, win);
+			if (!inserted && hasDraft(el)) return holdsPrompt(el, text);
 			if (!inserted && doc && typeof doc.getSelection === "function" && typeof doc.createRange === "function" && typeof doc.execCommand === "function") {
 				try {
 					var range = doc.createRange();
@@ -324,22 +308,30 @@ function launchWrappedInChat(options) {
 		: Promise.resolve(false);
 
 	try { if (typeof onClose === "function") onClose(); } catch {}
+	var switching = false;
+	var failed = false;
 	try {
-		if (workspaces && typeof workspaces.startSession === "function") workspaces.startSession();
-	} catch {}
+		var started = workspaces?.startSession?.();
+		if (started && typeof started.then === "function") {
+			switching = true;
+			Promise.resolve(started).then(function() { switching = false; }, function() { failed = true; });
+		}
+	} catch { failed = true; }
 
 	return new Promise(function(resolve) {
 		var attempts = 0;
 		var wrote = false;
 		var attemptFill = function() {
 			attempts++;
-			var el = findComposerElement(doc, win);
+			var el = failed || switching ? null : findComposerElement(doc, win);
 			var filled = false;
 			if (el && holdsPrompt(el, prompt)) {
 				// A rich editor shows the text a moment after the write. A prompt left
 				// from an earlier click counts once the new session had time to open.
 				filled = wrote || attempts >= maxAttempts;
-			} else if (el && !composerText(el)) {
+			} else if (el && !wrote && !hasDraft(el)) {
+				// An accepted paste can remain invisible for several frames.
+				// Poll for the complete prompt without dispatching a second paste.
 				wrote = true;
 				filled = writeComposerElement(el, prompt, doc, win);
 			}
@@ -353,7 +345,7 @@ function launchWrappedInChat(options) {
 				});
 				return;
 			}
-			if (attempts < maxAttempts) {
+			if (!failed && attempts < maxAttempts) {
 				setTimeout(attemptFill, retryDelayMs);
 				return;
 			}

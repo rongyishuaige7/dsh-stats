@@ -567,6 +567,47 @@ describe('launchWrappedInChat composer fill & fallback', () => {
 	}
 	const richPrompt = 'Generate my 2026 DSH Year in Review as a standalone HTML file:\n- Active days: 2\n- Sessions: 3';
 
+	test('only targets the DSH composer and never fills an unrelated settings field', () => {
+		const { doc, win, textarea } = makeFakeComposerDoc(true);
+		const other = { ...textarea, className: 'settings-input', closest: () => null,
+			getAttribute: () => null, getBoundingClientRect: () => ({ width: 700, height: 200, top: 300 }) };
+		const chat = { ...other, className: '', tagName: 'DIV',
+			getAttribute: k => k === 'data-composer-input' || k === 'contenteditable' ? 'true' : null };
+		doc.querySelectorAll = () => [other];
+		expect(findComposerElement(doc, win)).toBeNull();
+		doc.querySelectorAll = () => [other, textarea, chat];
+		expect(findComposerElement(doc, win)).toBe(chat);
+		doc.querySelectorAll = () => [chat, { ...chat }];
+		expect(findComposerElement(doc, win)).toBeNull();
+	});
+
+	test('an acknowledged paste is sent once even if the rich editor stays empty for several polls', async () => {
+		const { doc, win, editor, pastes } = richComposer();
+		editor.dispatchEvent = ev => {
+			pastes.push(ev.clipboardData.getData('text/plain'));
+			return false;
+		};
+		const result = await launchWrappedInChat({ prompt: richPrompt, doc, win, maxAttempts: 4, retryDelayMs: 1, copyText: async () => true });
+		expect(pastes).toEqual([richPrompt]);
+		expect(result).toEqual({ filled: false, copied: true });
+		clearWrappedToast(doc);
+	});
+
+	test('a partial match, non-text draft or failed session switch never counts as a successful fill', async () => {
+		for (const mode of ['prefix', 'chip', 'failed', 'rejected']) {
+			const { doc, win, editor, pastes } = richComposer(mode === 'prefix' ? richPrompt.slice(0, 65) : '');
+			if (mode === 'chip') editor.querySelector = () => ({});
+			const workspaces = { startSession() {
+				if (mode === 'failed') throw new Error('unavailable');
+				if (mode === 'rejected') return Promise.reject(new Error('unavailable'));
+			} };
+			const result = await launchWrappedInChat({ prompt: richPrompt, doc, win, workspaces, maxAttempts: 3, retryDelayMs: 3, copyText: async () => true });
+			expect(result, mode).toEqual({ filled: false, copied: true });
+			expect(pastes).toEqual([]);
+			clearWrappedToast(doc);
+		}
+	});
+
 	test('pastes into a rich editor once, keeps the line breaks and reports it as filled', async () => {
 		for (const copied of [true, false]) {
 			const { doc, win, editor, pastes, inserted } = richComposer();
