@@ -272,6 +272,31 @@ With both releases verified:
 - The CI contract matrix runs the two new releases on Node 24, as their
   `engines.node` requires.
 
+## December 27, 2026 real Web verification (Harness 0.4.0-rc.1)
+
+`0.4.0-rc.1` is the npm `next` tag. Plugin 0.8.1 is refused there by its
+`engines.dsh` (`<0.4.0-0`), as intended for a release that was not verified.
+
+- Module contracts: 9/9 on Node 22.22.0, with the same checks as `0.3.0-rc.5`.
+- Real Web, one-off GitHub Actions job
+  ([52114229822](https://github.com/rongyishuaige7/dsh-stats/actions/runs/52114229822)),
+  same environment and synthetic sessions as the runs below. The plugin was
+  packed from 0.8.1 with only the version ranges widened, so its `lib/` is that of
+  0.8.1. It installed without an exemption and **passed** in an English and a
+  Chinese browser: status `exact`, CNY 4.90, the same read paths, 0 console
+  errors, 0 runtime exceptions, 0 failed requests. The budget, search, monthly
+  trends, shortcuts, reload and Year in Review steps passed too.
+- `0.3.0-rc.5` ran alongside as a control, with the same results.
+- Scope: no provider account, and no desktop app on `0.4.0`.
+
+With this release verified:
+
+- `scripts/harness-versions.json` lists `0.4.0-rc.1`, and every DSH peer adds
+  `^0.4.0-rc.1`.
+- `engines.dsh` is `>=0.1.0-rc.6 <0.5.0-0`. It admits every `0.4.x` build,
+  including the `0.4.0-alpha` ones, which had no Web run, and refuses `0.5.0`
+  prereleases.
+
 ## December 27, 2026 real Web verification (Harness 0.3.0-rc.4 and 0.3.0-rc.5 + plugin 0.8.1)
 
 Same job, environment and synthetic sessions as the 0.8.0 run below, on the
