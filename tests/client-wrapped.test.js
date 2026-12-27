@@ -416,6 +416,8 @@ describe('summarizeWrappedYear & buildWrappedPrompt', () => {
 			expect(lines[1]).toContain('`npx -y @rongyi7/agent-report-2026@latest scan --year 2027 --tz Asia/Shanghai`');
 			expect(lines[2]).toContain('`npx --offline @rongyi7/agent-report-2026 collect --year 2027 --tz Asia/Shanghai [--auto-safe]');
 			expect(lines[3]).toContain('`npx --offline @rongyi7/agent-report-2026 render --insights-stdin`');
+			expect(lines[3]).toContain(isEn ? 'use `2027` for whole-year totals' : '全年累计写「2027 年度」');
+			expect(prompt).not.toContain('2026 年');
 			expect(prompt).toContain('npm_config_cache="$PWD/agent-report-2026-output/.npm-cache"');
 			expect(prompt).not.toMatch(/undefined|null|NaN|~\/\.dsh/);
 		}
