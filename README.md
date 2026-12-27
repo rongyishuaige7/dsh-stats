@@ -68,7 +68,7 @@ dsh plugin --profile web add -w @rongyi7/dsh-stats
 
 插件要求 Node.js 22.15 或更高；桌面端自带运行时，不需要另外安装 Node。
 
-npm 上的稳定版是 `0.8.0`（2026-12-27 发布），桌面端和 Web 都可以直接安装，下面的界面说明按这个版本写。`0.8.0` 新增月度预算、会话搜索与就地明细、按月趋势、按项目和渠道的占比、订阅额度提醒、快捷键和年末的年度报告入口；面板先显示上次的结果再更新，宿主重启后不再重读没有变化的日志。`engines.dsh` 仍是 `<0.4.0-0`，`0.4.0` 的预发布版不能加载。`0.8.0` 已在 DSH `0.3.0-rc.4` 和 npm `latest` 的 `0.3.0-rc.5` 上完成真实 Web 验证（2026-12-27）；更早的 DSH 版本这次只通过了模块契约，`0.3.0-alpha.1` 沿用之前的契约结果。插件要求 Node.js 22.15 或更高。详见 [0.8.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.8.0.md)。
+npm 上的稳定版是 `0.8.1`（2026-12-27 发布），桌面端和 Web 都可以直接安装，下面的界面说明按这个版本写。`0.8.0` 新增月度预算、会话搜索与就地明细、按月趋势、按项目和渠道的占比、订阅额度提醒、快捷键和年末的年度报告入口；面板先显示上次的结果再更新，宿主重启后不再重读没有变化的日志。`0.8.1` 把年度报告改为调用 agent-report-2026 生成，统计、脱敏和排版不再靠模型临时编写。`engines.dsh` 仍是 `<0.4.0-0`，`0.4.0` 的预发布版不能加载。`0.8.1` 已在 DSH `0.3.0-rc.4` 和 npm `latest` 的 `0.3.0-rc.5` 上完成真实 Web 验证（2026-12-27）；更早的 DSH 版本这次只通过了模块契约，`0.3.0-alpha.1` 沿用之前的契约结果。插件要求 Node.js 22.15 或更高。详见 [0.8.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.8.1.md)和 [0.8.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.8.0.md)。
 
 固定版本、本地 tarball、注册验证、升级卸载和 pnpm 排错，见[使用指南的安装部分](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md#1-安装)。
 
@@ -187,7 +187,7 @@ npm test
 - [使用指南](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md)（中文）· [Usage guide](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.en.md)（English）
 - [动态价格设计与维护](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/pricing-updates.md)
 - [兼容性矩阵](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/compatibility.md)
-- [0.8.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.8.0.md) · [0.7.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.1.md) · [0.7.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md) · [0.6.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.6.0.md) · [0.5.4 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.4.md) · [0.5.3 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md) · [0.5.2 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
+- [0.8.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.8.1.md) · [0.8.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.8.0.md) · [0.7.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.1.md) · [0.7.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md) · [0.6.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.6.0.md) · [0.5.4 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.4.md) · [0.5.3 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md) · [0.5.2 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
 
 ## 🙌 参与与许可
 

@@ -272,6 +272,24 @@ With both releases verified:
 - The CI contract matrix runs the two new releases on Node 24, as their
   `engines.node` requires.
 
+## December 27, 2026 real Web verification (Harness 0.3.0-rc.4 and 0.3.0-rc.5 + plugin 0.8.1)
+
+Same job, environment and synthetic sessions as the 0.8.0 run below, on the
+branch `verify-dsh-0.8.1`
+([52100994732](https://github.com/rongyishuaige7/dsh-stats/actions/runs/52100994732)),
+with the packed 0.8.1 candidate. All steps **passed** in an English and a
+Chinese browser on both releases, with the same amounts and read paths, 0
+console errors and 0 failed requests.
+
+- The Year in Review prompt reached the composer whole: the three steps match
+  the prompt the plugin builds character by character, spaces included, on
+  five lines, followed by the DSH figures. DSH shows
+  `@rongyi7/agent-report-2026` in blue like a file mention, which is styling
+  only.
+- With a draft in the composer, the draft stays and the prompt goes to the
+  clipboard.
+- Scope: no provider account, and the prompt was not sent to a model.
+
 ## December 27, 2026 real Web verification (Harness 0.3.0-rc.4 and 0.3.0-rc.5 + plugin 0.8.0)
 
 `0.3.0-rc.5` is the npm `latest` tag. The runs used the one-off GitHub Actions
