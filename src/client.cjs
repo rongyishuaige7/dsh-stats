@@ -430,7 +430,7 @@ function StatsPanel(props) {
 	var [balanceSyncing, setBalanceSyncing] = useState(false);
 	var [balanceRefreshRequest, setBalanceRefreshRequest] = useState({ tick: 0, force: false });
 	var [balanceProviders, setBalanceProviders] = useState(null);
-	var providersAskedRef = useRef(false);
+	var providersAnswerRef = useRef(null);
 	// Set when a top-up / manage link opens the provider console; the first balance
 	// read once the window has focus again skips the host cache.
 	var balanceLinkRef = useRef(false);
@@ -502,6 +502,22 @@ function StatsPanel(props) {
 		}, { rerun: Boolean(options && options.rerun) });
 	}, [aggregateRemote, remoteMountError, props.disableSnapshotCache, cacheScope]);
 
+	// Asked once per mount. The snapshot scope and the balance skeleton share the
+	// answer, also when the panel opens on the balance tab and both want it at
+	// once. A failed answer is dropped, so the next caller asks again.
+	var askProviders = useCallback(function() {
+		if (providersAnswerRef.current) return providersAnswerRef.current;
+		var answer = Promise.resolve().then(function() { return providersRemote(); }).then(function(result) {
+			if (result && Array.isArray(result.providers)) setBalanceProviders(result.providers);
+			return result;
+		}).catch(function() {
+			if (providersAnswerRef.current === answer) providersAnswerRef.current = null;
+			return null;
+		});
+		providersAnswerRef.current = answer;
+		return answer;
+	}, [providersRemote]);
+
 	// Hydrate the last known host snapshot from IndexedDB only after confirming
 	// a trusted hostScope (via explicit cacheScope or the fast host providers
 	// handshake) so snapshots never bleed across DSH environments.
@@ -514,15 +530,11 @@ function StatsPanel(props) {
 			: resolvedHostScopeRef.current
 				? Promise.resolve(resolvedHostScopeRef.current)
 				: typeof providersRemote === "function"
-					? Promise.resolve().then(function() { return providersRemote(); }).then(function(res) {
-						if (res && Array.isArray(res.providers)) {
-							providersAskedRef.current = true;
-							setBalanceProviders(res.providers);
-						}
+					? askProviders().then(function(res) {
 						var scope = typeof res?.hostScope === "string" && res.hostScope ? res.hostScope : null;
 						if (scope) resolvedHostScopeRef.current = scope;
 						return scope;
-					}).catch(function() { return null; })
+					})
 					: Promise.resolve(null);
 		resolveScope.then(function(trustedScope) {
 			if ((isCancelled && isCancelled()) || !trustedScope || liveAggregateResolvedRef.current || liveAggregateFailedRef.current || remoteDataRef.current) {
@@ -544,7 +556,7 @@ function StatsPanel(props) {
 		}).catch(function() {
 			snapshotHydratingRef.current = false;
 		});
-	}, [aggregateRemote, providersRemote, props.disableSnapshotCache, cacheScope]);
+	}, [aggregateRemote, providersRemote, askProviders, props.disableSnapshotCache, cacheScope]);
 
 	useEffect(() => {
 		if (!open || !open.open || !aggregateRemote || props.disableSnapshotCache === true) return;
@@ -676,15 +688,11 @@ function StatsPanel(props) {
 		return () => window.removeEventListener("focus", onFocus);
 	}, [balanceActive]);
 
-	// The first-load skeleton asks the host for its configured providers once per
-	// mount. It is decoration only: account data stays authoritative.
+	// The first-load skeleton names the host's configured providers. It is
+	// decoration only: account data stays authoritative.
 	useEffect(function() {
-		if (!balanceActive || !providersRemote || balanceData || providersAskedRef.current) return;
-		providersAskedRef.current = true;
-		providersRemote().then(function(result) {
-			if (result && Array.isArray(result.providers)) setBalanceProviders(result.providers);
-		}).catch(function() {});
-	}, [balanceActive, providersRemote, balanceData]);
+		if (balanceActive && providersRemote && !balanceData) askProviders();
+	}, [balanceActive, providersRemote, balanceData, askProviders]);
 
 	// Host data does not depend on browser session snapshots; keep it stable across session events.
 	var remoteView = useMemo(() => {

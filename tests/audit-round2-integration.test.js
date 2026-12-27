@@ -942,3 +942,54 @@ describe('Startup pre-warm (host late-mount + client closed-panel preload)', () 
 		}
 	});
 });
+
+describe('stats/providers is asked once per panel mount', () => {
+	const originalStorage = globalThis.localStorage;
+	afterEach(() => {
+		if (originalStorage === undefined) delete globalThis.localStorage;
+		else globalThis.localStorage = originalStorage;
+	});
+	const listed = [{ id: 'openrouter', displayName: 'OpenRouter', providerFamily: 'openrouter', accountMode: 'balance', adapter: 'openrouter', configured: true, status: 'pending', fetchedAt: null }];
+
+	function mountOnTab(tab, providers) {
+		const saved = new Map([['dsh-stats.tab', JSON.stringify(tab)]]);
+		globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => { saved.set(k, String(v)); }, removeItem: (k) => { saved.delete(k); } };
+		const openStore = createOpenStore();
+		openStore.open();
+		return mountComponent(StatsPanel, {
+			useStatsOpen: () => React.useSyncExternalStore(openStore.subscribe, openStore.getSnapshot),
+			useSessions: () => ({}),
+			useWorkspaces: () => [],
+			onClose: () => openStore.close(),
+			aggregate: () => new Promise(() => {}),
+			balance: () => new Promise(() => {}),
+			providers,
+			t: (k) => zh[k] || k,
+		});
+	}
+	const balanceProviders = (panel) => findInTree(panel.tree(), (n) => n.type === clientMod.__test.BalanceView)?.props.providers;
+
+	test('opening straight on the balance tab shares one answer between the snapshot scope and the skeleton', async () => {
+		const providers = vi.fn(async () => ({ generatedAt: 1, providers: listed }));
+		const panel = mountOnTab('balance', providers);
+		try {
+			await panel.flush();
+			expect(providers).toHaveBeenCalledTimes(1);
+			expect(balanceProviders(panel)).toEqual(listed);
+		} finally { panel.unmount(); }
+	});
+
+	test('a failed first answer does not stop the balance tab from asking again', async () => {
+		const providers = vi.fn(async () => ({ generatedAt: 1, providers: listed }));
+		providers.mockRejectedValueOnce(new Error('offline'));
+		const panel = mountOnTab('overview', providers);
+		try {
+			await panel.flush();
+			expect(providers).toHaveBeenCalledTimes(1);
+			findInTree(panel.tree(), (n) => n.props?.id === 'dss-tab-balance').props.onClick();
+			await panel.flush();
+			expect(providers).toHaveBeenCalledTimes(2);
+			expect(balanceProviders(panel)).toEqual(listed);
+		} finally { panel.unmount(); }
+	});
+});
