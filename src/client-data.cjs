@@ -124,7 +124,25 @@ function applyWindow(projects, startMs, endMs) {
 			} else if (!fallbackUsageInWindow) {
 				clippedModelUsage = [];
 			}
-			var clippedSession = { ...s, slots: activity, slotStats: ss, slotUsage: su, modelUsage: clippedModelUsage, stats: newStats, durMs: newStats.llmMs + newStats.toolMs };
+			var clippedCalls = hasUsageData
+				? su.reduce(function(sum, usage) { return sum + (Number.isSafeInteger(usage.calls) && usage.calls > 0 ? usage.calls : 1); }, 0)
+				: fallbackUsageInWindow ? (s.calls || 0) : 0;
+			var windowLastAt = null;
+			var considerTime = function(ts) {
+				if (Number.isFinite(ts) && ts >= startMs && ts < endMs && (windowLastAt === null || ts > windowLastAt)) windowLastAt = ts;
+			};
+			if (Number.isFinite(s.updatedAt) && s.updatedAt >= startMs && s.updatedAt < endMs) considerTime(s.updatedAt);
+			su.forEach(function(usage) {
+				if (Number.isFinite(usage.time) && usage.time >= startMs && usage.time < endMs) considerTime(usage.time);
+				else if (Number.isFinite(usage.slot)) considerTime(Math.min(endMs - 1, (usage.slot + 1) * 1800000 - 1));
+			});
+			activity.forEach(function(slot) {
+				if (Number.isFinite(slot.slot)) considerTime(Math.min(endMs - 1, (slot.slot + 1) * 1800000 - 1));
+			});
+			ss.forEach(function(slot) {
+				if (Number.isFinite(slot.slot)) considerTime(Math.min(endMs - 1, (slot.slot + 1) * 1800000 - 1));
+			});
+			var clippedSession = { ...s, calls: clippedCalls, updatedAt: windowLastAt != null ? windowLastAt : s.updatedAt, slots: activity, slotStats: ss, slotUsage: su, modelUsage: clippedModelUsage, stats: newStats, durMs: newStats.llmMs + newStats.toolMs };
 			// 宿主逐槽费用必须和当前窗口使用同一批 usage；粗粒度费用
 			// 只归到会话时间戳所在的窗口，不能在每个活动日重复出现。
 			clippedSession.cost = hasUsageData
@@ -133,7 +151,11 @@ function applyWindow(projects, startMs, endMs) {
 			return clippedSession;
 		});
 		var clippedProject = { ...p, sessions: clipped, sessionCount: clipped.length, subagentCount: clipped.filter((s) => s.subagent).length,
-			lastActiveAt: clipped.reduce(function(max, s) { return Math.max(max || 0, s.updatedAt || 0); }, 0) || null,
+			lastActiveAt: clipped.reduce(function(max, s) {
+				var ts = s.updatedAt;
+				if (!Number.isFinite(ts) || ts < startMs || ts >= endMs) return max;
+				return Math.max(max || 0, ts);
+			}, 0) || null,
 			stats: sumSessionStats(clipped) };
 		clippedProject.cost = projectCostSummary(clippedProject);
 		return clippedProject;

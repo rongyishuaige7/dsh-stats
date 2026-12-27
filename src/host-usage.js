@@ -12,17 +12,21 @@ function addRaw(a, b) {
 }
 
 // 把活跃区间按 30 分钟绝对槽切分累计
-function slotDurations(times) {
+function slotDurationsFromIntervals(intervals) {
 	const slotMs = new Map();
-	for (const [s, e] of activityIntervals(times)) {
+	for (const [s, e] of Array.isArray(intervals) ? intervals : []) {
+		if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) continue;
 		const startSlot = Math.floor(s / SLOT_MS);
-		const endSlot = Math.floor(e / SLOT_MS);
+		const endSlot = Math.floor((e - 1) / SLOT_MS);
 		for (let k = startSlot; k <= endSlot; k++) {
 			const overlap = Math.min(e, (k + 1) * SLOT_MS) - Math.max(s, k * SLOT_MS);
 			if (overlap > 0) slotMs.set(k, (slotMs.get(k) || 0) + overlap);
 		}
 	}
 	return [...slotMs.entries()].map(([slot, ms]) => ({ slot, ms }));
+}
+function slotDurations(times) {
+	return slotDurationsFromIntervals(activityIntervals(times));
 }
 
 // 按规则目录与自定义覆盖规则动态收集全部长上下文阈值，合并同一 30 分钟槽的
@@ -114,6 +118,11 @@ function mergePricedSlotUsages(rows, engine = pricing) {
 		existing.cacheRead += row.cacheRead || 0;
 		existing.cacheWrite += row.cacheWrite || 0;
 		existing.reasoning += row.reasoning || 0;
+		if (Number.isSafeInteger(row.calls) && row.calls > 0) {
+			existing.calls = (Number.isSafeInteger(existing.calls) && existing.calls > 0 ? existing.calls : 1) + row.calls;
+		} else if (Number.isSafeInteger(existing.calls) && existing.calls > 0) {
+			existing.calls += 1;
+		}
 		if (Number.isFinite(row.contextTokens) && row.contextTokens > existing.contextTokens) existing.contextTokens = row.contextTokens;
 		existing.contextOver512k = existing.contextOver512k || row.contextOver512k;
 		if (Number.isFinite(row.time) && !(existing.time >= row.time)) existing.time = row.time;
@@ -150,12 +159,14 @@ function rawSlotUsages(usages, engine = pricing) {
 			contextTokens,
 			contextOver512k,
 			slot: k,
+			calls: 0,
 			uncached: 0,
 			output: 0,
 			cacheRead: 0,
 			cacheWrite: 0,
 			reasoning: 0
 		};
+		cur.calls += Number.isSafeInteger(u.count) && u.count > 0 ? u.count : 1;
 		cur.uncached += u.uncached; cur.output += u.output; cur.cacheRead += u.cacheRead; cur.cacheWrite += u.cacheWrite;
 		cur.reasoning += u.reasoning;
 		if (u.pricingIncomplete) cur.pricingIncomplete = true;
@@ -200,6 +211,7 @@ function slotUsages(usages, engine = pricing, options = null) {
 				contextTokens,
 				contextOver512k,
 				slot: k,
+				calls: 0,
 				uncached: 0,
 				output: 0,
 				cacheRead: 0,
@@ -209,6 +221,7 @@ function slotUsages(usages, engine = pricing, options = null) {
 			};
 			buckets.set(key, cur);
 		}
+		cur.calls += Number.isSafeInteger(u.count) && u.count > 0 ? u.count : 1;
 		cur.uncached += u.uncached;
 		cur.output += u.output;
 		cur.cacheRead += u.cacheRead;
@@ -229,6 +242,7 @@ function slotUsages(usages, engine = pricing, options = null) {
 			contextTokens: b.contextTokens,
 			contextOver512k: b.contextOver512k,
 			slot: b.slot,
+			calls: b.calls,
 			uncached: b.uncached,
 			output: b.output,
 			cacheRead: b.cacheRead,
@@ -302,4 +316,4 @@ function projectionSlotUsage(info, usage, updatedAt, engine = pricing) {
 	return pricedUsage(row, true, engine);
 }
 
-export { addRaw, emptyRaw, mergePricedSlotUsages, modelUsages, projectionSlotUsage, rawSlotUsages, repriceSnapshot, slotDurations, slotUsages };
+export { addRaw, emptyRaw, mergePricedSlotUsages, modelUsages, projectionSlotUsage, rawSlotUsages, repriceSnapshot, slotDurations, slotDurationsFromIntervals, slotUsages };

@@ -69,7 +69,7 @@ function validCachedAggregate(record, now, expectedHostScope) {
 	var savedAt = record.savedAt;
 	if (!Number.isFinite(savedAt) || now - savedAt > MAX_AGE_MS || savedAt - now > 60 * 60 * 1000) return null;
 	if (!validAggregateShape(record.data)) return null;
-	if (expectedHostScope && record.data.meta.hostScope && record.data.meta.hostScope !== expectedHostScope) return null;
+	if (expectedHostScope && record.data.meta.hostScope !== expectedHostScope) return null;
 	return record.data;
 }
 

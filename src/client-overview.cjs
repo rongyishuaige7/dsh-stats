@@ -120,7 +120,10 @@ function BudgetForm({ budget, onChange, close, t }) {
 		mountedRef.current = true;
 		return function() { mountedRef.current = false; };
 	}, []);
+	var savingRef = react.useRef(false);
+	savingRef.current = saving;
 	useEffect(function() {
+		if (savingRef.current) return;
 		setValue(budget ? String(budget.amount) : "");
 		setError(null);
 	}, [budget ? budget.amount : null]);

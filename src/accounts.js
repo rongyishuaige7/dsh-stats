@@ -300,6 +300,8 @@ async function configuredProviders(ctx) {
 	return [...unique.values()];
 }
 
+const hostMatchedSpecs = new WeakSet();
+
 function accountSpec(provider, { matchHost = true } = {}) {
 	const id = String(provider.id || "unknown").toLowerCase();
 	let family = providerFamilyOf(id);
@@ -309,7 +311,7 @@ function accountSpec(provider, { matchHost = true } = {}) {
 	const configuredBaseURL = firstNonEmpty(provider.baseURL, provider.baseUrl, provider.base_url);
 	const configuredApiKeyRef = firstNonEmpty(provider.apiKeyRef, provider.apiKeyEnv, provider.api_key_ref, provider.api_key_env);
 	const configuredAccountApiKeyRef = firstNonEmpty(provider.accountApiKeyRef, provider.accountApiKeyEnv, provider.account_api_key_ref, provider.account_api_key_env);
-	let adapter = null, mode = "unsupported", defaults = null;
+	let adapter = null, mode = "unsupported", defaults = null, matchedByHost = false;
 	const usageTemplate = objectRecord(provider.accountUsage);
 	if (usageTemplate?.request && typeof usageTemplate.request === "object") {
 		adapter = "generic-usage";
@@ -337,6 +339,7 @@ function accountSpec(provider, { matchHost = true } = {}) {
 		adapter = wallet?.adapter || "generic-usage";
 		mode = "balance";
 		if (wallet) {
+			matchedByHost = true;
 			family = wallet.family;
 			defaults = DEFAULTS[family];
 		}
@@ -347,7 +350,7 @@ function accountSpec(provider, { matchHost = true } = {}) {
 	const apiKeyRef = adapter === "openrouter-balance"
 		? configuredAccountApiKeyRef || DEFAULTS.openrouter.apiKeyRef
 		: templateKeyRef || configuredAccountApiKeyRef || configuredApiKeyRef || defaults?.apiKeyRef || null;
-	return {
+	const result = {
 		id: provider.id,
 		displayName: displayName(provider.id, provider.displayName),
 		providerFamily: family,
@@ -361,22 +364,17 @@ function accountSpec(provider, { matchHost = true } = {}) {
 			? (usageTemplate?.request ? usageTemplate : defaultUsageTemplateFor(configuredBaseURL))
 			: usageTemplate
 	};
+	if (matchedByHost) hostMatchedSpecs.add(result);
+	return result;
 }
 
 /**
- * Specs for all configured providers. A route recognised by its host is skipped
- * when an earlier one already reads the same key, so no wallet counts twice.
+ * Specs for all configured providers. Official-host wallet deduplication happens
+ * after credential resolution so routes sharing the same secret key under
+ * different env var names collapse into one wallet with merged spend routes.
  */
 function providerSpecs(providers) {
-	const walletKey = (spec) => `${spec.adapter}\n${spec.apiKeyRef}`;
-	const byId = providers.map((provider) => accountSpec(provider, { matchHost: false }));
-	const read = new Set(byId.map(walletKey));
-	return byId.map((spec, index) => {
-		const matched = accountSpec(providers[index]);
-		if (matched.adapter === spec.adapter || read.has(walletKey(matched))) return spec;
-		read.add(walletKey(matched));
-		return matched;
-	});
+	return providers.map((provider) => accountSpec(provider));
 }
 
 function allowedUrl(baseURL, path, allowedHosts) {
@@ -929,39 +927,130 @@ async function refreshOne(state, spec, credentials, deps, signature = JSON.strin
 	return promise;
 }
 
+const accountEventBound = new WeakMap();
+function bindAccountInvalidation(owner, ctx, state) {
+	if (!ctx || typeof ctx !== "object") return;
+	let bound = accountEventBound.get(owner);
+	if (!bound) {
+		bound = new WeakSet();
+		accountEventBound.set(owner, bound);
+	}
+	if (bound.has(ctx)) return;
+	bound.add(ctx);
+	try {
+		if (typeof ctx.on !== "function") return;
+		const clear = () => { state.cache.delete(DEEPSEEK_ACCOUNT_ID); };
+		const offSignedOut = ctx.on("deepseek-account/signed-out", clear);
+		const offExpired = ctx.on("deepseek-account/session-expired", clear);
+		if (typeof ctx.effect === "function") {
+			ctx.effect(() => () => {
+				if (typeof offSignedOut === "function") offSignedOut();
+				if (typeof offExpired === "function") offExpired();
+			}, "dsh-stats: deepseek-account invalidation");
+		}
+	} catch {
+		// Minimal/proxy contexts without event emitters simply rely on per-read identity checks.
+	}
+}
+
+async function resolveSpecEntries(specs, credentials, deepseekIdentity) {
+	const raw = await Promise.all(specs.map(async (spec) => {
+		let identityTag = null;
+		let resolvedKey = null;
+		let resolvedKeyError = false;
+		let hasResolvedKey = false;
+		if (spec.adapter === DEEPSEEK_ACCOUNT_ADAPTER) {
+			identityTag = deepseekIdentity;
+		} else if (spec.adapter && spec.mode !== "unsupported" && spec.apiKeyRef) {
+			hasResolvedKey = true;
+			try {
+				resolvedKey = await resolveCredential(credentials, spec.apiKeyRef);
+				identityTag = secretFingerprint(resolvedKey);
+			} catch {
+				resolvedKeyError = true;
+				identityTag = "err";
+			}
+		}
+		return {
+			spec,
+			identityTag,
+			resolvedKey,
+			resolvedKeyError,
+			hasResolvedKey,
+			matchedByHost: hostMatchedSpecs.has(spec),
+			walletRoutes: [spec.id]
+		};
+	}));
+
+	// Deduplicate official-host custom routes that resolve to the same wallet
+	// secret (even under different env var names) into the first route reading
+	// that wallet, and collect all sharing route IDs so runway merges their spend.
+	const walletKeyOf = (entry) => {
+		if (entry.spec.adapter !== "deepseek-balance" && entry.spec.adapter !== "moonshot-balance") return null;
+		if (entry.resolvedKey) return `${entry.spec.adapter}\nkey:${secretFingerprint(entry.resolvedKey)}`;
+		if (entry.spec.apiKeyRef) return `${entry.spec.adapter}\nref:${entry.spec.apiKeyRef}`;
+		return null;
+	};
+	const primaryByWallet = new Map();
+	for (const entry of raw) {
+		if (entry.matchedByHost) continue;
+		const key = walletKeyOf(entry);
+		if (key && !primaryByWallet.has(key)) primaryByWallet.set(key, entry);
+	}
+	const deduped = [];
+	for (const entry of raw) {
+		if (!entry.matchedByHost) {
+			deduped.push(entry);
+			continue;
+		}
+		const key = walletKeyOf(entry);
+		const existing = key ? primaryByWallet.get(key) : null;
+		if (existing) {
+			if (!existing.walletRoutes.includes(entry.spec.id)) existing.walletRoutes.push(entry.spec.id);
+			continue;
+		}
+		if (key) primaryByWallet.set(key, entry);
+		deduped.push(entry);
+	}
+	return deduped;
+}
+
 async function collectAccounts(owner, ctx, options = {}) {
 	const deps = options.deps || {};
 	const now = (deps.now || Date.now)();
 	const state = registryState(owner);
+	bindAccountInvalidation(owner, ctx, state);
 	const credentials = credentialsFrom(ctx);
 	const { specs, service, deepseekIdentity } = await accountSpecs(ctx, credentials);
 	// A later sign-in may be a different account: never reuse the last one's balance.
 	if (!service) state.cache.delete(DEEPSEEK_ACCOUNT_ID);
 	const baseDeps = service ? { ...deps, deepseekAccount: service } : deps;
-	const accounts = await Promise.all(specs.map(async (spec) => {
-		let identityTag = null;
-		let queryDeps = baseDeps;
-		if (spec.adapter === DEEPSEEK_ACCOUNT_ADAPTER) {
-			identityTag = deepseekIdentity;
-		} else if (spec.adapter && spec.mode !== "unsupported" && spec.apiKeyRef) {
-			let resolvedKey = null;
-			let resolvedKeyError = false;
-			try {
-				resolvedKey = await resolveCredential(credentials, spec.apiKeyRef);
-			} catch {
-				resolvedKeyError = true;
-			}
-			identityTag = resolvedKeyError ? "err" : secretFingerprint(resolvedKey);
-			queryDeps = { ...baseDeps, resolvedKey, resolvedKeyError };
-		}
-		const signature = identityTag === null ? JSON.stringify(spec) : JSON.stringify([spec, identityTag]);
+	const entries = await resolveSpecEntries(specs, credentials, deepseekIdentity);
+	const accounts = await Promise.all(entries.map(async (entry) => {
+		const { spec, identityTag, resolvedKey, resolvedKeyError, hasResolvedKey, walletRoutes } = entry;
+		const queryDeps = hasResolvedKey ? { ...baseDeps, resolvedKey, resolvedKeyError } : baseDeps;
+		const routesTag = walletRoutes.length > 1 ? walletRoutes : null;
+		const signature = identityTag === null && !routesTag
+			? JSON.stringify(spec)
+			: JSON.stringify([spec, identityTag, routesTag]);
 		const hit = state.cache.get(spec.id);
 		const age = now - (hit?.account?.fetchedAt || 0);
 		const settled = hit?.account?.status === "ok" || hit?.account?.status === "unsupported";
 		const successTtl = deps.cacheMs ?? CACHE_MS;
 		const ttl = settled ? successTtl : Math.min(successTtl, deps.errorCacheMs ?? ERROR_CACHE_MS);
-		if (!options.force && hit?.signature === signature && age >= 0 && age < ttl) return hit.account;
-		return refreshOne(state, spec, credentials, queryDeps, signature);
+		let account;
+		if (!options.force && hit?.signature === signature && age >= 0 && age < ttl) {
+			account = hit.account;
+		} else {
+			account = await refreshOne(state, spec, credentials, queryDeps, signature);
+		}
+		if (routesTag && account && !account.walletRoutes) {
+			account = { ...account, walletRoutes: [...walletRoutes] };
+			if (state.cache.get(spec.id)?.signature === signature) {
+				state.cache.set(spec.id, { signature, account });
+			}
+		}
+		return account;
 	}));
 	const warnings = accounts.filter((account) => account.status !== "ok" && account.status !== "unsupported" && account.status !== "not-configured").map((account) => ({
 		providerId: account.id,
@@ -974,26 +1063,19 @@ async function collectAccounts(owner, ctx, options = {}) {
 async function providerViews(owner, ctx) {
 	const now = Date.now();
 	const state = registryState(owner);
+	bindAccountInvalidation(owner, ctx, state);
 	const credentials = credentialsFrom(ctx);
 	const { specs, deepseekIdentity } = await accountSpecs(ctx, credentials);
-	const providers = await Promise.all(specs.map(async (spec) => {
-		let identityTag = null;
-		let keyPresent = null;
-		if (spec.adapter === DEEPSEEK_ACCOUNT_ADAPTER) {
-			identityTag = deepseekIdentity;
-		} else if (spec.adapter && spec.mode !== "unsupported" && spec.apiKeyRef) {
-			try {
-				const resolved = await resolveCredential(credentials, spec.apiKeyRef);
-				identityTag = secretFingerprint(resolved);
-				keyPresent = !!resolved;
-			} catch {
-				identityTag = "err";
-				keyPresent = false;
-			}
-		}
-		const signature = identityTag === null ? JSON.stringify(spec) : JSON.stringify([spec, identityTag]);
+	const entries = await resolveSpecEntries(specs, credentials, deepseekIdentity);
+	const providers = await Promise.all(entries.map(async (entry) => {
+		const { spec, identityTag, resolvedKey, hasResolvedKey, walletRoutes } = entry;
+		const routesTag = walletRoutes.length > 1 ? walletRoutes : null;
+		const signature = identityTag === null && !routesTag
+			? JSON.stringify(spec)
+			: JSON.stringify([spec, identityTag, routesTag]);
 		const hit = state.cache.get(spec.id);
 		const cached = hit?.signature === signature ? hit.account : null;
+		const keyPresent = hasResolvedKey ? !!resolvedKey : null;
 		// The sign-in is only listed while the account service holds it.
 		const configured = spec.adapter === DEEPSEEK_ACCOUNT_ADAPTER
 			|| spec.adapter !== null && (cached ? cached.status !== "not-configured" : (keyPresent !== null ? keyPresent : await hasCredential(credentials, spec.apiKeyRef)));

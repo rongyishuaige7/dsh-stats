@@ -1,13 +1,14 @@
 // Session logs: discovery, zstd decoding, projection state and derived session info.
+import { createHash } from "node:crypto";
 import { readdirSync, lstatSync, realpathSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import { setImmediate as yieldToHost } from "node:timers/promises";
 import pricing from "./pricing.cjs";
 import routeData from "./route-data.cjs";
-import { PROJECTION_ROW_VERSIONS, isSupportedProjectionDomainVersion, isSupportedRowVersion, SLOT_MS, accountTypeOf, firstString, identityKey, nonNegativeNumber, objectRecord, projectionRouteRows, rawIdentity } from "./host-util.js";
+import { GAP_MS, MIN_INTERVAL_MS, PROJECTION_ROW_VERSIONS, isSupportedProjectionDomainVersion, isSupportedRowVersion, SLOT_MS, accountTypeOf, firstString, identityKey, nonNegativeNumber, objectRecord, projectionRouteRows, rawIdentity } from "./host-util.js";
 import { LEGACY_LOG_LIMITS, LOG_BATCH_SIZE, logLimitError, readSessionRecords, readStable } from "./host-log.js";
-import { emptyRaw } from "./host-usage.js";
+import { emptyRaw, slotDurationsFromIntervals } from "./host-usage.js";
 
 // 定位会话 JSONL 文件（sessions/<encoded-workspace>/<id>/session.jsonl.zstd）
 let sessionsDirCache = { home: null, at: 0, dirs: [] };
@@ -281,8 +282,76 @@ function routeProjectionState(header = null, count) {
 		inheritedEventCount: inheritedCount(header, count),
 		current: { providerId: "unknown", model: null, accountType: "api", serviceTier: "standard" },
 		routeTree: {},
-		last: null
+		last: null,
+		slotStats: {},
+		intervals: [],
+		openStep: null,
+		pendingCalls: {},
+		lastTurn: null
 	};
+}
+
+function validateRouteSlotStat(row) {
+	if (!objectRecord(row) || !Number.isSafeInteger(row.slot) || row.slot < 0) throw new TypeError("invalid statsRoute slotStat");
+	for (const key of ["turns", "steps", "llmMs", "toolMs", "ttftMs", "ttftSteps", "decodeMs", "decodeTokens"]) {
+		if (!Number.isFinite(row[key]) || row[key] < 0) throw new TypeError("invalid statsRoute slotStat field");
+	}
+}
+
+function validateRouteInterval(pair) {
+	if (!Array.isArray(pair) || pair.length !== 2 || !Number.isFinite(pair[0]) || !Number.isFinite(pair[1]) || pair[0] < 0 || pair[1] < pair[0]) {
+		throw new TypeError("invalid statsRoute interval");
+	}
+}
+
+function appendActivityTimestamp(intervals, t) {
+	if (!Number.isFinite(t) || t < 0) return intervals;
+	const list = Array.isArray(intervals) ? intervals : [];
+	if (list.length === 0) return [[t, t]];
+	const last = list[list.length - 1];
+	if (t >= last[1]) {
+		if (t - last[1] <= GAP_MS) {
+			if (t === last[1]) return list;
+			const next = list.slice();
+			next[next.length - 1] = [last[0], t];
+			return next;
+		}
+		return [...list, [t, t]];
+	}
+	// Out-of-order timestamp fallback: insert and re-merge spans within GAP_MS.
+	const merged = [];
+	const combined = [...list, [t, t]].sort((a, b) => a[0] - b[0]);
+	for (const span of combined) {
+		const prev = merged[merged.length - 1];
+		if (prev && span[0] - prev[1] <= GAP_MS) prev[1] = Math.max(prev[1], span[1]);
+		else merged.push([span[0], span[1]]);
+	}
+	return merged;
+}
+
+function addRouteSlotStat(slotStats, time, field, value) {
+	if (!Number.isFinite(time) || time < 0 || !value) return slotStats;
+	const slot = Math.floor(time / SLOT_MS);
+	const key = String(slot);
+	const base = slotStats && typeof slotStats === "object" ? slotStats : {};
+	const cur = base[key] || { slot, turns: 0, steps: 0, llmMs: 0, toolMs: 0, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0 };
+	return { ...base, [key]: { ...cur, [field]: cur[field] + value } };
+}
+
+function addRouteSlotInterval(slotStats, field, start, end) {
+	if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return slotStats;
+	const first = Math.floor(start / SLOT_MS);
+	const last = Math.floor((end - 1) / SLOT_MS);
+	if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last - first > 4096) return slotStats;
+	let next = slotStats && typeof slotStats === "object" ? { ...slotStats } : {};
+	for (let slot = first; slot <= last; slot++) {
+		const overlap = Math.min(end, (slot + 1) * SLOT_MS) - Math.max(start, slot * SLOT_MS);
+		if (overlap <= 0) continue;
+		const key = String(slot);
+		const cur = next[key] || { slot, turns: 0, steps: 0, llmMs: 0, toolMs: 0, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0 };
+		next[key] = { ...cur, [field]: cur[field] + overlap };
+	}
+	return next;
 }
 
 const validatedRouteRows = new WeakSet();
@@ -313,6 +382,14 @@ function routeProjectionSchema(value) {
 	if (!record || !Array.isArray(record.routes)) throw new TypeError("invalid statsRoute projection");
 	validateRouteHeader(record);
 	for (const row of record.routes) validateRouteRow(row);
+	if (record.slotStats !== undefined) {
+		if (!Array.isArray(record.slotStats)) throw new TypeError("invalid statsRoute slotStats");
+		for (const row of record.slotStats) validateRouteSlotStat(row);
+	}
+	if (record.intervals !== undefined) {
+		if (!Array.isArray(record.intervals)) throw new TypeError("invalid statsRoute intervals");
+		for (const pair of record.intervals) validateRouteInterval(pair);
+	}
 	return value;
 }
 
@@ -331,6 +408,14 @@ function routeProjectionStateSchema(value) {
 		for (const field of ["uncached", "output", "cacheRead", "cacheWrite", "reasoning"]) {
 			if (!Number.isFinite(record.last[field]) || record.last[field] < 0) throw new TypeError("invalid statsRoute last sample");
 		}
+	}
+	if (record.slotStats !== undefined) {
+		if (!objectRecord(record.slotStats)) throw new TypeError("invalid statsRoute slotStats state");
+		for (const row of Object.values(record.slotStats)) validateRouteSlotStat(row);
+	}
+	if (record.intervals !== undefined) {
+		if (!Array.isArray(record.intervals)) throw new TypeError("invalid statsRoute intervals state");
+		for (const pair of record.intervals) validateRouteInterval(pair);
 	}
 	if (Object.isFrozen(value)) validatedRouteStates.add(value);
 	return value;
@@ -423,27 +508,129 @@ function routeProjectionApply(state, event) {
 			inheritedEventCount: Math.max(state.inheritedEventCount, inheritedCount(event)) };
 	}
 	if (Number.isSafeInteger(event.seq) && event.seq < state.inheritedEventCount) return state;
+
+	let slotStats = state.slotStats || {};
+	let intervals = Array.isArray(state.intervals) ? state.intervals : [];
+	let openStep = state.openStep || null;
+	let pendingCalls = state.pendingCalls || {};
+	let lastTurn = state.lastTurn ?? null;
+	let changed = false;
+
+	const t = event.time;
+	if (isPackedChunkType(event.type)) {
+		const data = event.data;
+		const members = event.type === "tool-call-chunks" ? data?.args : data?.texts;
+		const hasName = event.type === "tool-call-chunks" && data?.name !== undefined;
+		if (Array.isArray(members) && Number.isFinite(event.time0) && event.time0 >= 0) {
+			let ct = event.time0;
+			const matchesOpen = !!(openStep && openStep.turn === data.turn && openStep.step === data.step);
+			for (let idx = 0; idx < members.length; idx++) {
+				if (idx > 0 && Array.isArray(data.dt)) ct += nonNegativeNumber(data.dt[idx - 1]);
+				const evSeq = Number.isSafeInteger(event.seq0) ? event.seq0 + idx : null;
+				if (evSeq !== null && evSeq < state.inheritedEventCount) continue;
+				const nextIntervals = appendActivityTimestamp(intervals, ct);
+				if (nextIntervals !== intervals) { intervals = nextIntervals; changed = true; }
+				if (matchesOpen && openStep.firstTokenTime === null && (members[idx] !== "" || hasName)) {
+					openStep = { ...openStep, firstTokenTime: ct };
+					changed = true;
+				}
+			}
+		}
+		return changed ? { ...state, intervals, openStep } : state;
+	}
+
+	if (Number.isFinite(t) && t >= 0 && isActivityEvent(event)) {
+		const nextIntervals = appendActivityTimestamp(intervals, t);
+		if (nextIntervals !== intervals) { intervals = nextIntervals; changed = true; }
+	}
+
 	const key = Number.isSafeInteger(event.data?.turn) && Number.isSafeInteger(event.data?.step) ? event.data.turn + ":" + event.data.step : null;
-	if (event.type === "llm/retry-started") return key !== null && state.last?.key === key ? { ...state, last: null } : state;
-	let current = state.current;
+	if (event.type === "llm/retry-started") {
+		if (key !== null && state.last?.key === key) return { ...state, intervals, last: null };
+		return changed ? { ...state, intervals } : state;
+	}
 	if (event.type === "request/header") {
 		const header = event.data?.header;
 		const config = header?.config;
-		current = routeProjectionRoute({ ...config, provider: firstString(config?.provider, config?.providerId, config?.provider_id, header?.provider) }, current);
-		return { ...state, current };
+		const current = routeProjectionRoute({ ...config, provider: firstString(config?.provider, config?.providerId, config?.provider_id, header?.provider) }, state.current);
+		return { ...state, current, intervals };
 	}
+
 	const usage = routeProjectionUsage(event);
-	if (!usage || !Number.isFinite(event.time) || event.time < 0 || !Number.isSafeInteger(Math.floor(event.time / SLOT_MS))) return state;
+	if (event.type === "step/start") {
+		openStep = Number.isFinite(t) && t >= 0 ? { turn: event.data?.turn, step: event.data?.step, startTime: t, firstTokenTime: null } : null;
+		changed = true;
+	} else if (event.type === "assistant/chunk") {
+		if (openStep && openStep.turn === event.data?.turn && openStep.step === event.data?.step && openStep.firstTokenTime === null && Number.isFinite(t) && t >= 0 && isTokenDelta(event.data?.chunk)) {
+			openStep = { ...openStep, firstTokenTime: t };
+			changed = true;
+		}
+	} else if (event.type === "assistant/message" || event.type === "assistant/attempt") {
+		if (openStep && openStep.turn === event.data?.turn && openStep.step === event.data?.step && openStep.firstTokenTime === null) {
+			const ft = streamFirstTokenTime(event.data?.stream);
+			if (ft !== null) { openStep = { ...openStep, firstTokenTime: ft }; changed = true; }
+		}
+		if (event.type === "assistant/message" && openStep && openStep.turn === event.data?.turn && openStep.step === event.data?.step && Number.isFinite(t) && t >= 0) {
+			slotStats = addRouteSlotInterval(slotStats, "llmMs", openStep.startTime, t);
+			if (openStep.firstTokenTime !== null) {
+				const ttft = Math.max(0, openStep.firstTokenTime - openStep.startTime);
+				slotStats = addRouteSlotStat(slotStats, openStep.firstTokenTime, "ttftMs", ttft);
+				slotStats = addRouteSlotStat(slotStats, openStep.firstTokenTime, "ttftSteps", 1);
+				const out = Number.isFinite(usage?.outputTokens) && usage.outputTokens >= 0 ? usage.outputTokens : null;
+				if (out !== null) {
+					slotStats = addRouteSlotInterval(slotStats, "decodeMs", openStep.firstTokenTime, t);
+					slotStats = addRouteSlotStat(slotStats, t, "decodeTokens", out);
+				}
+			}
+			openStep = null;
+			changed = true;
+		}
+	} else if (event.type === "tool/call") {
+		const callId = event.data?.callId;
+		if (typeof callId === "string" && Number.isFinite(t) && t >= 0) {
+			pendingCalls = { ...pendingCalls, [callId]: t };
+			changed = true;
+		}
+	} else if (event.type === "tool/result") {
+		const callId = event.data?.message?.source?.callId;
+		if (typeof callId === "string" && Object.prototype.hasOwnProperty.call(pendingCalls, callId) && Number.isFinite(t) && t >= 0) {
+			const start = pendingCalls[callId];
+			slotStats = addRouteSlotInterval(slotStats, "toolMs", start, t);
+			const nextCalls = { ...pendingCalls };
+			delete nextCalls[callId];
+			pendingCalls = nextCalls;
+			changed = true;
+		}
+	} else if (event.type === "step/end") {
+		if (Number.isFinite(t) && t >= 0) {
+			slotStats = addRouteSlotStat(slotStats, t, "steps", 1);
+			if (lastTurn !== event.data?.turn) {
+				slotStats = addRouteSlotStat(slotStats, t, "turns", 1);
+				lastTurn = event.data?.turn ?? null;
+			}
+		}
+		openStep = null;
+		changed = true;
+	} else if (event.type === "turn/end") {
+		if (Object.keys(pendingCalls).length > 0) {
+			pendingCalls = {};
+			changed = true;
+		}
+	}
+
+	if (!usage || !Number.isFinite(t) || t < 0 || !Number.isSafeInteger(Math.floor(t / SLOT_MS))) {
+		return changed ? { ...state, slotStats, intervals, openStep, pendingCalls, lastTurn } : state;
+	}
 	const source = event.data?.message?.source;
-	const route = routeProjectionRoute(source, current);
+	const route = routeProjectionRoute(source, state.current);
 	const sample = {
 		uncached: nonNegativeNumber(usage.inputTokens), output: nonNegativeNumber(usage.outputTokens),
 		cacheRead: nonNegativeNumber(usage.cacheReadTokens), cacheWrite: nonNegativeNumber(usage.cacheWriteTokens),
 		reasoning: nonNegativeNumber(usage.reasoningTokens)
 	};
 	const contextTokens = sample.uncached + sample.cacheRead + sample.cacheWrite;
-	const slot = Math.floor(event.time / SLOT_MS);
-	const routeKey = JSON.stringify([route.providerId, route.model, route.accountType, route.serviceTier, slot, contextTokens, event.time]);
+	const slot = Math.floor(t / SLOT_MS);
+	const routeKey = JSON.stringify([route.providerId, route.model, route.accountType, route.serviceTier, slot, contextTokens, t]);
 	const previous = key !== null && state.last?.key === key ? state.last : null;
 	let routeTree = state.routeTree;
 	if (previous) routeTree = routeData.updateRoute(routeTree, previous.routeKey, (row) => {
@@ -453,12 +640,12 @@ function routeProjectionApply(state, event) {
 		return next;
 	});
 	routeTree = routeData.updateRoute(routeTree, routeKey, (row) => {
-		const next = row ? { ...row, count: row.count + 1, time: Math.max(row.time, event.time) }
-			: { ...route, slot, time: event.time, contextTokens, count: 1, uncached: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 };
+		const next = row ? { ...row, count: row.count + 1, time: Math.max(row.time, t) }
+			: { ...route, slot, time: t, contextTokens, count: 1, uncached: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 };
 		for (const field of ["uncached", "output", "cacheRead", "cacheWrite", "reasoning"]) next[field] += sample[field];
 		return next;
 	});
-	return { ...state, current: route, routeTree, last: key === null ? null : { key, routeKey, ...sample } };
+	return { ...state, current: route, routeTree, last: key === null ? null : { key, routeKey, ...sample }, slotStats, intervals, openStep, pendingCalls, lastTurn };
 }
 
 const routeViews = new WeakMap();
@@ -471,13 +658,22 @@ function routeProjectionView(state) {
 	}
 	const { routes } = cached;
 	const primary = cached.primary || state.current;
+	const hasTiming = objectRecord(state.slotStats) !== null || Array.isArray(state.intervals);
+	const slotStats = hasTiming
+		? Object.freeze(Object.values(state.slotStats || {}).map((row) => Object.freeze({ ...row })).sort((a, b) => a.slot - b.slot))
+		: undefined;
+	const intervals = hasTiming
+		? Object.freeze((Array.isArray(state.intervals) ? state.intervals : []).map(([a, b]) => Object.freeze([a, Math.max(b, a + MIN_INTERVAL_MS)])))
+		: undefined;
 	const view = {
 		origin: state.origin,
 		parentSession: state.parentSession,
 		seedLength: state.seedLength,
 		inheritedEventCount: state.inheritedEventCount,
 		current: Object.freeze({ providerId: primary.providerId, model: primary.model, accountType: primary.accountType, serviceTier: primary.serviceTier }),
-		routes
+		routes,
+		...(slotStats !== undefined ? { slotStats } : {}),
+		...(intervals !== undefined ? { intervals } : {})
 	};
 	routeProjectionSchema(view);
 	Object.freeze(view);
@@ -502,10 +698,11 @@ const STATS_PROJECTION_KEYS = Object.freeze([
 	...STATS_METADATA_PROJECTION_KEYS
 ]);
 const PROJECTION_CACHE_AS_OF_SEQ = Symbol.for("dsh-stats.projectionCacheAsOfSeq");
+const PROJECTION_CACHE_ZERO_CANDIDATE = Symbol.for("dsh-stats.projectionCacheZeroCandidate");
 
 const STATS_ROUTE_PROJECTION = Object.freeze({
 	key: "statsRoute",
-	stateVersion: 3,
+	stateVersion: 4,
 	schema: { parse: routeProjectionSchema },
 	stateSchema: { parse: routeProjectionStateSchema },
 	init: routeProjectionState,
@@ -958,7 +1155,9 @@ async function officialProjectionValues(ctx, source, entry, warnings, sessionId,
 							kept[key] = value;
 						}
 						if (cut?.asOfSeq !== undefined) Object.defineProperty(kept, PROJECTION_CACHE_AS_OF_SEQ, { value: cut.asOfSeq, enumerable: false });
-						Object.defineProperty(kept, PROJECTION_CACHE_WATERMARK, { value: cutSignatureFromCut(cut), enumerable: false });
+						const fastWatermark = projectionRecordWatermark(projectionCache, header);
+						Object.defineProperty(kept, PROJECTION_CACHE_WATERMARK, { value: fastWatermark ?? cutSignatureFromCut(cut), enumerable: false });
+						if (zeroUsageCandidate) Object.defineProperty(kept, PROJECTION_CACHE_ZERO_CANDIDATE, { value: true, enumerable: false });
 						return kept;
 					}
 				}
@@ -1053,42 +1252,73 @@ function spansMultipleBeijingDays(times) {
 
 const PROJECTION_CACHE_WATERMARK = Symbol.for("dsh-stats.projectionCacheWatermark");
 
-function cutSignatureFromCut(cut) {
-	if (!cut || typeof cut !== "object") return "none";
-	const values = objectRecord(cut.values);
-	const meta = objectRecord(cut.meta);
-	const usage = normalizeProjectionUsage(values?.tokenUsage);
-	const tokenSum = usage ? (usage.uncached + usage.output + usage.cacheRead + usage.cacheWrite) : -1;
-	const route = objectRecord(values?.statsRoute);
-	const routes = Array.isArray(route?.routes) ? route.routes : null;
-	const routeCount = routes ? routes.length : -1;
-	let routeTokens = -1;
-	if (routes) {
-		routeTokens = 0;
-		for (const r of routes) {
-			if (!r || typeof r !== "object") continue;
-			routeTokens += nonNegativeNumber(r.uncached) + nonNegativeNumber(r.output) + nonNegativeNumber(r.cacheRead) + nonNegativeNumber(r.cacheWrite);
-		}
+// True O(1) zero-decode watermark over DSH's in-memory sessionProjectionCache
+// checkpoint rows (reads only {ver, seq} per projection key without triggering
+// schema validation, view reconstruction or route traversal).
+function projectionRecordWatermark(projectionCache, header) {
+	if (typeof projectionCache?.recordFor !== "function") return null;
+	const h = objectRecord(header);
+	if (!h || typeof h.id !== "string" || !Number.isFinite(h.createdAt)) return null;
+	let record;
+	try {
+		record = projectionCache.recordFor(h.id, { createdAt: h.createdAt, ...(h.cwd !== undefined ? { cwd: h.cwd } : {}) });
+	} catch {
+		return null;
 	}
-	const stats = objectRecord(values?.sessionStats);
-	const statSteps = stats ? (nonNegativeNumber(stats.turns) + nonNegativeNumber(stats.steps) + nonNegativeNumber(stats.llmMs) + nonNegativeNumber(stats.toolMs)) : -1;
-	return [
-		cut.asOfSeq ?? "",
-		meta?.statsRoute?.seq ?? "",
-		meta?.statsRoute?.error ? 1 : 0,
-		meta?.tokenUsage?.seq ?? "",
-		meta?.sessionStats?.seq ?? "",
-		routeCount,
-		routeTokens,
-		tokenSum,
-		statSteps
-	].join(":");
+	if (!record || !objectRecord(record.rows)) return "R:none";
+	const parts = ["R"];
+	for (const key of STATS_PROJECTION_KEYS) {
+		const row = objectRecord(record.rows[key]);
+		parts.push(row ? `${row.ver ?? ""}:${row.seq ?? ""}` : "-");
+	}
+	return parts.join("|");
 }
 
-// Lightweight O(1) watermark over DSH's in-memory projection cache for cold
-// unseeded sessions so cacheOnly entries invalidate as soon as background
-// projections advance past a lagging or zero-token snapshot.
-function projectionCacheCutSignature(projections, header) {
+function cutSignatureFromCut(cut) {
+	if (!cut || typeof cut !== "object") return "C:none";
+	const values = objectRecord(cut.values);
+	const meta = objectRecord(cut.meta);
+	const metaParts = STATS_PROJECTION_KEYS.map((key) => {
+		const m = objectRecord(meta?.[key]);
+		return m ? `${m.seq ?? ""}/${m.stateVersion ?? ""}/${m.registered === false ? 0 : 1}/${m.error ? 1 : 0}` : "-";
+	});
+	const usage = normalizeProjectionUsage(values?.tokenUsage);
+	const usagePart = usage ? `${usage.uncached},${usage.output},${usage.cacheRead},${usage.cacheWrite}` : "-";
+	const stats = objectRecord(values?.sessionStats);
+	const statsPart = stats
+		? `${nonNegativeNumber(stats.turns)},${nonNegativeNumber(stats.steps)},${nonNegativeNumber(stats.llmMs)},${nonNegativeNumber(stats.toolMs)},${nonNegativeNumber(stats.ttftMs)},${nonNegativeNumber(stats.decodeMs)},${nonNegativeNumber(stats.decodeTokens)}`
+		: "-";
+	const listMeta = objectRecord(values?.sessionListMetadata);
+	const metaValPart = JSON.stringify([
+		values?.title ?? null,
+		listMeta?.lastPromptAt ?? null,
+		listMeta?.blank ?? null,
+		listMeta?.archived ?? null,
+		listMeta?.model ?? null,
+		listMeta?.providerId ?? null
+	]);
+	const route = objectRecord(values?.statsRoute);
+	let routeDigest = "-";
+	if (route) {
+		const hash = createHash("sha1");
+		hash.update(JSON.stringify(route.current || null));
+		const routes = Array.isArray(route.routes) ? route.routes : [];
+		hash.update(`|${routes.length}|${Array.isArray(route.intervals) ? route.intervals.length : -1}|${Array.isArray(route.slotStats) ? route.slotStats.length : -1}`);
+		for (const r of routes) {
+			if (!r || typeof r !== "object") continue;
+			hash.update(`|${r.providerId ?? ""},${r.model ?? ""},${r.accountType ?? ""},${r.serviceTier ?? ""},${r.slot ?? ""},${r.count ?? 1},${nonNegativeNumber(r.uncached)},${nonNegativeNumber(r.output)},${nonNegativeNumber(r.cacheRead)},${nonNegativeNumber(r.cacheWrite)},${nonNegativeNumber(r.reasoning)}`);
+		}
+		routeDigest = hash.digest("hex").slice(0, 16);
+	}
+	return `C:${cut.asOfSeq ?? ""}|${metaParts.join(";")}|${usagePart}|${statsPart}|${routeDigest}|${metaValPart}`;
+}
+
+// Prefer the O(1) zero-decode recordFor watermark whenever DSH exposes
+// sessionProjectionCache.recordFor; fall back to full cutSignatureFromCut only
+// on hosts/tests that expose getProjectionsFromCache without recordFor.
+function projectionCacheCutSignature(projections, header, projectionCache = null) {
+	const fast = projectionRecordWatermark(projectionCache, header);
+	if (fast !== null) return fast;
 	if (typeof projections?.getProjectionsFromCache !== "function") return null;
 	const h = objectRecord(header);
 	if (!h || typeof h.id !== "string" || !Number.isSafeInteger(h.version) || !Number.isFinite(h.createdAt) || h.isSeeded !== false) return null;
@@ -1154,6 +1384,13 @@ function infoFromProjectionValues(values, entry, warnings = null, sessionId = nu
 	// necessarily the route carrying the most tokens. Derive the primary
 	// identity from all buckets so multi-model cold sessions remain billable and
 	// are displayed under the same model as the event-based path.
+	const routeSlotStats = Array.isArray(routeProjection?.slotStats)
+		? routeProjection.slotStats.map((row) => ({ ...row })).sort((a, b) => a.slot - b.slot)
+		: null;
+	const routeIntervals = Array.isArray(routeProjection?.intervals)
+		? routeProjection.intervals.map(([a, b]) => [a, b])
+		: null;
+	const hasExactTiming = routeSlotStats !== null && routeIntervals !== null;
 	const current = routeData.primaryRoute(usages, objectRecord(routeProjection?.current) || {});
 	return {
 		times, activityTimes,
@@ -1166,7 +1403,8 @@ function infoFromProjectionValues(values, entry, warnings = null, sessionId = nu
 		parentSession: firstString(routeProjection?.parentSession, metadata.parentSession, identity.parentSession),
 		seedLength: Number.isSafeInteger(routeProjection?.seedLength) && routeProjection.seedLength >= 0 ? routeProjection.seedLength : Number.isSafeInteger(metadata.seedLength) && metadata.seedLength >= 0 ? metadata.seedLength : null,
 		stats: objectRecord(values?.sessionStats),
-		slotStats: [],
+		slotStats: routeSlotStats || [],
+		...(hasExactTiming ? { precomputedIntervals: routeIntervals, precomputedSlots: slotDurationsFromIntervals(routeIntervals), hasExactTiming: true } : {}),
 		partial: true,
 		cacheOnly: true,
 		stale: false,
@@ -1256,4 +1494,4 @@ async function sessionInfo(home, sessionId) {
 	return info;
 }
 
-export { OFFICIAL_READ_LIMITS, SESSION_CACHE_LIMITS, STATS_METADATA_PROJECTION_KEYS, STATS_PROJECTION_KEYS, STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, deriveSessionInfoFromEvents, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCacheCutSignature, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, spansMultipleBeijingDays, touchOfficialRead };
+export { OFFICIAL_READ_LIMITS, PROJECTION_CACHE_ZERO_CANDIDATE, SESSION_CACHE_LIMITS, STATS_METADATA_PROJECTION_KEYS, STATS_PROJECTION_KEYS, STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, deriveSessionInfoFromEvents, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCacheCutSignature, projectionCheckpoint, projectionRecordWatermark, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, spansMultipleBeijingDays, touchOfficialRead };

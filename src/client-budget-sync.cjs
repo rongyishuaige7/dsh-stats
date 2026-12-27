@@ -33,13 +33,10 @@ function createBudgetSync(store, hooks) {
 
 	function edit(value, shown) {
 		const next = normalizeMonthlyBudget(value);
-		const switchesPresence = Boolean(shown && shown.value) !== Boolean(next);
 		seq++;
-		// Only apply optimistic state when the budget card stays in the same
-		// Popover branch (set -> set). Toggling null <-> set switches between
-		// two different triggers in OverviewKpis, which would unmount an open
-		// BudgetForm before an error could be shown on failure.
-		if (!switchesPresence) hooks.onHostBudget(next);
+		// Wait for host confirmation before mutating the displayed budget so
+		// neither initial creation (null -> set) nor editing an existing budget
+		// (50 -> 100) unmounts or resets the open BudgetForm before an error renders.
 		const keepLocally = function() {
 			hooks.onHostBudget(undefined);
 			hooks.saveLocal(next);
@@ -50,14 +47,6 @@ function createBudgetSync(store, hooks) {
 			if (!loaded) return keepLocally();
 			return request({ action: "set", budget: next }).then(function(result) {
 				return result ? "host" : keepLocally();
-			});
-		}).catch(function(error) {
-			if (switchesPresence) throw error;
-			const retry = request({ action: "get" });
-			const mine = seq;
-			return retry.then(function() { throw error; }, function() {
-				if (seq === mine) hooks.onHostBudget(shown.host);
-				throw error;
 			});
 		});
 	}

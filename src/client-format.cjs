@@ -116,7 +116,7 @@ function fmtCostSummary(summary, t, options) {
 	if (!summary || !Array.isArray(summary.totals)) return "—";
 	var display = convertCostSummaryToCny(summary);
 	if (!display || !Array.isArray(display.totals)) return "—";
-	if (display.totals.length === 0) return display.status === "free" ? "¥0" : t ? t("pricing.pending") : "待计价";
+	if (display.totals.length === 0) return display.status === "free" ? "¥0" : display.status === "subscription" ? (t ? t("tr.channel.subscription") : "订阅套餐") : t ? t("pricing.pending") : "待计价";
 	// 主汇总只展示已纳入统计的 CNY 金额。未计价会话及其原因通过
 	// meta.warnings/详情呈现，避免在金额旁混入“？”造成误导。
 	var mark = display.status === "partial" && !(options && options.mark === false) ? "*" : "";

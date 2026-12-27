@@ -28,11 +28,17 @@ function officialRevisionKey(revision, header) {
 	if (typeof revision !== "string" || !revision || !objectRecord(header)) return null;
 	return JSON.stringify([revision, header]);
 }
+function hostScopeOf(home) {
+	return typeof home === "string" && home
+		? createHash("sha256").update(home).digest("hex").slice(0, 16)
+		: undefined;
+}
 // Coalesce concurrent full aggregations for the same service instance, and
 // reuse the completed aggregate snapshot when workspace state, pricing and
 // every session's revision/live watermark are unchanged.
 const aggregateInflight = new WeakMap();
 const aggregateSnapshotCache = new WeakMap();
+const projectionChangeGen = new WeakMap();
 const diskCacheHydrated = new WeakMap();
 const diskCacheHasPersisted = new WeakMap();
 
@@ -86,7 +92,7 @@ function finalizeWarnings(warnings) {
 }
 import { BALANCE_CACHE_MS, balanceErrorCode, balanceState, fetchDeepSeekBalance, normalizeBalanceInfo, staleBalancePayload, unavailableBalancePayload } from "./host-balance.js";
 import { cancelDiskCacheSave, compactCachedInfo, compactInfoBytes, isRealFileRevision, loadDiskCacheAsync, scheduleDiskCacheSave } from "./host-disk-cache.js";
-import { STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCacheCutSignature, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, spansMultipleBeijingDays, touchOfficialRead } from "./host-sessions.js";
+import { PROJECTION_CACHE_ZERO_CANDIDATE, STATS_ROUTE_PROJECTION, beginSessionScans, contextService, deriveSessionInfoAsync, forgetOfficialRead, infoFromProjectionValues, isLegacyDescriptorError, normalizeProjectionUsage, officialProjectionValues, officialReadCache, officialReadRevision, officialSessionSource, projectionCacheCutSignature, projectionCheckpoint, rememberOfficialRead, routeProjectionValueFromEntry, sessionInfo, sessionInfoBytes, spansMultipleBeijingDays, touchOfficialRead } from "./host-sessions.js";
 import { addRaw, emptyRaw, modelUsages, projectionSlotUsage, repriceSnapshot, slotDurations, slotUsages } from "./host-usage.js";
 // ES decorators 运行时（与官方编译产物一致）
 var __runInitializers = function (thisArg, initializers, value) {
@@ -228,6 +234,18 @@ let StatsService = (() => {
 							if (registration && typeof registration.then === "function") registration.then(undefined, warn);
 						} catch (error) {
 							warn(error);
+						}
+					}
+					if (registry && typeof registry.onChanged === "function") {
+						try {
+							registry.onChanged((session) => {
+								const sid = typeof session === "string" ? session : session?.id ?? session?.header?.id ?? null;
+								projectionChangeGen.set(this, (projectionChangeGen.get(this) || 0) + 1);
+								aggregateSnapshotCache.delete(this);
+								if (sid) forgetOfficialRead(officialReadCache(this), sid);
+							});
+						} catch {
+							// Optional optimization hook; polling watermark fallback remains active.
 						}
 					}
 				});
@@ -500,11 +518,11 @@ let StatsService = (() => {
 				const metadataKey = JSON.stringify([projectionDomainVersion, entry?.identity]);
 				const persistedHeader = persistedHeadersById.get(sessionId) || null;
 				const cachedRead = readCache.entries.get(sessionId);
-				const cacheProjectionStillFresh = !cachedRead?.cacheOnly || (() => {
-					if (typeof sessionProjections?.getProjectionsFromCache !== "function") return true;
-					const currentWatermark = projectionCacheCutSignature(sessionProjections, persistedHeader);
+				const cacheProjectionStillFresh = !cachedRead?.cacheOnly || (!cachedRead.zeroUsageUnverified && (() => {
+					if (typeof projectionCache?.recordFor !== "function" && typeof sessionProjections?.getProjectionsFromCache !== "function") return true;
+					const currentWatermark = projectionCacheCutSignature(sessionProjections, persistedHeader, projectionCache);
 					return currentWatermark !== null && currentWatermark === cachedRead.cacheWatermark;
-				})();
+				})());
 				const reuseRead = revision !== null && cachedRead?.revision === revision && cachedRead.metadataKey === metadataKey &&
 					cacheProjectionStillFresh &&
 					readServices.every((service, index) => service === cachedRead.services[index]);
@@ -552,15 +570,16 @@ let StatsService = (() => {
 						|| nonNegativeNumber(officialValues?.sessionStats?.turns) > 0
 					);
 					const crossDayNeedsFullLog = projectionInfo !== null
+						&& !projectionInfo.hasExactTiming
 						&& projectionHasActivity
 						&& spansMultipleBeijingDays(projectionInfo.times);
 					const canReadFullLog = typeof sessionData?.open === "function";
 					if (projectionInfo !== null && !(crossDayNeedsFullLog && canReadFullLog)) {
 						// Official projection values are already cut at one validated
-						// watermark. Use them directly for single-day cold sessions;
-						// cross-Beijing-day sessions without per-slot durations fall
-						// through to one authoritative log read so daily durations stay
-						// exact, or remain marked partial when no log reader exists.
+						// watermark. Use them directly for single-day cold sessions or
+						// v4 projections that already retain exact slotStats/intervals;
+						// legacy cross-Beijing-day sessions without per-slot durations
+						// fall through to one authoritative log read, or stay partial.
 						info = { ...projectionInfo, partial: crossDayNeedsFullLog };
 						if (objectRecord(officialValues?.sessionStats)) statsRow = officialValues.sessionStats;
 						const officialUsage = normalizeProjectionUsage(officialValues?.tokenUsage);
@@ -570,34 +589,52 @@ let StatsService = (() => {
 						};
 						cacheOnly = true;
 						readWarnings.push({ code: routeProjectionAvailable ? "OFFICIAL_ROUTE_PROJECTION_USED" : "OFFICIAL_PROJECTION_VALUES_USED", sessionId, message: routeProjectionAvailable ? "model route and token buckets came from the official projection cache" : "session statistics and token usage came from the official projection cache" });
-					} else try {
-						if (crossDayNeedsFullLog) officialValues = null;
-						officialSource = await officialSessionSource(hostCtx, sessionId);
-						if (officialSource) {
-							// In-memory official events carry no legacy log budget (null limits),
-							// but a long session still yields to the host between batches.
-							info = await deriveSessionInfoAsync(officialSource.events, officialSource.header, { inheritedEventCount: officialSource.inheritedEventCount }, null);
-							if (!officialValues) officialValues = await officialProjectionValues(hostCtx, officialSource, entry, readWarnings, sessionId, projectionDomainVersion);
+					} else {
+						const savedOfficialValues = officialValues;
+						try {
+							officialSource = await officialSessionSource(hostCtx, sessionId);
+							if (officialSource) {
+								// In-memory official events carry no legacy log budget (null limits),
+								// but a long session still yields to the host between batches.
+								info = await deriveSessionInfoAsync(officialSource.events, officialSource.header, { inheritedEventCount: officialSource.inheritedEventCount }, null);
+								if (crossDayNeedsFullLog) officialValues = null;
+								if (!officialValues) officialValues = await officialProjectionValues(hostCtx, officialSource, entry, readWarnings, sessionId, projectionDomainVersion);
+								if (objectRecord(officialValues?.sessionStats)) statsRow = officialValues.sessionStats;
+								const officialUsage = normalizeProjectionUsage(officialValues?.tokenUsage);
+								if (officialUsage) usageTotals = {
+									uncachedInputTokens: officialUsage.uncached, outputTokens: officialUsage.output,
+									cacheReadTokens: officialUsage.cacheRead, cacheWriteTokens: officialUsage.cacheWrite
+								};
+							}
+						} catch (error) {
+							const message = error?.message || String(error);
+							readWarnings.push({ code: isLegacyDescriptorError(error) ? "OFFICIAL_LEGACY_DESCRIPTOR" : "OFFICIAL_PERSISTENCE_FAILED", sessionId, message });
+							if (officialSource && !info) {
+								const fallbackParent = firstString(entry?.identity?.parentSession);
+								const fallbackSeed = Number.isSafeInteger(entry?.identity?.seedLength) && entry.identity.seedLength >= 0 ? entry.identity.seedLength : null;
+								info = {
+									times: [], lastTime: null, model: null, providerId: "unknown", accountType: "api", usages: [], slotStats: [],
+									origin: firstString(entry?.identity?.origin) ?? (fallbackParent ? "subagent" : null),
+									activityTimes: [],
+									parentSession: fallbackParent, seedLength: fallbackSeed, inheritedEventCount: 0,
+									stats: null, partial: false, stale: false, missing: false, unavailable: true
+								};
+							}
+						}
+						// If opening the full log for a cross-day cold session failed or
+						// returned nothing, fall back to the already-validated projection
+						// tokens and costs instead of dropping them to zero; keep partial:true
+						// so the missing per-day duration split remains explicitly marked.
+						if (crossDayNeedsFullLog && !info && projectionInfo) {
+							officialValues = savedOfficialValues;
+							info = { ...projectionInfo, partial: true };
 							if (objectRecord(officialValues?.sessionStats)) statsRow = officialValues.sessionStats;
 							const officialUsage = normalizeProjectionUsage(officialValues?.tokenUsage);
 							if (officialUsage) usageTotals = {
 								uncachedInputTokens: officialUsage.uncached, outputTokens: officialUsage.output,
 								cacheReadTokens: officialUsage.cacheRead, cacheWriteTokens: officialUsage.cacheWrite
 							};
-						}
-					} catch (error) {
-						const message = error?.message || String(error);
-						readWarnings.push({ code: isLegacyDescriptorError(error) ? "OFFICIAL_LEGACY_DESCRIPTOR" : "OFFICIAL_PERSISTENCE_FAILED", sessionId, message });
-						if (officialSource && !info) {
-							const fallbackParent = firstString(entry?.identity?.parentSession);
-							const fallbackSeed = Number.isSafeInteger(entry?.identity?.seedLength) && entry.identity.seedLength >= 0 ? entry.identity.seedLength : null;
-							info = {
-								times: [], lastTime: null, model: null, providerId: "unknown", accountType: "api", usages: [], slotStats: [],
-								origin: firstString(entry?.identity?.origin) ?? (fallbackParent ? "subagent" : null),
-								activityTimes: [],
-								parentSession: fallbackParent, seedLength: fallbackSeed, inheritedEventCount: 0,
-								stats: null, partial: false, stale: false, missing: false, unavailable: true
-							};
+							cacheOnly = true;
 						}
 					}
 					if (revision !== null && (officialSource || cacheOnly) && info && !info.partial && !info.stale &&
@@ -641,10 +678,12 @@ let StatsService = (() => {
 							// a newly finished log, so persisting them risks locking stale/zero
 							// counts across restarts.
 							const diskPersistable = Boolean(!cacheOnly && persistedSnapshot && isRealFileRevision(persistedSnapshot.revision));
-							const cacheWatermark = cacheOnly ? (officialValues?.[PROJECTION_CACHE_WATERMARK] ?? projectionCacheCutSignature(sessionProjections, persistedHeader)) : null;
+							const zeroUsageUnverified = Boolean(cacheOnly && officialValues?.[PROJECTION_CACHE_ZERO_CANDIDATE] === true);
+							const cacheWatermark = cacheOnly ? (officialValues?.[PROJECTION_CACHE_WATERMARK] ?? projectionCacheCutSignature(sessionProjections, persistedHeader, projectionCache)) : null;
 							const admitted = rememberOfficialRead(readCache, sessionId, {
 								revision, metadataKey, services: readServices,
 								cacheOnly,
+								zeroUsageUnverified,
 								cacheAsOfSeq: officialValues?.[PROJECTION_CACHE_AS_OF_SEQ],
 								cacheWatermark,
 								diskPersistable,
@@ -973,6 +1012,7 @@ let StatsService = (() => {
 					home,
 					pricingFingerprint,
 					projectionDomainVersion ?? null,
+					projectionChangeGen.get(this) || 0,
 					new Date().getTimezoneOffset(),
 					workspaceEntries.map((w) => [w.wsId, w.ws.title, w.ws.path, w.sessionIds]),
 					[...archivedSet].sort(),
@@ -1018,12 +1058,16 @@ let StatsService = (() => {
 							persistedIndices.push({ index: i, id, rev, metaKey });
 							const cachedEntry = readCache.entries.get(id);
 							let projWatermark = "";
-							if (cachedEntry?.cacheOnly && typeof sessionProjections?.getProjectionsFromCache === "function") {
-								const sig = projectionCacheCutSignature(sessionProjections, snap.header);
-								if (sig === null || sig !== cachedEntry.cacheWatermark) {
+							if (cachedEntry?.cacheOnly) {
+								if (cachedEntry.zeroUsageUnverified) {
 									lookupAllowed = false;
-								} else {
-									projWatermark = sig;
+								} else if (typeof projectionCache?.recordFor === "function" || typeof sessionProjections?.getProjectionsFromCache === "function") {
+									const sig = projectionCacheCutSignature(sessionProjections, snap.header, projectionCache);
+									if (sig === null || sig !== cachedEntry.cacheWatermark) {
+										lookupAllowed = false;
+									} else {
+										projWatermark = sig;
+									}
 								}
 							}
 							taskRevisions[i] = `P:${id}:${rev}:${projWatermark}:${metaKey}`;
@@ -1174,9 +1218,7 @@ let StatsService = (() => {
 			days.forEach((d) => d.slotBlocks.sort((a, b) => a.slot - b.slot));
 
 			const warningSummary = finalizeWarnings(warnings);
-			const hostScope = typeof home === "string" && home
-				? createHash("sha256").update(home).digest("hex").slice(0, 16)
-				: undefined;
+			const hostScope = hostScopeOf(home);
 			const result = {
 				projects,
 				cost,
@@ -1189,7 +1231,7 @@ let StatsService = (() => {
 					const entry = readCache.entries.get(item.id);
 					let projWatermark = "";
 					if (entry?.cacheOnly) {
-						if (typeof entry.cacheWatermark !== "string") { storeable = false; break; }
+						if (entry.zeroUsageUnverified || typeof entry.cacheWatermark !== "string") { storeable = false; break; }
 						projWatermark = entry.cacheWatermark;
 					}
 					snapshotTaskRevisions[item.index] = `P:${item.id}:${item.rev}:${projWatermark}:${item.metaKey}`;
@@ -1265,7 +1307,9 @@ let StatsService = (() => {
 		}
 
 		async providers() {
-			return providerViews(this, this.ctx || {});
+			const res = await providerViews(this, this.ctx || {});
+			const hostScope = hostScopeOf(dshHome(this.ctx));
+			return hostScope ? { ...res, hostScope } : res;
 		}
 
 		async account(force = false) {

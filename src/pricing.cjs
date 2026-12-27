@@ -657,12 +657,20 @@ function summarizeCosts(costs) {
 	var pricedRows = 0;
 	var estimatedRows = 0;
 	var freeRows = 0;
+	var subscriptionRows = 0;
 	// Free rows without a currency never reach pricedRows; count the priced ones
 	// separately so the two counters can be compared.
 	var freePricedRows = 0;
 	for (var cost of costs || []) {
 		if (!cost || typeof cost !== "object") continue;
 		if (cost.status === "free") freeRows++;
+		if (cost.status === "subscription") {
+			// Subscription/token-plan rows are covered by a plan, not missing prices:
+			// keep single-row priceUsage() unpricedTokens intact while excluding them
+			// from pending-price totals and banners in aggregated summaries.
+			subscriptionRows++;
+			continue;
+		}
 		unpricedTokens += Number.isFinite(cost.unpricedTokens) ? cost.unpricedTokens : 0;
 		if (cost.amount == null || !cost.currency) {
 			if ((cost.unpricedTokens || 0) > 0) unknownRows++;
@@ -698,6 +706,7 @@ function summarizeCosts(costs) {
 	else if (freePricedRows > 0 && pricedRows === freePricedRows) status = "free";
 	else if (pricedRows > 0) status = "exact";
 	else if (freeRows > 0) status = "free";
+	else if (subscriptionRows > 0 && unknownRows === 0 && unpricedTokens === 0) status = "subscription";
 	return { status: status, totals: Array.from(totals.values()).sort(function(a, b) { return a.currency.localeCompare(b.currency); }), unpricedTokens: unpricedTokens, unknownRows: unknownRows };
 }
 
@@ -725,6 +734,8 @@ function mergeCostSummaries(summaries) {
 			pseudoCosts.push({ status: "unsupported", amount: null, currency: null, exactAmount: 0, estimatedAmount: 0, unpricedTokens: summary.unpricedTokens || 0 });
 		} else if (summary.status === "free" && !(summary.totals || []).length) {
 			pseudoCosts.push({ status: "free", amount: 0, currency: null, exactAmount: 0, estimatedAmount: 0, unpricedTokens: 0 });
+		} else if (summary.status === "subscription" && !(summary.totals || []).length) {
+			pseudoCosts.push({ status: "subscription", amount: null, currency: null, exactAmount: 0, estimatedAmount: 0, unpricedTokens: 0 });
 		}
 	}
 	var result = summarizeCosts(pseudoCosts);

@@ -2,7 +2,7 @@ let react = require("react");
 let primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 let { parsePricingResult, parseAggregateResult, parseBalanceResult, parseAccountResult, parseProvidersResult } = require("./rpc-client.js");
 const { EMPTY_VIEW, MAX_VISIBLE_PROJECTS, SLOT_MS, cacheSavings, costOf, exportFileName, fmtClock, fmtCost, fmtCostSummary, fmtDuration, fmtN, fmtSessionCounts, fmtSharePct, fmtTokens, fmtTps, identityForUsage, projectCostSummary, projectSessions, sessionCost, sessionCostSummary, sessionCounts, sessionExportUsages, usageCost, usageCostDetail } = require("./client-format.cjs");
-const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
+const { activityDates, addBucket, aggregate, applyDate, applyMonth, applyMonthRange, applyRange, buildTimeline, createOpenStore, display, emptyBucket, enrichSessionProjection, fmtDateCN, hasTokenUsage, loadPref, localDayKey, modelAgg, modelDisplayName, modelNameOnly, monthlyFromDays, projectionIdentityOf, projectionSlotUsageOf, providerSpend, removePref, savePref, sessionDayTokens, streakAndActive, weeklyFromDays } = require("./client-data.cjs");
 const { NS, STATS_REMOTE_CONTRIBUTION, alertsRemote, budgetRemote, inject, openStatsSession, readAccountRemote, readProvidersRemote, subagentAddressFor } = require("./client-remote.cjs");
 const { aggregateSnapshotFingerprint, readAggregateSnapshot, snapshotMatchesWorkspaces, writeAggregateSnapshot } = require("./client-cache.cjs");
 const { createAlertSync } = require("./client-alert-sync.cjs");
@@ -17,7 +17,7 @@ const { IconRefresh, IconGear } = require("./client-icons.cjs");
 const { overviewTotals, previousActiveDate, activityMonths, monthComparison, cnyAmount, costDelta, costShares, activeDayCount, tokenDates, sortProjects, defaultSortDir, pendingFocus, compareProjectCost, missingModels, createSingleFlight, formatMarkdownSummary } = require("./client-overview-model.cjs");
 const { OverviewTools, OverviewKpis, OverviewStrip, visibleDurationMs, ProjectTable, pageRows } = require("./client-overview.cjs");
 const { TIMELINE_PREF_DEFAULTS, normalizeTimelinePrefs, projectDurations } = require("./client-timeline-model.cjs");
-const { TRENDS_PREF_DEFAULTS, normalizeTrendsPrefs } = require("./client-trends-model.cjs");
+const { TRENDS_PREF_DEFAULTS, monthPoints, normalizeTrendsPrefs } = require("./client-trends-model.cjs");
 const { TimelineView } = require("./client-timeline.cjs");
 const { TrendsView } = require("./client-trends.cjs");
 const { hideTip, tipProps, tipRows } = require("./client-tip.cjs");
@@ -310,6 +310,8 @@ function StatsPanel(props) {
 	var snapshotHydratedRef = useRef(false);
 	var snapshotHydratingRef = useRef(false);
 	var lastPersistedFingerprintRef = useRef(null);
+	var lastHandledRefreshTickRef = useRef(0);
+	var resolvedHostScopeRef = useRef(null);
 	var aggregateFlightRef = useRef(null);
 	if (!aggregateFlightRef.current) aggregateFlightRef.current = createSingleFlight();
 	// Browser snapshots are only inputs to the local fallback. Once host data
@@ -475,10 +477,12 @@ function StatsPanel(props) {
 				setHasLiveAggregate(true);
 				setRemoteData(r);
 				setSourceState({ kind: r.meta?.degraded ? "partial" : "exact", error: r.meta?.warnings?.filter(function(w) { return !/^OFFICIAL_.*_USED$/.test(w.code) && w.code !== "OFFICIAL_LEGACY_DESCRIPTOR" && w.code !== "SESSION_CACHE_STALE" && w.code !== "SESSION_ORPHAN_FORK_DISCARDED"; }).map(function(w) { return w.message; }).join("; ") || null, at: r.meta?.generatedAt ?? Date.now() });
-				if (props.disableSnapshotCache !== true) {
+				if (r?.meta?.hostScope) resolvedHostScopeRef.current = r.meta.hostScope;
+				var writeScope = cacheScope || r?.meta?.hostScope || resolvedHostScopeRef.current;
+				if (props.disableSnapshotCache !== true && writeScope) {
 					var fp = aggregateSnapshotFingerprint(r);
 					if (fp === null || lastPersistedFingerprintRef.current !== fp) {
-						void writeAggregateSnapshot(r, { scope: cacheScope }).then(function(ok) {
+						void writeAggregateSnapshot(r, { scope: writeScope }).then(function(ok) {
 							if (ok && fp !== null) lastPersistedFingerprintRef.current = fp;
 						}).catch(function() {});
 					}
@@ -491,14 +495,36 @@ function StatsPanel(props) {
 		}, { rerun: Boolean(options && options.rerun) });
 	}, [aggregateRemote, remoteMountError, props.disableSnapshotCache, cacheScope]);
 
-	// Hydrate the last known host snapshot from IndexedDB on first open so the
-	// panel paints immediately while the live host aggregate refreshes.
+	// Hydrate the last known host snapshot from IndexedDB on first open only
+	// after confirming a trusted hostScope (via explicit cacheScope or the fast
+	// host providers handshake) so snapshots never bleed across DSH environments.
 	useEffect(() => {
 		if (!open || !open.open || !aggregateRemote || props.disableSnapshotCache === true) return;
 		if (snapshotHydratedRef.current || snapshotHydratingRef.current || remoteDataRef.current || liveAggregateResolvedRef.current || liveAggregateFailedRef.current) return;
 		snapshotHydratingRef.current = true;
 		var cancelled = false;
-		readAggregateSnapshot({ scope: cacheScope }).then(function(cached) {
+		var resolveScope = cacheScope
+			? Promise.resolve(cacheScope)
+			: resolvedHostScopeRef.current
+				? Promise.resolve(resolvedHostScopeRef.current)
+				: typeof providersRemote === "function"
+					? Promise.resolve().then(function() { return providersRemote(); }).then(function(res) {
+						if (res && Array.isArray(res.providers)) {
+							providersAskedRef.current = true;
+							setBalanceProviders(res.providers);
+						}
+						var scope = typeof res?.hostScope === "string" && res.hostScope ? res.hostScope : null;
+						if (scope) resolvedHostScopeRef.current = scope;
+						return scope;
+					}).catch(function() { return null; })
+					: Promise.resolve(null);
+		resolveScope.then(function(trustedScope) {
+			if (cancelled || !trustedScope || liveAggregateResolvedRef.current || liveAggregateFailedRef.current || remoteDataRef.current) {
+				snapshotHydratingRef.current = false;
+				return null;
+			}
+			return readAggregateSnapshot({ scope: trustedScope, expectedHostScope: trustedScope });
+		}).then(function(cached) {
 			snapshotHydratingRef.current = false;
 			if (cancelled) return;
 			snapshotHydratedRef.current = true;
@@ -516,7 +542,7 @@ function StatsPanel(props) {
 			cancelled = true;
 			snapshotHydratingRef.current = false;
 		};
-	}, [open, aggregateRemote, props.disableSnapshotCache, cacheScope]);
+	}, [open, aggregateRemote, providersRemote, props.disableSnapshotCache, cacheScope]);
 
 	useEffect(() => {
 		if (!open || !open.open) return;
@@ -526,8 +552,11 @@ function StatsPanel(props) {
 
 	// A manual refresh or pricing change advances refreshTick; rerun: true
 	// queues one fresh follow-up read if a stale background refresh is active.
+	// Track the last handled tick so reopening the panel does not double-fetch.
 	useEffect(() => {
 		if (!open || !open.open || !refreshTick) return;
+		if (lastHandledRefreshTickRef.current === refreshTick) return;
+		lastHandledRefreshTickRef.current = refreshTick;
 		requestAggregate(false, { rerun: true });
 	}, [refreshTick, open, requestAggregate]);
 
@@ -747,7 +776,11 @@ function StatsPanel(props) {
 	}, [glanceStore, todaySpend, balanceActive]);
 	var trendsRangeProjects = useMemo(function() {
 		if (tab !== "trends") return null;
-		return trendsPrefs.range === "month" ? data.projects : applyRange(data.projects, todayKey, trendsPrefs.range);
+		if (trendsPrefs.range !== "month") return applyRange(data.projects, todayKey, trendsPrefs.range);
+		var allSessions = projectSessions(data.projects);
+		var pts = monthPoints(sessionDayTokens(allSessions), null, todayKey);
+		if (!pts.length) return data.projects;
+		return applyMonthRange(data.projects, pts[0].month, pts[pts.length - 1].month);
 	}, [tab, data.projects, todayKey, trendsPrefs.range]);
 	var pendingTabFocusRef = useRef(null);
 	// U6：跳到总览后把焦点交给总览标签，避免焦点掉到 body。

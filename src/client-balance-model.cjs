@@ -280,8 +280,19 @@ const RUNWAY_CAP = 90;
 const DEEPSEEK_WALLET_ROUTES = ["deepseek-official", "deepseek", "deepseek-account"];
 function accountProviderIds(account) {
 	const id = String(account.id || "").toLowerCase();
-	if (DEEPSEEK_WALLET_ROUTES.indexOf(id) !== -1 || /^deepseek-official-[a-z]{3}$/.test(id)) return DEEPSEEK_WALLET_ROUTES;
-	return id ? [id] : [];
+	const ids = new Set();
+	if (DEEPSEEK_WALLET_ROUTES.indexOf(id) !== -1 || /^deepseek-official-[a-z]{3}$/.test(id)) {
+		DEEPSEEK_WALLET_ROUTES.forEach(function(route) { ids.add(route); });
+	} else if (id) {
+		ids.add(id);
+	}
+	if (Array.isArray(account.walletRoutes)) {
+		account.walletRoutes.forEach(function(route) {
+			const normalized = String(route || "").toLowerCase();
+			if (normalized) ids.add(normalized);
+		});
+	}
+	return Array.from(ids);
 }
 
 function runwayFromSpend(account, spend, windowDays) {

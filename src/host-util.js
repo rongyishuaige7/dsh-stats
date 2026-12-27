@@ -30,7 +30,7 @@ const SESSION_PROJECTION_DOMAIN_VERSION = 3;
 function isSupportedProjectionDomainVersion(version) {
 	return version === undefined || SESSION_PROJECTION_DOMAIN_VERSIONS.has(version);
 }
-const PROJECTION_ROW_VERSIONS = Object.freeze({ sessionStats: 1, tokenUsage: Object.freeze([1, 2]), title: 1, sessionListMetadata: 1, statsRoute: Object.freeze([1, 3]) });
+const PROJECTION_ROW_VERSIONS = Object.freeze({ sessionStats: 1, tokenUsage: Object.freeze([1, 2]), title: 1, sessionListMetadata: 1, statsRoute: Object.freeze([1, 3, 4]) });
 function isSupportedRowVersion(key, ver) {
 	const expected = PROJECTION_ROW_VERSIONS[key];
 	if (expected === undefined) return true;
@@ -282,4 +282,4 @@ function activityIntervals(times) {
 	return intervals.map(([a, b]) => [a, Math.max(b, a + MIN_INTERVAL_MS)]);
 }
 
-export { LONG_CONTEXT_TOKENS, PROJECTION_ROW_VERSIONS, SESSION_PROJECTION_DOMAIN_VERSION, SESSION_PROJECTION_DOMAIN_VERSIONS, SLOT_MINUTES, SLOT_MS, STATS_SCHEMA_VERSION, accountTypeOf, activityIntervals, basename, credentialsService, dshHome, firstString, identityFields, identityKey, isSupportedProjectionDomainVersion, isSupportedRowVersion, localDayKey, minutesOfDay, nonNegativeNumber, objectRecord, projectionRouteRows, rawIdentity, readJson, readSessionProjcache, scanZstdFrames, scanZstdFrameSteps };
+export { GAP_MS, LONG_CONTEXT_TOKENS, MIN_INTERVAL_MS, PROJECTION_ROW_VERSIONS, SESSION_PROJECTION_DOMAIN_VERSION, SESSION_PROJECTION_DOMAIN_VERSIONS, SLOT_MINUTES, SLOT_MS, STATS_SCHEMA_VERSION, accountTypeOf, activityIntervals, basename, credentialsService, dshHome, firstString, identityFields, identityKey, isSupportedProjectionDomainVersion, isSupportedRowVersion, localDayKey, minutesOfDay, nonNegativeNumber, objectRecord, projectionRouteRows, rawIdentity, readJson, readSessionProjcache, scanZstdFrames, scanZstdFrameSteps };

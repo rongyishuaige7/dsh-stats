@@ -48,7 +48,34 @@ async function readAccountState(service) {
 		return { topUpUrl: null, identityHash: "error" };
 	}
 	if (state?.status !== "credential-stored") return null;
-	return { topUpUrl: linkOrNull(state?.links?.topUpUrl), identityHash: hashStateIdentity(state) };
+	let identityHash = null;
+	let identityVerified = false;
+	// Real DSH 0.3.0+ getState() only reports { status, attempt, links } without
+	// an account ID. Derive a non-secret fingerprint from getPlatformSession()
+	// (origin + userId + current grant token) so direct account switches without
+	// an intermediate signed-out read always invalidate cached balances.
+	if (typeof service.getPlatformSession === "function") {
+		try {
+			const session = await service.getPlatformSession();
+			if (session === null) return null;
+			if (session && typeof session === "object" && (session.token || session.userId)) {
+				identityHash = hashStateIdentity([session.origin || "", session.userId || "", session.token || ""]);
+				identityVerified = true;
+			}
+		} catch {
+			// Fall through to state-based identity check below.
+		}
+	}
+	if (!identityVerified) {
+		const explicitId = state?.accountId ?? state?.userId ?? state?.uid ?? state?.subject ?? state?.email ?? null;
+		if (explicitId !== null && explicitId !== undefined && String(explicitId).trim() !== "") {
+			identityHash = hashStateIdentity([String(explicitId), state]);
+			identityVerified = true;
+		} else {
+			identityHash = hashStateIdentity(state);
+		}
+	}
+	return { topUpUrl: linkOrNull(state?.links?.topUpUrl), identityHash, identityVerified };
 }
 
 const UNKNOWN_VERSION = "0.0.0";

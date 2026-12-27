@@ -23,7 +23,7 @@ const _provider$schema = z.object({
   id: z.string(), displayName: z.string(), providerFamily: z.string(), accountMode: z.enum(['balance', 'subscription', 'unsupported']),
   adapter: z.string().nullable(), configured: z.boolean(), status: _providerStatus$schema, fetchedAt: z.number().nonnegative().nullable(),
 }).strict()
-const _providersResult$schema = z.object({ generatedAt: z.number().nonnegative(), providers: z.array(_provider$schema) }).strict()
+const _providersResult$schema = z.object({ generatedAt: z.number().nonnegative(), hostScope: z.string().optional(), providers: z.array(_provider$schema) }).strict()
 const _balanceView$schema = z.object({
   currency: z.string(), remaining: z.number().nonnegative(), used: z.number().nonnegative().nullable(), total: z.number().nonnegative().nullable(),
   toppedUp: z.number().nonnegative().nullable(), granted: z.number().nonnegative().nullable(), unlimited: z.boolean(),
@@ -36,6 +36,7 @@ const _account$schema = z.object({
   status: z.enum(['ok', 'not-configured', 'unauthorized', 'rate-limited', 'unavailable', 'invalid-response', 'blocked', 'unsupported']),
   stale: z.boolean(), fetchedAt: z.number().nonnegative(), lastSuccessAt: z.number().nonnegative().nullable(), errorCode: z.string().nullable(),
   missingCredential: z.string().nullable(), actionUrl: z.string().url().nullable(), balance: _balanceView$schema.nullable(), plan: z.string().nullable(), windows: z.array(_quotaWindow$schema),
+  walletRoutes: z.array(z.string()).optional(),
 }).strict()
 const _accountResult$schema = z.object({
   generatedAt: z.number().nonnegative(), accounts: z.array(_account$schema),
@@ -64,7 +65,7 @@ const pricingResultSchema = z.object({ version: z.number().int().positive(), pub
 // Fast strict structural validator for stats/aggregate payloads.
 // Keeps identical strict field, type, range, enum and URL checks as Zod while
 // avoiding per-row schema allocation across thousands of sessions and slots.
-const COST_SUMMARY_STATUSES = new Set(['exact', 'estimated', 'free', 'partial', 'unsupported']);
+const COST_SUMMARY_STATUSES = new Set(['exact', 'estimated', 'free', 'subscription', 'partial', 'unsupported']);
 const COST_STATUSES = new Set(['exact', 'estimated', 'free', 'subscription', 'unsupported', 'ambiguous', 'partial']);
 const SERVICE_TIERS = new Set(['standard', 'priority', 'batch', 'flex', 'unknown']);
 const QUALITY_VALUES = new Set(['exact', 'partial', 'stale']);
@@ -249,7 +250,7 @@ function checkSlotStat(v, path) {
   return null;
 }
 
-const USAGE_KEYS = new Set(['model', 'providerId', 'providerFamily', 'modelRaw', 'modelCanonical', 'accountType', 'serviceTier', 'contextTokens', 'contextOver512k', 'slot', 'time', 'uncached', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'cost']);
+const USAGE_KEYS = new Set(['model', 'providerId', 'providerFamily', 'modelRaw', 'modelCanonical', 'accountType', 'serviceTier', 'contextTokens', 'contextOver512k', 'slot', 'time', 'calls', 'uncached', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'cost']);
 function checkUsage(v, path, legacy) {
   if (!isPlainObj(v)) return issue(path, 'Expected object');
   if (!hasOwn(v, 'model') || !isStr(v.model)) return issue(path.concat('model'), 'Expected string');
@@ -272,6 +273,10 @@ function checkUsage(v, path, legacy) {
   if (hasOwn(v, 'time')) {
     count++;
     if (v.time !== undefined && !isNonNeg(v.time)) return issue(path.concat('time'), 'Expected non-negative number');
+  }
+  if (hasOwn(v, 'calls')) {
+    count++;
+    if (v.calls !== undefined && !isPosInt(v.calls)) return issue(path.concat('calls'), 'Expected positive integer');
   }
   for (const key of ['uncached', 'output', 'cacheRead', 'cacheWrite', 'reasoning']) {
     if (!hasOwn(v, key) || !isNonNeg(v[key])) return issue(path.concat(key), 'Expected non-negative number');
