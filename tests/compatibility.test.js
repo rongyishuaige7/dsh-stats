@@ -45,7 +45,7 @@ test('current peers are supported without requiring the retired client runtime',
 });
 
 test('engines.dsh defines runtime range covering all supported releases', () => {
-	expect(packageJson.engines?.dsh).toBe('>=0.1.0-rc.6 <0.4.0-0');
+	expect(packageJson.engines?.dsh).toBe('>=0.1.0-rc.6 <0.5.0-0');
 });
 
 test('peer ranges exclude the defective 0.1.2-rc.1 release', () => {
