@@ -520,6 +520,73 @@ describe('launchWrappedInChat composer fill & fallback', () => {
 		clearWrappedToast(doc);
 	});
 
+	// DSH's composer (Lexical): it takes a paste, renders a moment later and
+	// reports its text without line breaks. Inserted text loses them for good.
+	function richComposer(initial = '') {
+		const { doc, win } = makeFakeComposerDoc(false);
+		const pastes = [];
+		const inserted = [];
+		const editor = {
+			tagName: 'DIV', isConnected: true, hidden: false, className: 'composer', isContentEditable: true,
+			textContent: initial,
+			getAttribute: (k) => (k === 'contenteditable' ? 'true' : null),
+			closest: (sel) => (sel.includes('composer') ? {} : null),
+			getBoundingClientRect: () => ({ width: 620, height: 84, top: 520 }),
+			focus: () => {},
+			dispatchEvent(ev) {
+				if (ev.type !== 'paste') return true;
+				const text = ev.clipboardData.getData('text/plain');
+				pastes.push(text);
+				setTimeout(() => { editor.textContent += text.replace(/\n/g, ''); }, 2);
+				return false;
+			}
+		};
+		const all = doc.querySelectorAll.bind(doc);
+		doc.querySelectorAll = (sel) => [editor, ...all(sel)];
+		doc.execCommand = (_name, _ui, text) => { inserted.push(text); return true; };
+		win.DataTransfer = class {
+			constructor() { this.data = {}; }
+			setData(type, text) { this.data[type] = text; }
+			getData(type) { return this.data[type] || ''; }
+		};
+		win.ClipboardEvent = class {
+			constructor(type, init) { this.type = type; Object.assign(this, init); }
+		};
+		return { doc, win, editor, pastes, inserted };
+	}
+	const richPrompt = 'Generate my 2026 DSH Year in Review as a standalone HTML file:\n- Active days: 2\n- Sessions: 3';
+
+	test('pastes into a rich editor once, keeps the line breaks and reports it as filled', async () => {
+		for (const copied of [true, false]) {
+			const { doc, win, editor, pastes, inserted } = richComposer();
+			const res = await launchWrappedInChat({
+				prompt: richPrompt, year: 2026, copyText: async () => copied,
+				t: (k) => zh[k] || k, doc, win, maxAttempts: 5, retryDelayMs: 10
+			});
+			expect(res).toEqual({ filled: true, copied });
+			expect(pastes).toEqual([richPrompt]);
+			expect(inserted).toEqual([]);
+			expect(editor.textContent).toBe(richPrompt.replace(/\n/g, ''));
+			expect(doc.getElementById('dss-wrapped-toast').textContent).toBe(zh['wrapped.toastFilled'].replace('%d', '2026'));
+			clearWrappedToast(doc);
+		}
+	});
+
+	test('keeps a draft in a rich editor, and a prompt from an earlier click with the edits made to it', async () => {
+		const edited = richPrompt.replace(/\n/g, '') + ' Use a dark theme.';
+		for (const [initial, filled] of [['my unsent draft', false], [edited, true]]) {
+			const { doc, win, editor, pastes, inserted } = richComposer(initial);
+			const res = await launchWrappedInChat({
+				prompt: richPrompt, year: 2026, copyText: async () => true,
+				t: (k) => zh[k] || k, doc, win, maxAttempts: 3, retryDelayMs: 5
+			});
+			expect(res).toEqual({ filled, copied: true });
+			expect([pastes, inserted]).toEqual([[], []]);
+			expect(editor.textContent).toBe(initial);
+			clearWrappedToast(doc);
+		}
+	});
+
 	test('does not claim the prompt was copied when the clipboard write failed', async () => {
 		for (const copyText of [async () => false, async () => { throw new Error('denied'); }]) {
 			for (const dict of [zh, en]) {

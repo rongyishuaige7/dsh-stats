@@ -310,6 +310,34 @@ function findComposerElement(doc, win) {
 	return best;
 }
 
+// Editors differ in how they report line breaks, and DSH's drops them from
+// textContent, so composer texts are compared without any whitespace.
+function squash(text) {
+	return String(text || "").replace(/[\s\u200b\ufeff]/g, "");
+}
+
+function composerText(el) {
+	return squash(typeof el.value === "string" ? el.value : el.textContent);
+}
+
+function holdsPrompt(el, prompt) {
+	var start = squash(prompt).slice(0, 40);
+	return start !== "" && composerText(el).startsWith(start);
+}
+
+// DSH's rich editor strips line breaks from inserted text but keeps them in a
+// paste. An editor that took the paste cancels the event.
+function pasteIntoEditor(el, text, win) {
+	if (!win || typeof win.DataTransfer !== "function" || typeof win.ClipboardEvent !== "function") return false;
+	try {
+		var data = new win.DataTransfer();
+		data.setData("text/plain", text);
+		return el.dispatchEvent(new win.ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data })) === false;
+	} catch {
+		return false;
+	}
+}
+
 function writeComposerElement(el, text, doc, win) {
 	if (!el) return false;
 	var tag = (el.tagName || "").toUpperCase();
@@ -336,8 +364,8 @@ function writeComposerElement(el, text, doc, win) {
 		}
 		if (el.getAttribute?.("contenteditable") === "true" || el.isContentEditable) {
 			if (typeof el.focus === "function") el.focus();
-			var inserted = false;
-			if (doc && typeof doc.getSelection === "function" && typeof doc.createRange === "function" && typeof doc.execCommand === "function") {
+			var inserted = pasteIntoEditor(el, text, win);
+			if (!inserted && doc && typeof doc.getSelection === "function" && typeof doc.createRange === "function" && typeof doc.execCommand === "function") {
 				try {
 					var range = doc.createRange();
 					range.selectNodeContents(el);
@@ -351,18 +379,12 @@ function writeComposerElement(el, text, doc, win) {
 				var InputEv = (win && win.InputEvent) || (typeof InputEvent !== "undefined" ? InputEvent : (win && win.Event) || (typeof Event !== "undefined" ? Event : null));
 				if (InputEv) el.dispatchEvent(new InputEv("input", { bubbles: true, inputType: "insertText", data: text }));
 			}
-			return String(el.textContent || "").indexOf(text.slice(0, 16)) >= 0;
+			return holdsPrompt(el, text);
 		}
 	} catch {
 		return false;
 	}
 	return false;
-}
-
-// An unsent draft in the composer. The prompt itself does not count as one.
-function hasOtherDraft(el, prompt) {
-	var text = String((typeof el.value === "string" ? el.value : el.textContent) || "").replace(/[\u200b\ufeff]/g, "").trim();
-	return text !== "" && text !== prompt.trim();
 }
 
 var toastTimer = null;
@@ -421,12 +443,23 @@ function launchWrappedInChat(options) {
 
 	return new Promise(function(resolve) {
 		var attempts = 0;
+		var wrote = false;
 		var attemptFill = function() {
 			attempts++;
 			var el = findComposerElement(doc, win);
-			// The new session may still be opening, so a composer holding a draft is
-			// checked again; if the draft stays, the clipboard copy takes over.
-			if (el && !hasOtherDraft(el, prompt) && writeComposerElement(el, prompt, doc, win)) {
+			var filled = false;
+			if (el && holdsPrompt(el, prompt)) {
+				// A rich editor shows the text a moment after the write. A prompt left
+				// from an earlier click counts once the new session had time to open.
+				filled = wrote || attempts >= maxAttempts;
+			} else if (el && !composerText(el)) {
+				wrote = true;
+				filled = writeComposerElement(el, prompt, doc, win);
+			}
+			// Anything else in the composer is an unsent draft. It is checked again,
+			// because the new session may still be opening; if the draft stays, the
+			// clipboard copy takes over.
+			if (filled) {
 				copyPromise.then(function(copied) {
 					showWrappedToast(String(t("wrapped.toastFilled")).replace("%d", String(year)), doc);
 					resolve({ filled: true, copied: Boolean(copied) });
