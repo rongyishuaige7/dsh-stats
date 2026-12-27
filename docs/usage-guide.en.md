@@ -4,7 +4,7 @@ This guide covers installing `@rongyi7/dsh-stats` (UI brand **DSH Usage**), the 
 pricing, account queries, data sources and exports. For the introduction see the
 [README](../README.en.md); for architecture and data contracts see [DESIGN.md](../DESIGN.md).
 
-- Applies to: `0.7.1` (published 2026-12-20), on both the desktop app and Web.
+- Applies to: `0.8.0` (published 2026-12-27), on both the desktop app and Web.
 - Supported environments: the DSH desktop app and a DSH Web host.
 
 ## 1. Installation
@@ -68,14 +68,14 @@ dsh plugin --profile <name> add -w @rongyi7/dsh-stats
 Pin a published version (the current stable release in this example):
 
 ```bash
-dsh plugin --profile web add -w @rongyi7/dsh-stats@0.7.1
+dsh plugin --profile web add -w @rongyi7/dsh-stats@0.8.0
 ```
 
 Install a tarball built locally with `npm pack`. The desktop app uses its bundled CLI here too:
 
 ```bash
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin \
-  --profile desktop add -w ./rongyi7-dsh-stats-0.7.1.tgz
+  --profile desktop add -w ./rongyi7-dsh-stats-0.8.0.tgz
 ```
 
 The file name follows the version. For the desktop app, use the §1.1 command with the tarball path
@@ -127,12 +127,12 @@ Restart the host afterwards.
 
 ### 1.8 Versions and compatibility
 
-| Item | Status (checked 2026-12-22) |
+| Item | Status (checked 2026-12-27) |
 | --- | --- |
-| npm stable | `0.7.1`, published 2026-12-20 |
-| DSH on npm | `latest` and `next`: `0.3.0-rc.4`; `alpha`: `0.3.0-alpha.1` |
+| npm stable | `0.8.0`, published 2026-12-27 |
+| DSH on npm | `latest`: `0.3.0-rc.5`; `next`: `0.4.0-rc.1`; `alpha`: `0.4.0-alpha.3` |
 | Harness bundled in the desktop app | `0.2.1-rc.2` (checked 2026-10-28, not rechecked) |
-| Plugin `0.7.x`, `0.6.0` and `0.5.4` declaration | `engines.dsh: >=0.1.0-rc.6 <0.4.0-0`, plus peer ranges |
+| Plugin `0.8.0`, `0.7.x`, `0.6.0` and `0.5.4` declaration | `engines.dsh: >=0.1.0-rc.6 <0.4.0-0`, plus peer ranges |
 | Plugin `0.5.3` declaration | `engines.dsh: >=0.1.0-rc.6 <0.3.0-0` |
 | Plugin `0.4.3` declaration | No `engines.dsh`; peer ranges up to `^0.2.0-rc.2` |
 
@@ -140,10 +140,10 @@ Before loading a plugin, the host checks compatibility: an own `engines.dsh` ran
 only without one does it check every `@deepseek-ai/dsh*` peer range. Both checks let prereleases
 participate (`includePrerelease`). So:
 
-- `0.7.x`, `0.6.0` and `0.5.4` declare an `engines.dsh` range that covers every `0.2.x` and `0.3.x` build (including
-  `0.3.0-alpha.1` and `0.3.0-rc.4`), so they load. `<0.4.0-0` refuses `0.4.0` prereleases like `0.4.0` itself.
+- `0.8.0`, `0.7.x`, `0.6.0` and `0.5.4` declare an `engines.dsh` range that covers every `0.2.x` and `0.3.x` build (including
+  `0.3.0-alpha.1` and `0.3.0-rc.5`), so they load. `<0.4.0-0` refuses `0.4.0` prereleases like `0.4.0` itself.
 - `0.5.3` stops at `<0.3.0-0` and is refused on `0.3.0`. An exemption granted with
-  `dsh plugin allow-version` is no longer needed after upgrading to `0.7.1`.
+  `dsh plugin allow-version` is no longer needed after upgrading to `0.8.0`.
 - `0.4.3` has no `engines.dsh`, and although its peers stop at `^0.2.0-rc.2`, prereleases participate
   in the comparison, so `0.2.1-rc.2` still falls inside the range and it is **allowed to load**.
 
@@ -151,9 +151,10 @@ Loading is not acceptance. `0.4.3` was verified through `0.2.0-rc.2` by module c
 fixtures; the plugin versions with a real Web run are `0.5.0` on `0.2.1-rc.2`, `0.5.2` on `0.2.1-rc.4`, and the
 `0.5.4` host code on `0.2.2-rc.5` and `0.3.0-rc.1` (2026-12-13); `0.6.0` reads sessions through the same
 paths. On hosts with DSH 0.3.0's projection cache APIs, `0.7.x` reads cold sessions from the in-memory
-cache instead; `0.7.1` passed a real Web run on `0.3.0-rc.4` that covers this path (2026-12-22). On other hosts it
+cache instead; `0.7.1` passed a real Web run on `0.3.0-rc.4` that covers this path (2026-12-22), and
+`0.8.0` passed one on `0.3.0-rc.4` and `0.3.0-rc.5` (2026-12-27). On other hosts it
 reads as `0.6.0` does. `0.3.0-alpha.1` has passed the module contracts only. `0.4.3` still loads in the
-desktop app, but it is an unverified combination; upgrading to `0.7.1` is recommended.
+desktop app, but it is an unverified combination; upgrading to `0.8.0` is recommended.
 
 Per-release real-host, module-contract and browser-fixture results are in the
 [compatibility matrix](compatibility.md). “Supports the desktop app” means the current release works
@@ -166,17 +167,28 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
 
 ### 2.1 Overview
 
-- The top row shows estimated cost, token composition, sessions and LLM time; the strip below adds
-  active span, active days, average first token and output speed.
+- The four cards at the top show estimated cost, token composition, sessions and development time;
+  the strip below adds average first token and output speed.
 - The Token card follows the hit rate with “Saved ¥X”: how much more the cache-hit input would have
   cost at the uncached price, estimated at the prices in effect at the time. Subscription, free and
   unpriced usage are left out. An expanded project shows its own figure in the detail head.
 - The scope is Day, Month or All. Month pages through months with activity; the cost card shows the
   change from last month, active days and the daily average. The current month is compared with the
-  same days of last month; hover to see the dates.
+  same days of last month; hover to see the dates. Click the date or month to open a picker and jump
+  to any day or month with activity.
+- In the month view the cost card offers “Set budget”: enter a cap in CNY and the card shows a
+  progress bar, yellow from 85% and red from 100% with the amount over. It compares only the priced
+  cost of that month; a `*` after the percentage means some usage is unpriced. It is a reminder and
+  never blocks a call. The budget is saved in `$DSH_HOME/plugins/dsh-stats/monthly-budget.json` and
+  shared by desktop and Web.
 - The project table sorts by any column with a sticky header, and keeps its sort column and direction
   after the panel closes; expanding a row reveals that project's
-  turns/steps, tool time, first token, tok/s and session details.
+  turns/steps, tool time, first token, tok/s and session details, plus the cost and share of its
+  sub-agent sessions when it has any.
+- The search box above the table matches session titles, project names, paths, models and providers,
+  and opens the projects whose sessions match. It filters the table only, never the top summary.
+- The button in front of a session shows its turns/steps, hit rate, durations and the tokens and cost
+  of each model without leaving the panel; its title opens the conversation.
 - “Filter projects” in the top-right searches projects or paths and hides the ones you don't want.
   Hidden projects are excluded from metrics, the table and the trends page.
 - Projects page 50 at a time and sessions 100 at a time; paging never changes the top summary.
@@ -185,7 +197,8 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
 ### 2.2 Timeline
 
 - **Day**: projects become lanes above half-hour cost or token bars. Click a segment or bar for that
-  half hour, or expand a lane to open its sessions.
+  half hour, or expand a lane to open its sessions. Moving the pointer over the chart snaps a
+  crosshair to the half hour and shows its amount or tokens and the projects involved above the chart.
 - On weekdays that used a model priced by time of day (DeepSeek today), the peak-rate hours are
   shaded. “Peak-rate hours” in the summary is what the day billed at the peak rate and its share of
   the day; its note gives the hours, the multiple and roughly what moving that usage would save.
@@ -200,7 +213,8 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
 
 ### 2.3 Usage trends
 
-- Ranges are the last 7, 30 or 90 days; the metric switches between cost and tokens.
+- Ranges are the last 7, 30 or 90 days, or Monthly; the metric switches between cost and tokens.
+  Monthly draws one bar per calendar month, 24 at most, and a bar opens that month in the overview.
 - The summary strip gives the range total, daily average, active days and the top model; its Token
   card also shows what the cache saved over the range.
 - Daily bars follow, with a dashed line for the average per active day.
@@ -209,8 +223,10 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
 - The page ends with the five most expensive sessions of the range (most tokens on the Token metric),
   with project, date, model, duration and share of the range; only the part inside the range counts.
   Click a title to open the conversation.
-- The model section ranks shares by the current metric. Clicking a bar or heat cell opens that day in
-  the overview.
+- The share section breaks the current metric down by model, project or channel, with a ring and a
+  table that highlight each other. Channels are pay-as-you-go, subscription and unpriced, and a note
+  says how many tokens subscriptions covered. Clicking a bar or heat cell opens that day in the
+  overview.
 - LLM time is split from sessions by token share and is approximate.
 
 ### 2.4 Account balance
@@ -226,7 +242,8 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
   without FX conversion. It turns to the warning color under 3 days; hover for the total and daily
   average. It is hidden with fewer than 3 active days in the last 7, unpriced usage, costs in another
   currency, or a stale balance. The DeepSeek wallet counts API-key and sign-in usage together,
-  whichever of the two rows lists it.
+  whichever of the two rows lists it. When the last 7 days are not enough, the last 30 are used under
+  the same conditions, and the hover note names the window.
 - Each balance account can have an alert line. It compares amounts in the account's own currency,
   without FX conversion. Lines are saved in `$DSH_HOME/plugins/dsh-stats/balance-alerts.json`
   (default `~/.dsh/...`) and shared by desktop and Web; the balance tab reads them once per visit,
@@ -238,7 +255,9 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
   host's line.
 - The sidebar “Usage” entry keeps the balance tab's last read (stored in this browser). When an
   account is used up, below its alert line or under about 3 days left, a dot appears on the icon:
-  red when used up, yellow otherwise. Hover or keyboard focus shows each balance and when it was
+  red when used up, yellow otherwise. A subscription window with less than 20% left also shows the
+  dot, red when it is nearly or fully used. The quick view adds today's estimated cost from the
+  panel's last sync. Hover or keyboard focus shows each balance and when it was
   read; an account whose refresh failed says which earlier read it shows. With a DeepSeek account
   listed, one more row says whether the peak or off-peak price applies and until when (from the
   bundled price calendar). These times are Beijing time, and say so when the system time zone is not
@@ -254,6 +273,22 @@ shows the current data-source status, refresh, export, pricing settings (gear) a
   “Read failed” and the account area shows “Account data could not be read” with its own retry button;
   no banner is added in that case.
 - The account tab has no export: balances are a live snapshot, not historical statistics.
+
+### 2.5 Year in Review
+
+From December 15 to January 25 (Beijing time) the header shows a “Year in Review” entry; the export
+menu has the same item all year. It opens a new conversation and fills in a prompt for you to check
+and send. It never sends anything itself.
+
+- The prompt carries the year's active days, sessions, tokens, cost, development time, top models and
+  workspace names, with the same numbers as the panel.
+- A draft already in the composer is not overwritten; the prompt is only copied to the clipboard.
+- Projects hidden in the panel are left out of the numbers and their names are not in the prompt. The
+  report is made by the model in that conversation reading your local `~/.dsh` logs, so it can still
+  see the logs of hidden projects; the prompt only asks it not to name them.
+- Once sent, the prompt and the logs the model reads go through the model service you use in that
+  conversation and are billed as normal usage.
+- The close button next to the entry hides the header entry for this year.
 
 ## 3. Pricing
 
@@ -474,18 +509,32 @@ or `partial` amounts. Conversely, an `exact` price does not prove the log is com
 Timeline slots, peak/off-peak windows, date ranges and pricing rule times all use explicit Beijing
 time (UTC+8), independent of the host machine's time zone.
 
-### 5.3 Exports
+### 5.3 Local caches
+
+To read fewer logs and open faster, the plugin keeps two derived copies on this machine. Neither is
+uploaded or holds conversation text:
+
+- `$DSH_HOME/cache/dsh-stats-sessions.v1.json` on the host: usage and duration totals per session,
+  checked against the log file's revision, so a changed log is read again. 48 MB at most; it is
+  rebuilt if you delete it.
+- IndexedDB (`dsh-stats-cache`) in this browser: the last statistics result, including project names,
+  paths and session titles. The panel shows it first and replaces it with the host's new result. It
+  is not used after 7 days or for another DSH home.
+
+### 5.4 Exports
 
 - Overview, Timeline and Trends support CSV and JSON.
 - File names say what they cover: one day `dsh-usage-2026-12-18.csv`, one month
   `dsh-usage-2026-11.csv`, All `dsh-usage-all-<today>.csv`, and Trends over the last 7, 30 or 90 days
-  `dsh-usage-last30d-<today>.csv`. JSON files use the same names with `.json`. A new export no longer
+  `dsh-usage-last30d-<today>.csv` or, for Monthly, `dsh-usage-monthly-<today>.csv`. JSON files use the same names with `.json`. A new export no longer
   overwrites the previous one.
 - Exports contain the projects **selected by the current scope**: the current date or month on
   Overview and Timeline (all projects when “All” is selected), and the current range on Trends. Hidden
   projects are included.
 - JSON is an array of those projects, not the complete RPC response, so `meta` and `meta.warnings`
   are not part of it. Each project's session usage rows keep the `cost` object returned by the host.
+- “Copy Markdown summary” in the export menu copies the cost, tokens, sessions, top projects and top
+  models of the current scope as Markdown. Hidden projects are left out.
 - The UI and summaries use RMB only. USD list prices are converted with the fixed FX snapshot, and the
   converted amount lands in `estimated`; it is never described as a settled provider bill.
 - In JSON each usage row has `cost.status`, `cost.ruleId` and `cost.sourceUrl`; USD-priced rows also
@@ -498,9 +547,12 @@ time (UTC+8), independent of the host machine's time zone.
 - Balance has no export: balances are a live snapshot, not historical statistics.
 - Credentials never appear in CSV/JSON exports.
 
-### 5.4 Keyboard
+### 5.5 Keyboard
 
 - `Tab` cycles inside the panel.
+- `1`–`4` switch tabs. In Overview and Timeline, `[` and `]` step one day or month back and forward and
+  `T` jumps to the latest one. `R` refreshes. These keys do nothing while an input is focused or a
+  menu or drawer is open.
 - `Esc` closes the filter, menu or pricing drawer one layer at a time and finally closes the panel.
 - `Enter` sorts from a header button and expands or collapses a row.
 
@@ -523,4 +575,4 @@ time (UTC+8), independent of the host machine's time zone.
 - [Pricing updates and maintenance](pricing-updates.md)
 - [Compatibility matrix](compatibility.md)
 - [Architecture and data contracts](../DESIGN.md)
-- [0.7.1 release notes](release-0.7.1.md) · [0.7.0 release notes](release-0.7.0.md) · [0.6.0 release notes](release-0.6.0.md) · [0.5.4 release notes](release-0.5.4.md) · [0.5.3 release notes](release-0.5.3.md) · [0.5.2 release notes](release-0.5.2.md) · [0.5.1 release notes](release-0.5.1.md) · [0.5.0 release notes](release-0.5.0.md)
+- [0.8.0 release notes](release-0.8.0.md) · [0.7.1 release notes](release-0.7.1.md) · [0.7.0 release notes](release-0.7.0.md) · [0.6.0 release notes](release-0.6.0.md) · [0.5.4 release notes](release-0.5.4.md) · [0.5.3 release notes](release-0.5.3.md) · [0.5.2 release notes](release-0.5.2.md) · [0.5.1 release notes](release-0.5.1.md) · [0.5.0 release notes](release-0.5.0.md)

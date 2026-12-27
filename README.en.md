@@ -66,7 +66,7 @@ For a custom profile, replace `desktop` / `web` with the real profile name.
 
 The plugin requires Node.js 22.15 or newer. The desktop app ships its own runtime, so no separate Node install is needed there.
 
-The npm stable release is `0.7.1` (published 2026-12-20); both the desktop app and Web can install it, and the interface notes below follow this release. `0.7.1` fixes the version sent with the DeepSeek sign-in read, the message when an alert line cannot be saved, the Beijing-time labels in the sidebar quick view and how the host side finds the DSH home. `0.7.0` added the DeepSeek sign-in balance, balance alert lines kept on the host (shared by desktop and Web) and a balance dot on the sidebar entry; export files are named after their scope and the project table remembers its sort. On hosts with DSH 0.3.0's projection cache APIs, cold sessions come straight from the in-memory cache without opening their logs. `engines.dsh` stays `<0.4.0-0`. The real Web runs on DSH `0.2.2-rc.5` and `0.3.0-rc.1` come from `0.5.4`; on hosts without those APIs `0.7.x` reads through the same paths. npm `latest`/`next` is now `0.3.0-rc.4`; `0.7.1` passed a real Web run on it (2026-12-22), including the new read path. `0.3.0-alpha.1` loads but has passed the module contracts only. The plugin requires Node.js 22.15 or newer. See the [0.7.1](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.1.md) and [0.7.0 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md).
+The npm stable release is `0.8.0` (published 2026-12-27); both the desktop app and Web can install it, and the interface notes below follow this release. `0.8.0` adds a monthly budget, session search and in-place details, monthly trends, shares by project and channel, subscription quota alerts, keyboard shortcuts and a year-end Year in Review entry. The panel shows the last result first and then updates it, and the host no longer re-reads unchanged logs after a restart. `engines.dsh` stays `<0.4.0-0`, so `0.4.0` prereleases do not load. `0.8.0` passed a real Web run on DSH `0.3.0-rc.4` and on `0.3.0-rc.5`, the npm `latest` (2026-12-27); older DSH releases passed the module contracts only this time, and `0.3.0-alpha.1` rests on its earlier contract run. The plugin requires Node.js 22.15 or newer. See the [0.8.0 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.8.0.md).
 
 Pinned versions, local tarballs, registration checks, upgrades and pnpm troubleshooting are in the [installation section of the guide](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.en.md#1-installation).
 
@@ -74,11 +74,11 @@ Pinned versions, local tarballs, registration checks, upgrades and pnpm troubles
 
 The panel has four tabs. The header always shows the data-source status, refresh, export, pricing settings and close. The plugin version and the project repository link sit at the foot of the Models list in pricing settings and open GitHub in a new window.
 
-Keyboard: `Tab` cycles inside the panel; `Esc` closes the filter, menu and pricing drawer one layer at a time and finally the panel; `Enter` sorts from a header button and expands or collapses a row.
+Keyboard: `1`–`4` switch tabs, `[` and `]` step through dates, `T` jumps to the latest day and `R` refreshes; `Tab` cycles inside the panel; `Esc` closes the filter, menu and pricing drawer one layer at a time and finally the panel; `Enter` sorts from a header button and expands or collapses a row.
 
 ### Overview
 
-Usage and estimated cost by project, for one day, one month or all history; the month view compares cost with last month, and the current month with the same days of last month. The Token card estimates what the cache saved after the hit rate (what the cache-hit input would have cost more at the uncached price). Sort by any column, expand a project for its cache saving, turns/steps, tool time, first token, tok/s and session details, and search or hide projects in the top-right. Hidden projects are excluded from metrics and trends. Projects page 50 at a time and sessions 100 at a time; paging never changes the top summary.
+Usage and estimated cost by project, for one day, one month or all history; the month view compares cost with last month, and the current month with the same days of last month. The Token card estimates what the cache saved after the hit rate (what the cache-hit input would have cost more at the uncached price). Sort by any column, expand a project for its cache saving, turns/steps, tool time, first token, tok/s and session details, and open a session in place to see each model's usage. Search sessions, projects and models above the table, or hide projects in the top-right; hidden projects are excluded from metrics and trends. In the month view you can set a monthly budget; the cost card shows the progress and never blocks a call. Projects page 50 at a time and sessions 100 at a time; paging never changes the top summary.
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/overview.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/overview.png" alt="Overview with summary metrics and the project table (real data, sensitive values masked)" width="100%"></a>
@@ -97,7 +97,7 @@ The day view arranges projects as lanes above half-hour cost or token bars; clic
 
 ### Usage trends
 
-Ranges are the last 7, 30 or 90 days, and the metric switches between cost and tokens. The summary strip gives the range total, daily average and top model; daily bars follow, then a fixed 26-week activity heatmap, a model share table for the current metric, and the five most expensive sessions of the range, whose titles open the conversation. Clicking a bar or heat cell opens that day in the overview.
+Ranges are the last 7, 30 or 90 days, or Monthly, and the metric switches between cost and tokens. The summary strip gives the range total, daily average and top model; daily bars follow, then a fixed 26-week activity heatmap, a share table by model, project or channel, and the five most expensive sessions of the range, whose titles open the conversation. Clicking a bar or heat cell opens that day in the overview.
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/trends.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/trends.png" alt="Usage trends, activity heatmap and model shares (real data, sensitive values masked)" width="100%"></a>
@@ -105,11 +105,15 @@ Ranges are the last 7, 30 or 90 days, and the metric switches between cost and t
 
 ### Account balance
 
-Every connected account appears in one list, ordered by urgency: exhausted or nearly exhausted quotas, invalid credentials and stale snapshots come first. With multiple accounts, the strip totals available balance per currency and shows the tightest quota and how many accounts need attention. Balance accounts show roughly how many days they last at the last 7 days' average spend. Each balance account can have an alert line, saved on the host and shared by desktop and Web. After the panel closes, the sidebar “Usage” entry keeps the last balance read: a dot appears when an account is used up, below its alert line or under about 3 days left, and hovering shows each balance, when it was read and whether DeepSeek is in its peak or off-peak period. The entry itself never queries, polls or pops anything up.
+Every connected account appears in one list, ordered by urgency: exhausted or nearly exhausted quotas, invalid credentials and stale snapshots come first. With multiple accounts, the strip totals available balance per currency and shows the tightest quota and how many accounts need attention. Balance accounts show roughly how many days they last at the last 7 days' average spend, or the last 30 when 7 are not enough. Each balance account can have an alert line, saved on the host and shared by desktop and Web. After the panel closes, the sidebar “Usage” entry keeps the last balance read: a dot appears when an account is used up, below its alert line, under about 3 days left, or a subscription quota has less than 20% left; hovering shows each balance, when it was read, today's estimated cost and whether DeepSeek is in its peak or off-peak period. The entry itself never queries, polls or pops anything up.
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/balance.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/balance.png" alt="Multi-account balance list, summary strip and not-connected group (demo data)" width="100%"></a>
 </p>
+
+### Year in Review
+
+From December 15 to January 25 the header shows a Year in Review entry. It opens a new conversation with the prompt filled in for you to check and send, and the model builds an HTML report from your local logs. A draft in the composer is kept; the prompt then goes to the clipboard only.
 
 ### Pricing settings
 
@@ -181,7 +185,7 @@ Documentation index:
 - [Usage guide](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.en.md) (English) · [使用指南](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md) (中文)
 - [Pricing updates and maintenance](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/pricing-updates.md)
 - [Compatibility matrix](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/compatibility.md)
-- [0.7.1 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.1.md) · [0.7.0 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md) · [0.6.0 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.6.0.md) · [0.5.4 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.4.md) · [0.5.3 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md) · [0.5.2 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
+- [0.8.0 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.8.0.md) · [0.7.1 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.1.md) · [0.7.0 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md) · [0.6.0 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.6.0.md) · [0.5.4 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.4.md) · [0.5.3 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md) · [0.5.2 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 release notes](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
 
 ## 🙌 Contributing and license
 

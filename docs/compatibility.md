@@ -16,6 +16,7 @@
 | `0.2.2-rc.5` | Web on `24.24.0`, contracts on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real cache/restore/v4 handles/per-record/live Session | full Web verified |
 | `0.3.0-rc.1` | Web on `24.24.0`, contracts on `22.22.0` | full Web boot verified | official plugin install verified | full Web + schema verified | real sessionData read/getProjections/cache write/live Session | full Web verified |
 | `0.3.0-rc.4` | Web on `24.24.0`, contracts on `22.23.5` | full Web boot verified | official plugin install verified | full Web + schema verified | real sessionData read/getProjections/getProjectionsFromCache/cache write/live Session | full Web verified |
+| `0.3.0-rc.5` | Web on `24.24.0`, contracts on `22.23.5` | full Web boot verified | official plugin install verified | full Web + schema verified | real sessionData read/getProjections/getProjectionsFromCache/cache write/live Session | full Web verified |
 
 `0.1.2-rc.1` is intentionally excluded from the verified matrix: it contains a known projection defect. Use `0.1.3-alpha.2` or later as the minimum verified baseline. Older rows are retained as historical context.
 
@@ -270,6 +271,39 @@ With both releases verified:
   It refuses `0.4.0` prereleases.
 - The CI contract matrix runs the two new releases on Node 24, as their
   `engines.node` requires.
+
+## December 27, 2026 real Web verification (Harness 0.3.0-rc.4 and 0.3.0-rc.5 + plugin 0.8.0)
+
+`0.3.0-rc.5` is the npm `latest` tag. The runs used the one-off GitHub Actions
+job of December 22 on the branch `verify-dsh-0.8.0`, once per Harness release:
+`ubuntu-24.04`, Node `24.24.0`, npm `11.21.3`, pnpm `11.29.1`, Chrome
+`158.0.8127.88`, a fresh `DSH_HOME` and `DSH_AGENTS_HOME`, no credentials. The
+plugin was the `npm pack` tarball of the checked-out commit, installed with
+`dsh plugin --profile web add -w` without an `allow-version` exemption.
+
+- The three sessions of December 22 gave the same amounts and read paths. A
+  second host process read all three from the new session cache without opening
+  a log.
+- `npm run smoke:web` with `DSH_SMOKE_EXPECT_HOST=1` and
+  `DSH_SMOKE_EXPECT_PRICING=1` **passed** in an English and a Chinese browser on
+  both releases: data status `exact`, CNY 4.90 in the all-time view, catalog
+  `2026101919`, 0 console errors, 0 runtime exceptions, 0 failed requests,
+  screenshots at 1440 and 390 px.
+- Extra steps for 0.8.0, all passed: an empty search and its reset, a session
+  opened in place, a monthly budget saved in one browser and read from the host
+  in the other, monthly trends with the three breakdowns, the `1` and `3` keys,
+  and the same total after a page reload.
+- The Year in Review entry was clicked with an empty composer and with a draft.
+  The first run found two faults: the toast reported a failure although the
+  prompt was in the composer, and the prompt lost its line breaks. After the
+  fix (`8b7e7dc`) the prompt arrives with its line breaks, the toast is right,
+  and the draft stays.
+- Scope: synthetic sessions and no provider account, so live balances,
+  subscription alerts and the DeepSeek sign-in read were not exercised. The
+  report prompt was not sent to a model.
+
+`scripts/harness-versions.json` now lists `0.3.0-rc.5`. The peer ranges and
+`engines.dsh` already covered it.
 
 ## December 22, 2026 real Web verification (Harness 0.3.0-rc.4 + plugin 0.7.1)
 

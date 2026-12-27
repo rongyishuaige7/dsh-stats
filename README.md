@@ -68,7 +68,7 @@ dsh plugin --profile web add -w @rongyi7/dsh-stats
 
 插件要求 Node.js 22.15 或更高；桌面端自带运行时，不需要另外安装 Node。
 
-npm 上的稳定版是 `0.7.1`（2026-12-20 发布），桌面端和 Web 都可以直接安装，下面的界面说明按这个版本写。`0.7.1` 修正了 DeepSeek 登录余额读取时带的版本号、提醒线保存失败时的提示、侧栏速览的北京时间标注和宿主侧 DSH 主目录的解析。`0.7.0` 新增 DeepSeek 登录账号余额、保存在宿主上的余额提醒线（桌面端和 Web 共用）和侧栏余额状态点，导出文件按范围命名，项目表记住排序；在提供 DSH 0.3.0 投影缓存接口的宿主上，冷会话直接从内存缓存读取，不再打开日志。`engines.dsh` 仍是 `<0.4.0-0`。DSH `0.2.2-rc.5` 和 `0.3.0-rc.1` 上的真实 Web 验证来自 `0.5.4`，没有这些接口的宿主上 `0.7.x` 沿用同一读取路径。npm `latest`/`next` 现为 `0.3.0-rc.4`，`0.7.1` 已在上面完成真实 Web 验证（2026-12-22），包括新的读取路径；`0.3.0-alpha.1` 可以加载，但只通过了模块契约。插件要求 Node.js 22.15 或更高。详见 [0.7.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.1.md) 和 [0.7.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md)。
+npm 上的稳定版是 `0.8.0`（2026-12-27 发布），桌面端和 Web 都可以直接安装，下面的界面说明按这个版本写。`0.8.0` 新增月度预算、会话搜索与就地明细、按月趋势、按项目和渠道的占比、订阅额度提醒、快捷键和年末的年度报告入口；面板先显示上次的结果再更新，宿主重启后不再重读没有变化的日志。`engines.dsh` 仍是 `<0.4.0-0`，`0.4.0` 的预发布版不能加载。`0.8.0` 已在 DSH `0.3.0-rc.4` 和 npm `latest` 的 `0.3.0-rc.5` 上完成真实 Web 验证（2026-12-27）；更早的 DSH 版本这次只通过了模块契约，`0.3.0-alpha.1` 沿用之前的契约结果。插件要求 Node.js 22.15 或更高。详见 [0.8.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.8.0.md)。
 
 固定版本、本地 tarball、注册验证、升级卸载和 pnpm 排错，见[使用指南的安装部分](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md#1-安装)。
 
@@ -76,11 +76,11 @@ npm 上的稳定版是 `0.7.1`（2026-12-20 发布），桌面端和 Web 都可�
 
 面板有四个标签页，头部固定显示数据来源状态、刷新、导出、计价设置和关闭。插件版本和项目仓库入口在计价设置「模型价格」列表的底部，点击会在新窗口打开 GitHub。
 
-键盘：`Tab` 在面板内循环，`Esc` 逐层关闭筛选、菜单和价格抽屉、最后关闭面板，表头按钮按 `Enter` 排序，展开按钮按 `Enter` 展开或收起。
+键盘：`1`–`4` 切换标签页，`[`、`]` 翻日期，`T` 回到最近一天，`R` 刷新；`Tab` 在面板内循环，`Esc` 逐层关闭筛选、菜单和价格抽屉、最后关闭面板，表头按钮按 `Enter` 排序，展开按钮按 `Enter` 展开或收起。
 
 ### 项目总览
 
-按项目看用量和预估费用，可以按日、按月或看全部历史；按月时费用卡和上月比较，当月只和上月同样的天数比。Token 卡在命中率后面估算缓存省下的钱（命中的输入按未命中价计要多付多少）。表格可按任意列排序，展开项目查看缓存省下的钱、轮/步、工具时长、首 token、tok/s 和会话明细；右上角可以搜索并隐藏项目，隐藏的项目不计入指标和趋势。项目每页 50 个、会话每页 100 条，翻页不改变顶部汇总。
+按项目看用量和预估费用，可以按日、按月或看全部历史；按月时费用卡和上月比较，当月只和上月同样的天数比。Token 卡在命中率后面估算缓存省下的钱（命中的输入按未命中价计要多付多少）。表格可按任意列排序，展开项目查看缓存省下的钱、轮/步、工具时长、首 token、tok/s 和会话明细，会话可以就地展开看每个模型的用量。表格上方可以搜索会话、项目和模型；右上角可以隐藏项目，隐藏的项目不计入指标和趋势。按月时可以设一个月度预算，费用卡上显示进度，超出只提醒、不限制调用。项目每页 50 个、会话每页 100 条，翻页不改变顶部汇总。
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/overview.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/overview.png" alt="项目总览：汇总指标与项目表（真实数据，敏感信息已打码）" width="100%"></a>
@@ -99,7 +99,7 @@ npm 上的稳定版是 `0.7.1`（2026-12-20 发布），桌面端和 Web 都可�
 
 ### 用量趋势
 
-范围可选近 7 / 30 / 90 天，指标可在费用和 Token 之间切换。上方摘要给出区间合计、日均和最常用模型，中间是每日柱图，下面是固定 26 周的活动热力图，再往下按当前指标列出模型占比，最后是范围内费用最高的 5 个会话，点标题直接打开对话。点柱子或热力格会跳到那天的总览。
+范围可选近 7 / 30 / 90 天或按月，指标可在费用和 Token 之间切换。上方摘要给出区间合计、日均和最常用模型，中间是每日柱图，下面是固定 26 周的活动热力图，再往下按模型、项目或渠道列出占比，最后是范围内费用最高的 5 个会话，点标题直接打开对话。点柱子或热力格会跳到那天的总览。
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/trends.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/trends.png" alt="用量趋势、活动热力图和模型占比（真实数据，敏感信息已打码）" width="100%"></a>
@@ -107,11 +107,15 @@ npm 上的稳定版是 `0.7.1`（2026-12-20 发布），桌面端和 Web 都可�
 
 ### 账户余额
 
-一屏列出所有已接入账户，按紧急程度排序：额度或余额快用完、凭证失效、快照过期的账户排在最前面。多账户时顶部按币种合计可用余额，并给出最紧的额度和需要关注的账户数。余额账户按近 7 天的日均费用显示大约还能用几天。每个余额账户可以设一条提醒线，保存在宿主上，桌面端和 Web 共用。面板关上以后，侧栏「用量」入口保留最近一次读到的余额：有账户用完、低于提醒线或约可用不到 3 天时亮一个状态点，悬停能看到各账户余额、读取时间和 DeepSeek 当前是高峰价还是低峰价。入口本身不查询、不轮询，也不弹窗。
+一屏列出所有已接入账户，按紧急程度排序：额度或余额快用完、凭证失效、快照过期的账户排在最前面。多账户时顶部按币种合计可用余额，并给出最紧的额度和需要关注的账户数。余额账户按近 7 天的日均费用（不够时用近 30 天）显示大约还能用几天。每个余额账户可以设一条提醒线，保存在宿主上，桌面端和 Web 共用。面板关上以后，侧栏「用量」入口保留最近一次读到的余额：有账户用完、低于提醒线、约可用不到 3 天，或订阅额度剩不到 20% 时亮一个状态点，悬停能看到各账户余额、读取时间、今日预估费用和 DeepSeek 当前是高峰价还是低峰价。入口本身不查询、不轮询，也不弹窗。
 
 <p align="center">
   <a href="https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/images/balance.png"><img src="https://raw.githubusercontent.com/rongyishuaige7/dsh-stats/main/docs/images/balance.png" alt="多账户余额列表、摘要条和未接入组（演示数据）" width="100%"></a>
 </p>
+
+### 年度报告
+
+每年 12 月 15 日到次年 1 月 25 日，头部会出现年度报告入口。点一下会新开对话并填好指令，由你确认后发送，模型读取本机日志生成一份 HTML 报告；输入框里有草稿时只复制到剪贴板。
 
 ### 计价设置
 
@@ -183,7 +187,7 @@ npm test
 - [使用指南](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.md)（中文）· [Usage guide](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/usage-guide.en.md)（English）
 - [动态价格设计与维护](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/pricing-updates.md)
 - [兼容性矩阵](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/compatibility.md)
-- [0.7.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.1.md) · [0.7.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md) · [0.6.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.6.0.md) · [0.5.4 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.4.md) · [0.5.3 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md) · [0.5.2 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
+- [0.8.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.8.0.md) · [0.7.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.1.md) · [0.7.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.7.0.md) · [0.6.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.6.0.md) · [0.5.4 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.4.md) · [0.5.3 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.3.md) · [0.5.2 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.2.md) · [0.5.1 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.1.md) · [0.5.0 发布说明](https://github.com/rongyishuaige7/dsh-stats/blob/main/docs/release-0.5.0.md)
 
 ## 🙌 参与与许可
 
