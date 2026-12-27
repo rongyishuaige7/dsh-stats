@@ -8,7 +8,7 @@
 // Font sizes use the six --dss-fs-* steps (11/12/13/15/20/28px). The one
 // exception is the sidebar trigger, which stays at 14px to match the host.
 const css = `
-:where(.dss-overlay, .dss-trigger, .dss-tt) {
+:where(.dss-overlay, .dss-trigger, .dss-tt, .dss-wrapped-toast) {
   --dss-text: var(--dsw-alias-label-primary, #e7eaf0);
   --dss-text-2: var(--dsw-alias-label-secondary, #a6adbb);
   --dss-text-3: var(--dsw-alias-label-tertiary, #6b7280);
@@ -97,7 +97,7 @@ const css = `
   --dss-overlay-top: max(6vh, var(--dsh-frame-overlay-top, 6vh));
 }
 
-body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
+body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt, .dss-wrapped-toast) {
   --dss-text: var(--dsw-alias-label-primary, #111827);
   --dss-text-2: var(--dsw-alias-label-secondary, #4b5563);
   --dss-text-3: var(--dsw-alias-label-tertiary, #6b7280);
@@ -340,6 +340,16 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
 .dss-menu-item:hover,.dss-menu-item:focus-visible{background:var(--dss-hover)}
 .dss-menu-item-title{font-weight:600}
 .dss-menu-item-hint{color:var(--dss-text-3);font-size:var(--dss-fs-xs)}
+.dss-menu-sep{height:1px;margin:4px 6px;background:var(--dss-line-soft)}
+.dss-wrapped-pill{display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;max-width:220px;height:28px;border-radius:999px;border:1px solid var(--dss-accent-line);background:var(--dss-accent-soft);color:var(--dss-text);-webkit-app-region:no-drag;app-region:no-drag;transition:background-color .14s,border-color .14s}
+.dss-wrapped-pill:hover{border-color:var(--dss-accent)}
+.dss-wrapped-go{display:inline-flex;align-items:center;gap:6px;min-width:0;height:100%;padding:0 6px 0 10px;border:0;background:none;color:inherit;font-size:var(--dss-fs-sm);font-weight:600;cursor:pointer;white-space:nowrap}
+.dss-wrapped-text{overflow:hidden;text-overflow:ellipsis}
+.dss-wrapped-dot{width:6px;height:6px;border-radius:50%;background:var(--dss-accent);flex:none}
+.dss-wrapped-close{display:inline-grid;place-items:center;width:22px;height:22px;margin-right:3px;border:0;border-radius:50%;background:none;color:var(--dss-text-3);cursor:pointer;flex:none;transition:background-color .12s,color .12s}
+.dss-wrapped-close:hover{background:var(--dss-hover);color:var(--dss-text)}
+.dss-wrapped-toast{position:fixed;left:50%;top:20px;z-index:2100;max-width:min(460px,calc(100vw - 32px));padding:10px 16px;border-radius:10px;border:1px solid var(--dss-line);background:var(--dss-panel);color:var(--dss-text);box-shadow:var(--dss-shadow-pop);font-size:var(--dss-fs-md);font-weight:500;line-height:1.45;pointer-events:none;opacity:0;transform:translate(-50%,-8px);transition:opacity .18s ease,transform .18s ease}
+.dss-wrapped-toast.show{opacity:1;transform:translate(-50%,0)}
 .dss-status-banner{display:flex;align-items:flex-start;gap:10px;padding:10px 20px;border-bottom:1px solid var(--dss-warn-line);background:var(--dss-warn-soft);font-size:var(--dss-fs-sm);color:var(--dss-text);flex:none}
 .dss-status-banner.info{border-bottom-color:var(--dss-line);background:var(--dss-info-soft)}
 .dss-status-banner-icon{margin-top:2px;color:var(--dss-warn);flex:none}
@@ -370,6 +380,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt) {
   .dss-head-actions{gap:4px}
   .dss-act-group{padding-left:2px}
   .dss-status-text,.dss-export-label{display:none}
+  .dss-wrapped-pill{max-width:140px}
 }
 @media (max-width:640px){
   .dss-drawer{width:100%}

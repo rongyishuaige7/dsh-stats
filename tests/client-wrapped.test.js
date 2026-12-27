@@ -1,0 +1,569 @@
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const React = require('react');
+const { zh, en } = require('../src/client-locale.cjs');
+const { createOpenStore } = require('../src/client-data.cjs');
+const {
+	wrappedWindowState,
+	summarizeWrappedYear,
+	buildWrappedPrompt,
+	findComposerElement,
+	writeComposerElement,
+	clearWrappedToast,
+	launchWrappedInChat
+} = require('../src/client-wrapped.cjs');
+const { WrappedBubble, ExportMenu } = require('../src/client-header.cjs');
+const clientMod = require('../src/client.cjs');
+const { StatsPanel } = clientMod.__test;
+
+const SLOT_MS = 1800000;
+
+function slotAt(iso) {
+	return Math.floor(Date.parse(iso) / SLOT_MS);
+}
+
+function makeFakeStorage() {
+	const store = new Map();
+	return {
+		getItem: (k) => (store.has(k) ? store.get(k) : null),
+		setItem: (k, v) => { store.set(k, String(v)); },
+		removeItem: (k) => { store.delete(k); },
+		clear: () => { store.clear(); }
+	};
+}
+
+function mountComponent(Component, initialProps) {
+	const states = [];
+	const refs = [];
+	const memos = [];
+	const callbacks = [];
+	const effects = [];
+	let stateIdx = 0;
+	let refIdx = 0;
+	let memoIdx = 0;
+	let cbIdx = 0;
+	let effectIdx = 0;
+	let currentProps = initialProps;
+	let lastTree = null;
+	let dirty = false;
+
+	const internals = React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
+	const dispatcherHolder = internals?.ReactCurrentDispatcher || internals?.H;
+
+	const depsChanged = (prev, next) => {
+		if (!prev || !next || prev.length !== next.length) return true;
+		for (let i = 0; i < next.length; i++) if (!Object.is(prev[i], next[i])) return true;
+		return false;
+	};
+
+	const subscriptions = [];
+	const flushRender = () => {
+		dirty = false;
+		stateIdx = 0;
+		refIdx = 0;
+		memoIdx = 0;
+		cbIdx = 0;
+		effectIdx = 0;
+		const pendingEffects = [];
+
+		const dispatcher = {
+			useState(init) {
+				const idx = stateIdx++;
+				if (idx >= states.length) states.push(typeof init === 'function' ? init() : init);
+				const setState = (next) => {
+					const prev = states[idx];
+					const resolved = typeof next === 'function' ? next(prev) : next;
+					if (!Object.is(prev, resolved)) {
+						states[idx] = resolved;
+						if (!dirty) {
+							dirty = true;
+							queueMicrotask(() => { if (dirty) flushRender(); });
+						}
+					}
+				};
+				return [states[idx], setState];
+			},
+			useRef(init) {
+				const idx = refIdx++;
+				if (idx >= refs.length) refs.push({ current: init });
+				return refs[idx];
+			},
+			useMemo(fn, deps) {
+				const idx = memoIdx++;
+				if (idx >= memos.length || depsChanged(memos[idx].deps, deps)) {
+					memos[idx] = { value: fn(), deps };
+				}
+				return memos[idx].value;
+			},
+			useCallback(fn, deps) {
+				const idx = cbIdx++;
+				if (idx >= callbacks.length || depsChanged(callbacks[idx].deps, deps)) {
+					callbacks[idx] = { value: fn, deps };
+				}
+				return callbacks[idx].value;
+			},
+			useEffect(fn, deps) {
+				const idx = effectIdx++;
+				if (idx >= effects.length) {
+					effects.push({ deps, cleanup: null });
+					pendingEffects.push({ idx, fn });
+				} else if (deps === undefined || depsChanged(effects[idx].deps, deps)) {
+					effects[idx].deps = deps;
+					pendingEffects.push({ idx, fn });
+				}
+			},
+			useLayoutEffect(fn, deps) { return dispatcher.useEffect(fn, deps); },
+			useContext() { return null; },
+			useSyncExternalStore(subscribe, getSnapshot) {
+				if (!subscriptions.includes(subscribe)) {
+					subscriptions.push(subscribe);
+					subscribe(() => {
+						if (!dirty) {
+							dirty = true;
+							queueMicrotask(() => { if (dirty) flushRender(); });
+						}
+					});
+				}
+				return getSnapshot();
+			},
+		};
+
+		const prevDispatcher = dispatcherHolder.current;
+		dispatcherHolder.current = dispatcher;
+		try {
+			lastTree = Component(currentProps);
+		} finally {
+			dispatcherHolder.current = prevDispatcher;
+		}
+
+		for (const item of pendingEffects) {
+			if (typeof effects[item.idx].cleanup === 'function') {
+				try { effects[item.idx].cleanup(); } catch {}
+			}
+			const cleanup = item.fn();
+			effects[item.idx].cleanup = typeof cleanup === 'function' ? cleanup : null;
+		}
+	};
+
+	const flush = async (ticks = 6) => {
+		for (let i = 0; i < ticks; i++) {
+			if (dirty) flushRender();
+			await new Promise((r) => setTimeout(r, 0));
+			if (dirty) flushRender();
+		}
+	};
+
+	flushRender();
+	return {
+		tree: () => lastTree,
+		flush,
+		unmount: () => {
+			dirty = false;
+			for (const eff of effects) {
+				if (typeof eff?.cleanup === 'function') try { eff.cleanup(); } catch {}
+			}
+		},
+	};
+}
+
+function findInTree(node, predicate) {
+	if (!node || typeof node !== 'object') return null;
+	if (Array.isArray(node)) {
+		for (const child of node) {
+			const hit = findInTree(child, predicate);
+			if (hit) return hit;
+		}
+		return null;
+	}
+	if (predicate(node)) return node;
+	if (node.props && node.props.children) return findInTree(node.props.children, predicate);
+	return null;
+}
+
+function makeFakeComposerDoc(withTextarea = true) {
+	const nodes = [];
+	const bodyChildren = [];
+	const events = [];
+
+	class FakeEvent {
+		constructor(type, opts) {
+			this.type = type;
+			this.bubbles = Boolean(opts?.bubbles);
+		}
+	}
+
+	class FakeTextArea {
+		constructor() {
+			this.tagName = 'TEXTAREA';
+			this._value = '';
+			this.isConnected = true;
+			this.hidden = false;
+			this.className = 'chat-composer-input';
+			this.focused = false;
+			this.selection = null;
+			this.trackerValues = [];
+			this._valueTracker = { setValue: (v) => this.trackerValues.push(v) };
+		}
+		get value() { return this._value; }
+		set value(v) { this._value = String(v); }
+		getAttribute(name) {
+			if (name === 'placeholder') return '输入你的问题';
+			if (name === 'data-testid') return 'composer-input';
+			return null;
+		}
+		closest(sel) {
+			if (sel === '.dss-overlay') return null;
+			if (sel.includes('composer')) return {};
+			return null;
+		}
+		getBoundingClientRect() { return { width: 620, height: 84, top: 520 }; }
+		dispatchEvent(ev) { events.push(ev.type); return true; }
+		focus() { this.focused = true; }
+		setSelectionRange(a, b) { this.selection = [a, b]; }
+	}
+
+	const textarea = withTextarea ? new FakeTextArea() : null;
+	if (textarea) nodes.push(textarea);
+
+	const overlayTextarea = new FakeTextArea();
+	overlayTextarea.closest = (sel) => (sel === '.dss-overlay' ? {} : null);
+	nodes.push(overlayTextarea);
+
+	const doc = {
+		body: {
+			appendChild(el) {
+				el.isConnected = true;
+				bodyChildren.push(el);
+				return el;
+			}
+		},
+		createElement(tag) {
+			const classes = new Set();
+			const attrs = new Map();
+			const el = {
+				tagName: tag.toUpperCase(),
+				id: '',
+				className: '',
+				textContent: '',
+				isConnected: false,
+				classList: {
+					add: (c) => classes.add(c),
+					remove: (c) => classes.delete(c),
+					contains: (c) => classes.has(c)
+				},
+				setAttribute: (k, v) => attrs.set(k, v),
+				getAttribute: (k) => attrs.get(k) || null,
+				remove() {
+					this.isConnected = false;
+					const idx = bodyChildren.indexOf(this);
+					if (idx >= 0) bodyChildren.splice(idx, 1);
+				}
+			};
+			return el;
+		},
+		getElementById(id) {
+			return bodyChildren.find((c) => c.id === id) || null;
+		},
+		querySelectorAll() {
+			return nodes;
+		}
+	};
+
+	const win = {
+		Event: FakeEvent,
+		HTMLTextAreaElement: FakeTextArea,
+		getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' })
+	};
+
+	return { doc, win, textarea, overlayTextarea, events, bodyChildren };
+}
+
+describe('wrappedWindowState (UTC+8 seasonal window)', () => {
+	test('opens Dec 15 and closes after Jan 25 Beijing time, rolling year cleanly', () => {
+		expect(wrappedWindowState(Date.parse('2026-12-14T23:59:59+08:00'))).toEqual({ inWindow: false, year: 2026 });
+		expect(wrappedWindowState(Date.parse('2026-12-15T00:00:00+08:00'))).toEqual({ inWindow: true, year: 2026 });
+		expect(wrappedWindowState(Date.parse('2026-12-26T12:00:00+08:00'))).toEqual({ inWindow: true, year: 2026 });
+		expect(wrappedWindowState(Date.parse('2027-01-01T00:00:00+08:00'))).toEqual({ inWindow: true, year: 2026 });
+		expect(wrappedWindowState(Date.parse('2027-01-25T23:59:59+08:00'))).toEqual({ inWindow: true, year: 2026 });
+		expect(wrappedWindowState(Date.parse('2027-01-26T00:00:00+08:00'))).toEqual({ inWindow: false, year: 2026 });
+		expect(wrappedWindowState(Date.parse('2027-06-30T12:00:00+08:00'))).toEqual({ inWindow: false, year: 2026 });
+		expect(wrappedWindowState(Date.parse('2027-07-01T12:00:00+08:00'))).toEqual({ inWindow: false, year: 2027 });
+		expect(wrappedWindowState(Date.parse('2027-12-15T00:00:00+08:00'))).toEqual({ inWindow: true, year: 2027 });
+	});
+});
+
+describe('summarizeWrappedYear & buildWrappedPrompt', () => {
+	const projects = [
+		{
+			id: 'p1',
+			name: 'dsh-stats',
+			sessions: [
+				{
+					id: 's1',
+					subagent: false,
+					slotUsage: [
+						{
+							slot: slotAt('2026-12-24T10:00:00+08:00'),
+							uncached: 20000,
+							cacheRead: 180000,
+							output: 10000,
+							cacheWrite: 0,
+							modelCanonical: 'deepseek-v4',
+							cost: { currency: 'CNY', amount: 12.5, pricing: { cacheSavingAmount: 30 } }
+						},
+						{
+							slot: slotAt('2026-12-25T10:00:00+08:00'),
+							uncached: 10000,
+							cacheRead: 90000,
+							output: 5000,
+							cacheWrite: 0,
+							modelCanonical: 'deepseek-v4',
+							cost: { currency: 'CNY', amount: 6.5, pricing: { cacheSavingAmount: 15 } }
+						},
+						// 2026-12-31 16:00 UTC is 2027-01-01 00:00 UTC+8 -> must NOT count toward 2026
+						{
+							slot: slotAt('2027-01-01T00:00:00+08:00'),
+							uncached: 999999,
+							cacheRead: 0,
+							output: 0,
+							cacheWrite: 0,
+							modelCanonical: 'other-model',
+							cost: { currency: 'CNY', amount: 99 }
+						}
+					],
+					slots: [
+						{ slot: slotAt('2026-12-24T10:00:00+08:00'), ms: 1800000 },
+						{ slot: slotAt('2026-12-25T10:00:00+08:00'), ms: 1800000 }
+					],
+					slotStats: [
+						{ slot: slotAt('2026-12-24T10:00:00+08:00'), llmMs: 1800000, toolMs: 600000 }
+					]
+				},
+				{
+					id: 's2',
+					subagent: true,
+					slotUsage: [
+						{
+							slot: slotAt('2026-12-25T11:00:00+08:00'),
+							uncached: 0,
+							cacheRead: 50000,
+							output: 2000,
+							cacheWrite: 0,
+							modelCanonical: 'claude-sonnet-4',
+							cost: { currency: 'CNY', amount: 3 }
+						}
+					],
+					slots: []
+				}
+			]
+		}
+	];
+
+	test('aggregates exact UTC+8 yearly stats and excludes next-year boundary slot', () => {
+		const summary = summarizeWrappedYear(projects, 2026);
+		expect(summary.hasData).toBe(true);
+		expect(summary.sessionCount).toBe(2);
+		expect(summary.subagentCount).toBe(1);
+		expect(summary.activeDays).toBe(2);
+		expect(summary.longestStreak).toBe(2);
+		expect(summary.totalTokens).toBe(367000);
+		expect(summary.cacheHitPct).toBe(91);
+		expect(summary.costCny).toBe(22);
+		expect(summary.cacheSavedCny).toBe(45);
+		expect(summary.devHours).toBe(1);
+		expect(summary.llmHours).toBe(0.5);
+		expect(summary.topModels).toEqual(['deepseek-v4', 'claude-sonnet-4']);
+		expect(summary.topProjects).toEqual(['dsh-stats']);
+	});
+
+	test('builds zh and en prompts with real summary stats and parsing spec', () => {
+		const summary = summarizeWrappedYear(projects, 2026);
+		const zhPrompt = buildWrappedPrompt(summary, false);
+		expect(zhPrompt).toContain('2026 DSH 年度编程报告');
+		expect(zhPrompt).toContain('2 天（最长连续 2 天）');
+		expect(zhPrompt).toContain('2 次（含 1 个子 Agent）');
+		expect(zhPrompt).toContain('deepseek-v4');
+		expect(zhPrompt).toContain('多帧拼接 zstd');
+
+		const enPrompt = buildWrappedPrompt(summary, true);
+		expect(enPrompt).toContain('2026 DSH Year in Review');
+		expect(enPrompt).toContain('Active days: 2 (longest streak: 2 days)');
+		expect(enPrompt).toContain('deepseek-v4');
+		expect(enPrompt).toContain('multi-frame zstd');
+	});
+});
+
+describe('launchWrappedInChat composer fill & fallback', () => {
+	test('closes panel, starts blank session, fills composer (skipping overlay), copies and shows toast', async () => {
+		const { doc, win, textarea, overlayTextarea, events } = makeFakeComposerDoc(true);
+		let closed = 0;
+		let started = 0;
+		let copiedText = '';
+
+		expect(findComposerElement(doc, win)).toBe(textarea);
+		const res = await launchWrappedInChat({
+			prompt: 'Generate 2026 Wrapped',
+			year: 2026,
+			workspaces: { startSession: () => { started++; } },
+			onClose: () => { closed++; },
+			copyText: async (txt) => { copiedText = txt; return true; },
+			t: (k) => zh[k] || k,
+			doc,
+			win,
+			maxAttempts: 3,
+			retryDelayMs: 5
+		});
+
+		expect(closed).toBe(1);
+		expect(started).toBe(1);
+		expect(copiedText).toBe('Generate 2026 Wrapped');
+		expect(textarea.value).toBe('Generate 2026 Wrapped');
+		expect(overlayTextarea.value).toBe('');
+		expect(textarea.focused).toBe(true);
+		expect(events).toEqual(['input', 'change']);
+		expect(res).toEqual({ filled: true, copied: true });
+
+		const toast = doc.getElementById('dss-wrapped-toast');
+		expect(toast).toBeTruthy();
+		expect(toast.textContent).toContain('2026');
+		clearWrappedToast(doc);
+		expect(doc.getElementById('dss-wrapped-toast')).toBeNull();
+	});
+
+	test('falls back to clipboard toast when no composer element is present', async () => {
+		const { doc, win } = makeFakeComposerDoc(false);
+		let copied = '';
+		const res = await launchWrappedInChat({
+			prompt: 'Fallback prompt',
+			year: 2026,
+			copyText: async (txt) => { copied = txt; return true; },
+			t: (k) => en[k] || k,
+			doc,
+			win,
+			maxAttempts: 2,
+			retryDelayMs: 5
+		});
+
+		expect(copied).toBe('Fallback prompt');
+		expect(res).toEqual({ filled: false, copied: true });
+		const toast = doc.getElementById('dss-wrapped-toast');
+		expect(toast.textContent).toContain('copied');
+		clearWrappedToast(doc);
+	});
+
+	test('writeComposerElement supports contenteditable fallback', () => {
+		let dispatched = false;
+		const ce = {
+			tagName: 'DIV',
+			isContentEditable: true,
+			textContent: '',
+			getAttribute: (k) => (k === 'contenteditable' ? 'true' : null),
+			focus: () => {},
+			dispatchEvent: () => { dispatched = true; return true; }
+		};
+		const ok = writeComposerElement(ce, 'hello wrapped world!', {}, { Event: class { constructor(t) { this.type = t; } } });
+		expect(ok).toBe(true);
+		expect(ce.textContent).toBe('hello wrapped world!');
+		expect(dispatched).toBe(true);
+	});
+});
+
+describe('StatsPanel WrappedBubble window, dismissal & ExportMenu stowing', () => {
+	const originalStorage = globalThis.localStorage;
+	afterEach(() => {
+		if (originalStorage === undefined) delete globalThis.localStorage;
+		else globalThis.localStorage = originalStorage;
+	});
+
+	function sampleAggregate() {
+		const stats = { uncached: 1000, cacheRead: 9000, output: 500, cacheWrite: 0, reasoning: 0, turns: 1, steps: 1, llmMs: 0, toolMs: 0, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0 };
+		return {
+			projects: [
+				{
+					id: 'p1',
+					name: 'dsh-stats',
+					path: '/tmp/dsh-stats',
+					stats,
+					sessions: [
+						{
+							id: 's1',
+							title: 'Build wrapped',
+							updatedAt: Date.parse('2026-12-26T10:00:00+08:00'),
+							slotUsage: [
+								{
+									slot: slotAt('2026-12-26T10:00:00+08:00'),
+									uncached: 1000,
+									cacheRead: 9000,
+									output: 500,
+									cacheWrite: 0,
+									modelCanonical: 'deepseek-v4',
+									cost: { currency: 'CNY', amount: 1.2 }
+								}
+							],
+							slots: [{ slot: slotAt('2026-12-26T10:00:00+08:00'), ms: 600000 }],
+							stats
+						}
+					]
+				}
+			],
+			timeline: { days: [] },
+			hostScope: 'test-host'
+		};
+	}
+
+	async function mountPanelAt(isoNow) {
+		const openStore = createOpenStore();
+		openStore.open();
+		const agg = sampleAggregate();
+		const harness = mountComponent(StatsPanel, {
+			useStatsOpen: (sel) => sel(openStore.getSnapshot()),
+			useSessions: () => ({ sessions: {}, order: [] }),
+			useWorkspaces: () => ({ workspaces: {} }),
+			onClose: () => openStore.close(),
+			onOpenSession: () => {},
+			aggregate: async () => agg,
+			t: (k) => zh[k] || k,
+			now: () => Date.parse(isoNow)
+		});
+		await harness.flush(10);
+		return harness;
+	}
+
+	test('shows top-bar bubble inside window, hides on dismiss while keeping ExportMenu entry', async () => {
+		globalThis.localStorage = makeFakeStorage();
+		const harness = await mountPanelAt('2026-12-26T12:00:00+08:00');
+		try {
+			const bubble = findInTree(harness.tree(), (n) => n.type === WrappedBubble);
+			expect(bubble).toBeTruthy();
+			expect(bubble.props.year).toBe(2026);
+
+			const menu = findInTree(harness.tree(), (n) => n.type === ExportMenu);
+			expect(menu).toBeTruthy();
+			expect(menu.props.wrappedYear).toBe(2026);
+
+			// Dismiss top-bar bubble
+			bubble.props.onDismiss();
+			await harness.flush(6);
+
+			expect(findInTree(harness.tree(), (n) => n.type === WrappedBubble)).toBeNull();
+			const menuAfter = findInTree(harness.tree(), (n) => n.type === ExportMenu);
+			expect(menuAfter.props.wrappedYear).toBe(2026);
+		} finally {
+			harness.unmount();
+		}
+	});
+
+	test('auto-retires top-bar bubble after Jan 25 while keeping ExportMenu entry stowed', async () => {
+		globalThis.localStorage = makeFakeStorage();
+		const harness = await mountPanelAt('2027-01-26T00:05:00+08:00');
+		try {
+			expect(findInTree(harness.tree(), (n) => n.type === WrappedBubble)).toBeNull();
+			const menu = findInTree(harness.tree(), (n) => n.type === ExportMenu);
+			expect(menu).toBeTruthy();
+			expect(menu.props.wrappedYear).toBe(2026);
+		} finally {
+			harness.unmount();
+		}
+	});
+});

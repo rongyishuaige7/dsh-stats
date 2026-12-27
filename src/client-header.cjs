@@ -63,7 +63,31 @@ function StatusBanner({ state, remote, t, onRetry }) {
 	);
 }
 
-function ExportMenu({ projects, t, onExportCSV, onExportJSON, onCopySummary }) {
+function WrappedBubble({ year, onLaunch, onDismiss, t }) {
+	if (!year || typeof onLaunch !== "function") return null;
+	var label = String(t("wrapped.pill")).replace("%d", String(year));
+	return e("div", { className: "dss-wrapped-pill", role: "group", "aria-label": label },
+		e("button", {
+			type: "button",
+			className: "dss-wrapped-go",
+			"data-action": "wrapped-launch",
+			onClick: onLaunch
+		},
+			e("span", { className: "dss-wrapped-dot", "aria-hidden": "true" }),
+			e("span", { className: "dss-wrapped-text" }, label)
+		),
+		typeof onDismiss === "function" ? e("button", {
+			type: "button",
+			className: "dss-wrapped-close",
+			"data-action": "wrapped-dismiss",
+			"aria-label": t("wrapped.dismiss"),
+			title: t("wrapped.dismiss"),
+			onClick: onDismiss
+		}, e(IconCloseOutline16, { size: 12 })) : null
+	);
+}
+
+function ExportMenu({ projects, t, onExportCSV, onExportJSON, onCopySummary, wrappedYear, onWrapped }) {
 	var count = Array.isArray(projects) ? projects.length : 0;
 	var csvHint = String(t("export.csvHint")).replace("%d", String(count));
 	var [copied, setCopied] = react.useState(false);
@@ -101,7 +125,14 @@ function ExportMenu({ projects, t, onExportCSV, onExportJSON, onCopySummary }) {
 		e(MenuItem, { action: "export-json", onSelect: onExportJSON },
 			e("span", { className: "dss-menu-item-title" }, t("export.json")),
 			e("span", { className: "dss-menu-item-hint" }, t("export.jsonHint"))
-		)
+		),
+		wrappedYear && typeof onWrapped === "function" ? e(react.Fragment, null,
+			e("div", { className: "dss-menu-sep", role: "separator" }),
+			e(MenuItem, { action: "export-wrapped", onSelect: onWrapped },
+				e("span", { className: "dss-menu-item-title" }, String(t("wrapped.menuTitle")).replace("%d", String(wrappedYear))),
+				e("span", { className: "dss-menu-item-hint" }, t("wrapped.menuHint"))
+			)
+		) : null
 	);
 }
 
@@ -160,4 +191,4 @@ function PricingDrawer({ open, focusModel, opener, gear, rootRef, onClose, remot
 	);
 }
 
-module.exports = { StatusIndicator, StatusBanner, ExportMenu, PricingDrawer };
+module.exports = { StatusIndicator, StatusBanner, ExportMenu, PricingDrawer, WrappedBubble };

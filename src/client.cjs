@@ -10,7 +10,8 @@ const { createBudgetSync } = require("./client-budget-sync.cjs");
 const { normalizeMonthlyBudget } = require("./monthly-budget.cjs");
 const { balanceGlance, createGlanceStore, glanceView, withTodaySpend } = require("./client-glance.cjs");
 const { LayerContext, createLayerStack, escapeAction, trapTab, useDialogFocus } = require("./client-dialog.cjs");
-const { StatusIndicator, StatusBanner, ExportMenu, PricingDrawer } = require("./client-header.cjs");
+const { StatusIndicator, StatusBanner, WrappedBubble, ExportMenu, PricingDrawer } = require("./client-header.cjs");
+const { wrappedWindowState, summarizeWrappedYear, buildWrappedPrompt, clearWrappedToast, launchWrappedInChat } = require("./client-wrapped.cjs");
 const { BalanceView } = require("./client-balance.cjs");
 const { balanceHeaderState, normalizeBalanceAlerts } = require("./client-balance-model.cjs");
 const { IconRefresh, IconGear } = require("./client-icons.cjs");
@@ -792,6 +793,14 @@ function StatsPanel(props) {
 			return normalizeTrendsPrefs(Object.assign({}, normalizeTrendsPrefs(current), patch));
 		});
 	}, [trendsPair[1]]);
+	var wrappedDismissedPair = usePref("wrappedDismissedYear", null);
+	var wrappedDismissedYear = wrappedDismissedPair[0];
+	var setWrappedDismissedYear = wrappedDismissedPair[1];
+	var wrappedWin = wrappedWindowState(typeof props.now === "function" ? props.now() : Date.now());
+	var wrappedSummary = useMemo(function() {
+		if (!isOpen || !data.projects.length) return { year: wrappedWin.year, hasData: false };
+		return summarizeWrappedYear(data.projects, wrappedWin.year);
+	}, [isOpen, data.projects, wrappedWin.year]);
 	// 余额页的「约可用 N 天」：近 7 天原币种费用为主，活跃不足 3 天时按近 30 天兜底。
 	var balanceSpend = useMemo(function() {
 		return tab === "balance" ? providerSpend(data.projects, todayKey, 7) : null;
@@ -867,6 +876,21 @@ function StatsPanel(props) {
 
 	var toggle = (id) => setHidden((h) => ({ ...(h && typeof h === "object" && !Array.isArray(h) ? h : {}), [id]: !(h && h[id]) }));
 	var showAll = function() { setHidden({}); };
+	var showWrappedBubble = wrappedWin.inWindow && wrappedSummary.hasData && wrappedDismissedYear !== wrappedWin.year;
+	var handleDismissWrapped = function() { setWrappedDismissedYear(wrappedWin.year); };
+	var handleLaunchWrapped = function() {
+		var isEn = !/[\u4e00-\u9fff]/.test(String(t("title")));
+		var prompt = buildWrappedPrompt(wrappedSummary, isEn);
+		var workspaces = typeof props.getWorkspaces === "function" ? props.getWorkspaces() : props.workspaces;
+		return launchWrappedInChat({
+			prompt: prompt,
+			year: wrappedWin.year,
+			workspaces: workspaces,
+			onClose: function() { onClose("wrapped"); },
+			copyText: copyTextToClipboard,
+			t: t
+		});
+	};
 	var exportProjects = tab === "trends" ? (trendsRangeProjects || []) : dateProjects;
 	var exportScope = tab === "trends" ? { range: trendsPrefs.range, today: todayKey } : { date: effectiveDate, month: effectiveMonth, today: todayKey };
 	var isRefreshing = tab === "balance"
@@ -982,6 +1006,12 @@ function StatsPanel(props) {
 							}, t("tab." + name), balDot ? e("i", { className: "dss-tab-dot is-" + balDot, "aria-hidden": "true" }) : null);
 						})
 					),
+					showWrappedBubble ? e(WrappedBubble, {
+						year: wrappedWin.year,
+						onLaunch: handleLaunchWrapped,
+						onDismiss: handleDismissWrapped,
+						t
+					}) : null,
 					e("div", { className: "dss-head-actions" },
 						tab === "balance"
 							? e(StatusIndicator, { state: balanceHeader, remote: !!balanceRemote, source: t("balance.source"), t })
@@ -1014,7 +1044,9 @@ function StatsPanel(props) {
 									return copyTextToClipboard(text);
 								},
 								onExportCSV: function() { exportCSV(exportProjects, t, exportScope); },
-								onExportJSON: function() { exportJSON(exportProjects, exportScope); }
+								onExportJSON: function() { exportJSON(exportProjects, exportScope); },
+								wrappedYear: wrappedSummary.hasData ? wrappedWin.year : null,
+								onWrapped: handleLaunchWrapped
 							}) : null,
 							e("button", {
 								type: "button",
@@ -1191,6 +1223,12 @@ async function apply(ctx) {
 		workspaceNavigation = navigation;
 		return () => { if (workspaceNavigation === navigation) workspaceNavigation = null; };
 	});
+	let workspacesService = null;
+	ctx.inject(["workspaces"], (childCtx) => {
+		const service = childCtx.workspaces;
+		workspacesService = service;
+		return () => { if (workspacesService === service) workspacesService = null; };
+	});
 	const onOpenSession = async (session) => {
 		try {
 			await openStatsSession(ctx.sessions, session, workspaceNavigation);
@@ -1240,7 +1278,7 @@ async function apply(ctx) {
 		name: "shell.overlay",
 		id: "stats-panel",
 		locale: NS,
-		inject: () => ({ hooks: { statsOpen: openStore, balanceGlance: glanceStore }, onClose: () => openStore.close(), onOpenSession, aggregate: aggregateRemote, balance: balanceRemote, providers: providersRemote, pricing: pricingRemote, alertStore, budgetStore, glanceStore, remoteError })
+		inject: () => ({ hooks: { statsOpen: openStore, balanceGlance: glanceStore }, onClose: () => openStore.close(), onOpenSession, getWorkspaces: () => workspacesService, aggregate: aggregateRemote, balance: balanceRemote, providers: providersRemote, pricing: pricingRemote, alertStore, budgetStore, glanceStore, remoteError })
 	}, StatsPanel));
 
 	return () => {
@@ -1251,6 +1289,7 @@ async function apply(ctx) {
 		}
 		if (ownedStyle && ownedStyle.isConnected) ownedStyle.remove();
 		hideTip();
+		clearWrappedToast();
 		var tooltip = typeof document !== "undefined" ? document.getElementById("dss-tooltip") : null;
 		if (tooltip) tooltip.remove();
 	};
@@ -1259,7 +1298,8 @@ async function apply(ctx) {
 module.exports = { apply, inject };
 // 测试钩子：暴露纯函数供 vitest 直接验证真实实现（生产运行不读取）
 module.exports.__test = {
-	StatsTrigger, StatsPanel, StatusIndicator, StatusBanner, BalanceView, readAccountRemote, STATS_REMOTE_CONTRIBUTION, IconDataOutline16, IconCloseOutline16,
+	StatsTrigger, StatsPanel, StatusIndicator, StatusBanner, WrappedBubble, BalanceView, readAccountRemote, STATS_REMOTE_CONTRIBUTION, IconDataOutline16, IconCloseOutline16,
+	wrappedWindowState, summarizeWrappedYear, buildWrappedPrompt, launchWrappedInChat,
 	overviewTotals, previousActiveDate, cnyAmount, costDelta, costShares, activeDayCount, sortProjects, defaultSortDir, pendingFocus, missingModels,
 	localDayKey, emptyBucket, addBucket, sessionDayTokens,
 	monthlyFromDays, weeklyFromDays, modelAgg, streakAndActive,
