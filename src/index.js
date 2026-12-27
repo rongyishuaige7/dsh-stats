@@ -215,6 +215,22 @@ let StatsService = (() => {
 				const timer = setInterval(() => { void store.refresh(); }, 60000); timer.unref?.();
 				return () => { this._pricingAuto = false; this._pricingAutoAt = 0; clearTimeout(first); clearInterval(timer); store.close(); };
 			}, "dsh-stats: pricing updates");
+			// Warm the revision cache and aggregate snapshot shortly after startup.
+			// During Cordis startup, sessionPersistence/sessionQuery/sessionProjections
+			// often mount after StatsService constructs, so trigger from both
+			// sessionProjections readiness and a short bounded readiness poll.
+			let prewarmTriggered = false;
+			const hasOfficialServices = () => !!(
+				contextService(ctx, "sessionPersistence")
+				|| contextService(ctx, "sessionQuery")
+				|| contextService(ctx, "sessionProjectionCache")
+			);
+			const triggerPrewarm = () => {
+				if (prewarmTriggered || !hasOfficialServices()) return false;
+				prewarmTriggered = true;
+				void this.aggregate().catch(() => {});
+				return true;
+			};
 			// Register the route projection only when the host exposes the official
 			// registry. The registration is scoped to this service's Cordis fiber and
 			// is therefore removed automatically when the plugin unloads.
@@ -248,17 +264,35 @@ let StatsService = (() => {
 							// Optional optimization hook; polling watermark fallback remains active.
 						}
 					}
+					if (typeof projectionCtx?.effect === "function") {
+						projectionCtx.effect(() => {
+							const warm = setTimeout(() => { triggerPrewarm(); }, 1500);
+							warm.unref?.();
+							return () => { clearTimeout(warm); };
+						}, "dsh-stats: projection-ready pre-warm");
+					}
 				});
 			}
-			// Warm the revision cache and aggregate snapshot shortly after host boot
-			// so the first panel open does not block on cold session reads.
-			if (typeof ctx?.effect === "function") ctx.effect(() => {
-				const hasOfficial = !!(contextService(ctx, "sessionPersistence") || contextService(ctx, "sessionQuery") || contextService(ctx, "sessionProjectionCache"));
-				if (!hasOfficial) return;
-				const warm = setTimeout(() => { void this.aggregate().catch(() => {}); }, 2500);
-				warm.unref?.();
-				return () => { clearTimeout(warm); cancelDiskCacheSave(dshHome(ctx)); };
-			}, "dsh-stats: startup pre-warm");
+			if (typeof ctx?.effect === "function") {
+				ctx.effect(() => {
+					let attempts = 0;
+					let warm = null;
+					const tick = () => {
+						warm = null;
+						if (triggerPrewarm()) return;
+						if (++attempts < 8) {
+							warm = setTimeout(tick, 1500);
+							warm.unref?.();
+						}
+					};
+					warm = setTimeout(tick, 1500);
+					warm.unref?.();
+					return () => {
+						if (warm !== null) clearTimeout(warm);
+						cancelDiskCacheSave(dshHome(ctx));
+					};
+				}, "dsh-stats: startup pre-warm");
+			}
 		}
 
 		async aggregate(overridePricing) {

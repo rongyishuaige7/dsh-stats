@@ -19,6 +19,7 @@ const { createBudgetSync } = require('../src/client-budget-sync.cjs');
 const { formatMarkdownSummary } = require('../src/client-overview-model.cjs');
 const { OverviewKpis } = require('../src/client-overview.cjs');
 const { zh } = require('../src/client-locale.cjs');
+const { writeAggregateSnapshot } = require('../src/client-cache.cjs');
 const clientMod = require('../src/client.cjs');
 const { StatsPanel } = clientMod.__test;
 
@@ -812,5 +813,132 @@ describe('P2/P3 parity: 25-month copy+export, date calls/lastActiveAt, subscript
 		expect(runway).not.toBeNull();
 		expect(runway.perDay).toBeCloseTo(5, 6);
 		expect(runway.days).toBeCloseTo(10, 6);
+	});
+});
+
+describe('Startup pre-warm (host late-mount + client closed-panel preload)', () => {
+	test('host pre-warms automatically even when sessionPersistence & sessionProjections mount after StatsService construction', async () => {
+		tempHome();
+		vi.useFakeTimers();
+		try {
+			const cleanups = [];
+			let projCallback = null;
+			const services = {};
+			const mockCtx = {
+				reflect: {
+					provide: () => {},
+					get: (name) => services[name],
+				},
+				inject: (deps, cb) => {
+					expect(deps).toEqual(['sessionProjections']);
+					projCallback = cb;
+				},
+				effect: (fn) => {
+					const dispose = fn();
+					if (typeof dispose === 'function') cleanups.push(dispose);
+				},
+			};
+			const svc = new StatsService(mockCtx);
+			const aggSpy = vi.spyOn(svc, 'aggregate').mockResolvedValue({ projects: [], meta: { generatedAt: Date.now() } });
+
+			// First 2000ms: official session services not mounted yet -> must NOT call aggregate.
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(aggSpy).toHaveBeenCalledTimes(0);
+
+			// Cordis later mounts sessionPersistence and sessionProjections; pre-warm fires ONCE.
+			services.sessionPersistence = { list: async () => [] };
+			projCallback({
+				sessionProjections: { register: () => () => {} },
+				effect: (fn) => {
+					const dispose = fn();
+					if (typeof dispose === 'function') cleanups.push(dispose);
+				},
+			});
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(aggSpy).toHaveBeenCalledTimes(1);
+
+			// Advancing further must NOT re-trigger startup pre-warm.
+			await vi.advanceTimersByTimeAsync(10000);
+			expect(aggSpy).toHaveBeenCalledTimes(1);
+
+			for (const fn of cleanups) fn();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('client pre-warms IndexedDB + background aggregate while closed and coalesces when opened mid-flight', async () => {
+		const fakeIdb = makeFakeIdb();
+		const prevIdb = globalThis.indexedDB;
+		const hadIdb = Object.prototype.hasOwnProperty.call(globalThis, 'indexedDB');
+		globalThis.indexedDB = fakeIdb;
+		const now = Date.parse('2026-12-20T10:00:00+08:00');
+		const makePayload = (projName) => ({
+			projects: [{
+				id: 'ws-pre', name: projName, path: '/tmp/pre', sessionCount: 1, subagentCount: 0, lastActiveAt: now,
+				stats: { turns: 1, steps: 1, llmMs: 1000, toolMs: 0, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0, uncached: 800, output: 80, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
+				cost: { status: 'exact', totals: [{ currency: 'CNY', amount: 1.2, exactAmount: 1.2, estimatedAmount: 0 }], unpricedTokens: 0, unknownRows: 0 },
+				sessions: [{
+					id: 's-pre', title: 'Prewarm Session', updatedAt: now, createdAt: now, model: 'deepseek-v4-flash',
+					providerId: 'deepseek', providerFamily: 'deepseek', modelRaw: 'deepseek-v4-flash', modelCanonical: 'deepseek-v4-flash', accountType: 'api',
+					modelUsage: [], cost: { status: 'exact', totals: [{ currency: 'CNY', amount: 1.2, exactAmount: 1.2, estimatedAmount: 0 }], unpricedTokens: 0, unknownRows: 0 },
+					archived: false, blank: false, subagent: false, origin: null, parentSession: null, seedLength: null, calls: 1,
+					stats: { turns: 1, steps: 1, llmMs: 1000, toolMs: 0, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0, uncached: 800, output: 80, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
+					durMs: 1000, slots: [{ slot: Math.floor(now / 1800000), ms: 1000 }], slotStats: [], slotUsage: [], quality: 'exact', cwd: '/tmp/pre',
+				}],
+			}],
+			cost: { status: 'exact', totals: [{ currency: 'CNY', amount: 1.2, exactAmount: 1.2, estimatedAmount: 0 }], unpricedTokens: 0, unknownRows: 0 },
+			timeline: { slotMinutes: 30, days: [{ date: '2026-12-20', dayTotalMs: 1000, slotBlocks: [{ slot: 24, projectId: 'ws-pre', name: projName, colorIndex: 0, ms: 1000 }] }] },
+			meta: { schemaVersion: 2, source: 'host', hostScope: 'host-pre', generatedAt: now, degraded: false, warnings: [] },
+		});
+
+		try {
+			const makeOpenHook = (store) => () => React.useSyncExternalStore(store.subscribe, store.getSnapshot);
+			// Seed scoped snapshot in IndexedDB first.
+			await writeAggregateSnapshot(makePayload('Cached-Pre'), { scope: 'host-pre' });
+
+			// Mount panel CLOSED (simulating DSH desktop startup).
+			const openStore = createOpenStore();
+			let resolveAgg;
+			const agg = vi.fn(() => new Promise((res) => { resolveAgg = res; }));
+			const prov = vi.fn(async () => ({ generatedAt: now, hostScope: 'host-pre', providers: [] }));
+			const panel = mountComponent(StatsPanel, {
+				useStatsOpen: makeOpenHook(openStore),
+				useSessions: () => ({}),
+				useWorkspaces: () => [{ id: 'ws-pre' }],
+				onClose: () => openStore.close(),
+				aggregate: agg,
+				providers: prov,
+				prewarmDelayMs: 15,
+				t: (k) => zh[k] || k,
+			});
+
+			// Right after mount while closed, timer has not elapsed yet.
+			expect(agg).toHaveBeenCalledTimes(0);
+
+			// Wait for prewarm timer (15ms) while panel stays CLOSED.
+			await new Promise((r) => setTimeout(r, 40));
+			await panel.flush();
+			expect(prov).toHaveBeenCalledTimes(1);
+			expect(agg).toHaveBeenCalledTimes(1);
+
+			// User clicks Usage while prewarm aggregate is still in flight:
+			// single-flight coalesces (NO duplicate aggregate RPC) and hydrated snapshot is ready immediately!
+			openStore.open();
+			await panel.flush();
+			expect(agg).toHaveBeenCalledTimes(1);
+			const exportDuringFlight = findInTree(panel.tree(), (n) => Array.isArray(n.props?.projects) && typeof n.props?.onExportJSON === 'function');
+			expect(exportDuringFlight.props.projects.map((p) => p.name)).toEqual(['Cached-Pre']);
+
+			// Live aggregate completes -> upgrades seamlessly to live payload.
+			resolveAgg(makePayload('Live-Pre'));
+			await panel.flush();
+			const exportAfterLive = findInTree(panel.tree(), (n) => Array.isArray(n.props?.projects) && typeof n.props?.onExportJSON === 'function');
+			expect(exportAfterLive.props.projects.map((p) => p.name)).toEqual(['Live-Pre']);
+			panel.unmount();
+		} finally {
+			if (hadIdb) globalThis.indexedDB = prevIdb;
+			else delete globalThis.indexedDB;
+		}
 	});
 });

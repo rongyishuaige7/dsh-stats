@@ -31,6 +31,7 @@ var useCallback = react.useCallback;
 var Fragment = react.Fragment;
 var TAB_NAMES = ["overview", "timeline", "trends", "balance"];
 var TRIGGER_TIP_DELAY_MS = 400;
+var CLIENT_PREWARM_DELAY_MS = 2000;
 // Harness 0.1.7 primitives dropped the size-suffixed icons; Regular takes the same size prop.
 var IconDataOutline16 = primitives.IconDataOutline16 || primitives.IconDataOutlineRegular;
 var IconCloseOutline16 = primitives.IconCloseOutline16 || primitives.IconCloseOutlineRegular;
@@ -311,7 +312,11 @@ function StatsPanel(props) {
 	var snapshotHydratingRef = useRef(false);
 	var lastPersistedFingerprintRef = useRef(null);
 	var lastHandledRefreshTickRef = useRef(0);
+	var lastLiveAtRef = useRef(0);
 	var resolvedHostScopeRef = useRef(null);
+	var prewarmStartedRef = useRef(false);
+	var mountedRef = useRef(true);
+	useEffect(() => function() { mountedRef.current = false; }, []);
 	var aggregateFlightRef = useRef(null);
 	if (!aggregateFlightRef.current) aggregateFlightRef.current = createSingleFlight();
 	// Browser snapshots are only inputs to the local fallback. Once host data
@@ -474,6 +479,7 @@ function StatsPanel(props) {
 			return aggregateRemote().then((r) => {
 				liveAggregateFailedRef.current = false;
 				liveAggregateResolvedRef.current = true;
+				lastLiveAtRef.current = Date.now();
 				setHasLiveAggregate(true);
 				setRemoteData(r);
 				setSourceState({ kind: r.meta?.degraded ? "partial" : "exact", error: r.meta?.warnings?.filter(function(w) { return !/^OFFICIAL_.*_USED$/.test(w.code) && w.code !== "OFFICIAL_LEGACY_DESCRIPTOR" && w.code !== "SESSION_CACHE_STALE" && w.code !== "SESSION_ORPHAN_FORK_DISCARDED"; }).map(function(w) { return w.message; }).join("; ") || null, at: r.meta?.generatedAt ?? Date.now() });
@@ -495,14 +501,13 @@ function StatsPanel(props) {
 		}, { rerun: Boolean(options && options.rerun) });
 	}, [aggregateRemote, remoteMountError, props.disableSnapshotCache, cacheScope]);
 
-	// Hydrate the last known host snapshot from IndexedDB on first open only
-	// after confirming a trusted hostScope (via explicit cacheScope or the fast
-	// host providers handshake) so snapshots never bleed across DSH environments.
-	useEffect(() => {
-		if (!open || !open.open || !aggregateRemote || props.disableSnapshotCache === true) return;
+	// Hydrate the last known host snapshot from IndexedDB only after confirming
+	// a trusted hostScope (via explicit cacheScope or the fast host providers
+	// handshake) so snapshots never bleed across DSH environments.
+	var hydrateSnapshot = useCallback(function(isCancelled) {
+		if (!aggregateRemote || props.disableSnapshotCache === true) return;
 		if (snapshotHydratedRef.current || snapshotHydratingRef.current || remoteDataRef.current || liveAggregateResolvedRef.current || liveAggregateFailedRef.current) return;
 		snapshotHydratingRef.current = true;
-		var cancelled = false;
 		var resolveScope = cacheScope
 			? Promise.resolve(cacheScope)
 			: resolvedHostScopeRef.current
@@ -519,14 +524,14 @@ function StatsPanel(props) {
 					}).catch(function() { return null; })
 					: Promise.resolve(null);
 		resolveScope.then(function(trustedScope) {
-			if (cancelled || !trustedScope || liveAggregateResolvedRef.current || liveAggregateFailedRef.current || remoteDataRef.current) {
+			if ((isCancelled && isCancelled()) || !trustedScope || liveAggregateResolvedRef.current || liveAggregateFailedRef.current || remoteDataRef.current) {
 				snapshotHydratingRef.current = false;
 				return null;
 			}
 			return readAggregateSnapshot({ scope: trustedScope, expectedHostScope: trustedScope });
 		}).then(function(cached) {
 			snapshotHydratingRef.current = false;
-			if (cancelled) return;
+			if (isCancelled && isCancelled()) return;
 			snapshotHydratedRef.current = true;
 			if (!cached || liveAggregateResolvedRef.current || liveAggregateFailedRef.current || remoteDataRef.current) return;
 			if (!snapshotMatchesWorkspaces(cached, workspacesSnapRef.current)) return;
@@ -538,16 +543,67 @@ function StatsPanel(props) {
 		}).catch(function() {
 			snapshotHydratingRef.current = false;
 		});
+	}, [aggregateRemote, providersRemote, props.disableSnapshotCache, cacheScope]);
+
+	useEffect(() => {
+		if (!open || !open.open || !aggregateRemote || props.disableSnapshotCache === true) return;
+		var cancelled = false;
+		hydrateSnapshot(function() { return cancelled; });
 		return function() {
 			cancelled = true;
 			snapshotHydratingRef.current = false;
 		};
-	}, [open, aggregateRemote, providersRemote, props.disableSnapshotCache, cacheScope]);
+	}, [open, aggregateRemote, props.disableSnapshotCache, hydrateSnapshot]);
+
+	// Pre-warm scoped IndexedDB hydration and a quiet host aggregate shortly
+	// after the DSH client boots (while the panel is still closed) so opening
+	// the Usage panel paints immediately with live data instead of waiting.
+	useEffect(() => {
+		if (!aggregateRemote || props.disablePrewarm === true) return;
+		if (prewarmStartedRef.current || (open && open.open) || remoteDataRef.current || liveAggregateResolvedRef.current) return;
+		var cancelled = false;
+		var timer = null;
+		var doc = typeof document !== "undefined" ? document : null;
+		var delayMs = Number.isFinite(props.prewarmDelayMs) && props.prewarmDelayMs >= 0
+			? props.prewarmDelayMs
+			: CLIENT_PREWARM_DELAY_MS;
+		var startPrewarm = function() {
+			if (cancelled || !mountedRef.current || prewarmStartedRef.current || remoteDataRef.current || liveAggregateResolvedRef.current) return;
+			prewarmStartedRef.current = true;
+			hydrateSnapshot(function() { return !mountedRef.current; });
+			requestAggregate(true);
+		};
+		var schedule = function() {
+			if (cancelled || timer !== null || prewarmStartedRef.current) return;
+			timer = setTimeout(function() {
+				timer = null;
+				startPrewarm();
+			}, delayMs);
+		};
+		var onVisible = function() {
+			if (doc && doc.visibilityState !== "hidden") {
+				doc.removeEventListener("visibilitychange", onVisible);
+				schedule();
+			}
+		};
+		if (doc && doc.visibilityState === "hidden") {
+			doc.addEventListener("visibilitychange", onVisible);
+		} else {
+			schedule();
+		}
+		return function() {
+			cancelled = true;
+			if (timer !== null) clearTimeout(timer);
+			if (doc) doc.removeEventListener("visibilitychange", onVisible);
+		};
+	}, [open, aggregateRemote, props.disablePrewarm, props.prewarmDelayMs, hydrateSnapshot, requestAggregate]);
 
 	useEffect(() => {
 		if (!open || !open.open) return;
 		if (!aggregateRemote) { setSourceState({ kind: "fallback", error: remoteMountError || null, at: null }); return; }
-		requestAggregate();
+		prewarmStartedRef.current = true;
+		var recentlySynced = !!remoteDataRef.current && liveAggregateResolvedRef.current && Date.now() - lastLiveAtRef.current < 15000;
+		requestAggregate(recentlySynced);
 	}, [open, aggregateRemote, remoteMountError, requestAggregate]);
 
 	// A manual refresh or pricing change advances refreshTick; rerun: true
