@@ -113,7 +113,7 @@ Every connected account appears in one list, ordered by urgency: exhausted or ne
 
 ### Year in Review
 
-From December 15 to January 25 the header shows a Year in Review entry. It opens a new conversation with the prompt filled in for you to check and send, and the model builds an HTML report from your local logs. A draft in the composer is kept; the prompt then goes to the clipboard only.
+From December 15 to January 25 the header shows a Year in Review entry. It opens a new conversation with the prompt filled in for you to check and send. The prompt runs [agent-report-2026](https://github.com/rongyishuaige7/agent-report-2026): it lists your projects, asks what to redact, then builds an offline HTML report on your computer. The plugin adds the estimated DSH spend, cache savings and development time. A draft in the composer is kept; the prompt then goes to the clipboard only.
 
 ### Pricing settings
 

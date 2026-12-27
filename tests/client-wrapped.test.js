@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const React = require('react');
 const { zh, en } = require('../src/client-locale.cjs');
-const { createOpenStore, display } = require('../src/client-data.cjs');
+const { createOpenStore } = require('../src/client-data.cjs');
 const { projectDurations } = require('../src/client-timeline-model.cjs');
 const {
 	wrappedWindowState,
@@ -364,21 +364,18 @@ describe('summarizeWrappedYear & buildWrappedPrompt', () => {
 	const dayRow = (date, projectId, ms) => ({ date, dayTotalMs: ms, slotBlocks: [{ slot: 20, projectId, name: projectId, colorIndex: 0, ms }] });
 	const days = [dayRow('2026-12-24', 'p1', 1800000), dayRow('2026-12-25', 'p1', 1800000), dayRow('2027-01-01', 'p1', 1800000)];
 
-	test('aggregates exact UTC+8 yearly stats and excludes next-year boundary slot', () => {
-		const summary = summarizeWrappedYear(projects, 2026, { days });
-		expect(summary.hasData).toBe(true);
-		expect(summary.sessionCount).toBe(2);
-		expect(summary.subagentCount).toBe(1);
-		expect(summary.activeDays).toBe(2);
-		expect(summary.longestStreak).toBe(2);
-		expect(summary.totalTokens).toBe(367000);
-		expect(summary.cacheHitPct).toBe(91);
-		expect(summary.costCny).toBe(22);
-		expect(summary.cacheSavedCny).toBe(45);
-		expect(summary.devHours).toBe(1);
-		expect(summary.llmHours).toBe(0.5);
-		expect(summary.topModels).toEqual(['deepseek-v4', 'claude-sonnet-4']);
-		expect(summary.topProjects).toEqual(['dsh-stats']);
+	test('adds up the year in Beijing time and leaves out the next-year boundary slot', () => {
+		expect(summarizeWrappedYear(projects, 2026, { days })).toEqual({
+			year: 2026, hasData: true, costCny: 22, cacheSavedCny: 45, devHours: 1, hiddenCount: 0
+		});
+		expect(summarizeWrappedYear(projects, 2027, { days })).toMatchObject({ hasData: true, costCny: 99, cacheSavedCny: 0, devHours: 0.5 });
+		expect(summarizeWrappedYear(projects, 2025, { days }).hasData).toBe(false);
+	});
+
+	test('falls back to the session total when a session has no slots', () => {
+		const old = (updatedAt) => [{ id: 'p1', sessions: [{ id: 'a', updatedAt: Date.parse(updatedAt), cost: { status: 'estimated', totals: [{ currency: 'CNY', amount: 7 }] } }] }];
+		expect(summarizeWrappedYear(old('2026-05-01T10:00:00+08:00'), 2026)).toMatchObject({ hasData: true, costCny: 7 });
+		expect(summarizeWrappedYear(old('2027-01-01T00:00:00+08:00'), 2026)).toMatchObject({ hasData: false, costCny: 0 });
 	});
 
 	test('takes development time from the merged timeline, so parallel sessions count once', () => {
@@ -387,17 +384,8 @@ describe('summarizeWrappedYear & buildWrappedPrompt', () => {
 		const parallel = [{ id: 'p1', name: 'one', sessions: [session('a', false), session('b', true), session('c', true)] }];
 		const timeline = [dayRow('2026-12-24', 'p1', 1800000)];
 		const summary = summarizeWrappedYear(parallel, 2026, { days: timeline });
-		expect(summary.sessionCount).toBe(3);
 		expect(summary.devHours).toBe(0.5);
 		expect(summary.devHours).toBe([...projectDurations(timeline).values()].reduce((a, b) => a + b, 0) / 3600000);
-	});
-
-	test('uses the panel definition of cache hit rate, cache writes included', () => {
-		const raw = { uncached: 100, cacheRead: 600, cacheWrite: 300, output: 50 };
-		const one = [{ id: 'p1', name: 'one', sessions: [{ id: 'a', slotUsage: [{ slot: slotAt('2026-12-24T10:00:00+08:00'), ...raw }] }] }];
-		const summary = summarizeWrappedYear(one, 2026);
-		expect(summary.cacheHitPct).toBe(60);
-		expect(summary.cacheHitPct).toBe(display(raw).cacheHitPct);
 	});
 
 	test('leaves hidden projects out of every number and out of the prompt', () => {
@@ -412,26 +400,47 @@ describe('summarizeWrappedYear & buildWrappedPrompt', () => {
 		for (const isEn of [false, true]) {
 			const prompt = buildWrappedPrompt(summary, isEn);
 			expect(prompt).not.toMatch(/secret/);
-			expect(prompt).toContain(isEn ? '1 workspace(s) hidden in DSH Usage' : '另有 1 个工作区已在面板中隐藏');
-			expect(buildWrappedPrompt(base, isEn)).not.toMatch(/hidden in DSH Usage|已在面板中隐藏/);
+			expect(prompt).toContain(isEn ? 'DSH Usage also hides 1 project(s)' : 'DSH 用量里还隐藏了 1 个项目');
+			expect(prompt).toContain('--drop-excluded-totals');
+			expect(buildWrappedPrompt(base, isEn)).not.toMatch(/also hides|还隐藏了|--drop-excluded-totals/);
 		}
 		expect(summarizeWrappedYear([secret], 2026, { days: withSecret, hidden: { p2: true } }).hasData).toBe(false);
 	});
 
-	test('builds zh and en prompts with real summary stats and parsing spec', () => {
-		const summary = summarizeWrappedYear(projects, 2026);
-		const zhPrompt = buildWrappedPrompt(summary, false);
-		expect(zhPrompt).toContain('2026 DSH 年度编程报告');
-		expect(zhPrompt).toContain('2 天（最长连续 2 天）');
-		expect(zhPrompt).toContain('2 次（含 1 个子 Agent）');
-		expect(zhPrompt).toContain('deepseek-v4');
-		expect(zhPrompt).toContain('多帧拼接 zstd');
+	test('hands the work to the report tool in three steps, for the report year in Beijing time', () => {
+		for (const isEn of [false, true]) {
+			const prompt = buildWrappedPrompt({ year: 2027 }, isEn);
+			const lines = prompt.split('\n');
+			expect(lines).toHaveLength(4);
+			expect(lines[0]).toContain('2027');
+			expect(lines[1]).toContain('`npx -y @rongyi7/agent-report-2026@latest scan --year 2027 --tz Asia/Shanghai`');
+			expect(lines[2]).toContain('`npx --offline @rongyi7/agent-report-2026 collect --year 2027 --tz Asia/Shanghai [--auto-safe]');
+			expect(lines[3]).toContain('`npx --offline @rongyi7/agent-report-2026 render --insights-stdin`');
+			expect(prompt).toContain('npm_config_cache="$PWD/agent-report-2026-output/.npm-cache"');
+			expect(prompt).not.toMatch(/undefined|null|NaN|~\/\.dsh/);
+		}
+	});
 
+	test('adds only the DSH figures the tool cannot work out, and names no project or model', () => {
+		const summary = summarizeWrappedYear(projects, 2026, { days });
+		const zhPrompt = buildWrappedPrompt(summary, false);
+		expect(zhPrompt).toContain('只含 DSH');
+		expect(zhPrompt).toContain('：估算费用约¥22，缓存省下约¥45，开发时长1小时。');
+		expect(zhPrompt).toContain('我选择隐藏费用时不写金额');
 		const enPrompt = buildWrappedPrompt(summary, true);
-		expect(enPrompt).toContain('2026 DSH Year in Review');
-		expect(enPrompt).toContain('Active days: 2 (longest streak: 2 days)');
-		expect(enPrompt).toContain('deepseek-v4');
-		expect(enPrompt).toContain('multi-frame zstd');
+		expect(enPrompt).toContain('DSH only');
+		expect(enPrompt).toContain(': estimated spend about ¥22, cache savings about ¥45, development time 1 hours. ');
+		expect(enPrompt).toContain('Leave amounts out if I choose to hide cost');
+		expect(zhPrompt + enPrompt).not.toMatch(/dsh-stats|deepseek-v4|claude-sonnet-4|367/);
+	});
+
+	test('leaves out figures that are missing or round to nothing', () => {
+		const zhPrompt = buildWrappedPrompt({ year: 2026, costCny: 0.3, cacheSavedCny: 0, devHours: 2.5 }, false);
+		expect(zhPrompt).toContain('：开发时长2.5小时。');
+		expect(zhPrompt).not.toMatch(/¥|估算费用|缓存省下/);
+		for (const isEn of [false, true]) {
+			expect(buildWrappedPrompt({ year: 2026, costCny: 0, cacheSavedCny: 0, devHours: 0 }, isEn)).not.toMatch(/补充数据|Extra figures/);
+		}
 	});
 });
 

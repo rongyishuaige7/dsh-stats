@@ -280,14 +280,22 @@ From December 15 to January 25 (Beijing time) the header shows a “Year in Revi
 menu has the same item all year. It opens a new conversation and fills in a prompt for you to check
 and send. It never sends anything itself.
 
-- The prompt carries the year's active days, sessions, tokens, cost, development time, top models and
-  workspace names, with the same numbers as the panel.
+- The prompt is the standard three-step one of
+  [agent-report-2026](https://github.com/rongyishuaige7/agent-report-2026): list the projects and stop
+  to ask you what to redact, collect, then build an offline page. The tool does the counting, the
+  redaction and the layout; the model only writes a few short texts.
+- The report merges Claude Code, Codex, DSH and other local clients, so its totals are larger than the
+  DSH-only numbers in the panel. The plugin adds what the tool cannot work out for DSH: estimated
+  spend, cache savings and development time, equal to the panel and marked as DSH only.
+- The first step downloads the tool from npm and needs a network connection. Counting and rendering
+  happen on your computer.
 - A draft already in the composer is not overwritten; the prompt is only copied to the clipboard.
-- Projects hidden in the panel are left out of the numbers and their names are not in the prompt. The
-  report is made by the model in that conversation reading your local `~/.dsh` logs, so it can still
-  see the logs of hidden projects; the prompt only asks it not to name them.
-- Once sent, the prompt and the logs the model reads go through the model service you use in that
-  conversation and are billed as normal usage.
+- Projects hidden in the panel are left out of the added numbers, and the prompt gives only how many
+  there are, not their names. The tool does not know which ones you hid, so the first step still lists
+  their names to the model; exclude them in your reply. Excluded projects still count in the totals
+  unless you say otherwise.
+- Once sent, the prompt, the project list and the redacted summary go through the model service you use
+  in that conversation and are billed as normal usage.
 - The close button next to the entry hides the header entry for this year.
 
 ## 3. Pricing
