@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101920,
-  "publishedAt": "2026-12-27T09:04:27.760Z",
+  "version": 2026101921,
+  "publishedAt": "2026-12-27T20:49:59.301Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -30584,7 +30584,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-27T02:04:23.678Z"
+      "effectiveFrom": "2026-12-27T02:04:23.678Z",
+      "effectiveTo": "2026-12-27T20:49:59.301Z"
     },
     {
       "id": "openrouter/qwen/qwen3.8-27b@2026-12-27T02:04:23.678Z",
@@ -30835,6 +30836,27 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-27T09:04:27.760Z"
+    },
+    {
+      "id": "openrouter/amazon/ergo-1.0:batch@2026-12-27T20:49:59.301Z",
+      "family": "openrouter",
+      "canonical": "amazon/ergo-1.0:batch",
+      "aliases": [
+        "amazon/ergo-1.0:batch"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-27",
+      "observedFrom": "2026-12-27T20:49:59.301Z",
+      "rates": {
+        "uncached": 0.5,
+        "output": 1.337,
+        "cacheRead": 0.015,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-27T20:49:59.301Z"
     }
   ],
   "fx": [
