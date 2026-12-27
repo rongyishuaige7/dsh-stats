@@ -7,7 +7,15 @@ instead of asking the model to write a report from scratch. No RPC method,
 schema or stored file changes, and `engines.dsh` and the peer ranges are
 unchanged.
 
-**Status: not published yet.**
+**Status: published 2026-12-27 as `v0.8.1` (tag on `f051b2b`) through npm
+trusted publishing, with SLSA v1 provenance; npm `latest` points at it.**
+
+The publish run succeeded on its first attempt. All 10 files in the tarball
+(shasum `a011d29e`) match `f051b2b`, and it is the same tarball that passed the
+real Web runs. Its provenance is in the Sigstore transparency log at index
+`4596090936`.
+
+CI at `f051b2b` passed all 16 jobs before the tag was pushed.
 
 ## What changed
 
