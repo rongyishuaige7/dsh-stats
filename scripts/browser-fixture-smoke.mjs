@@ -1394,8 +1394,10 @@ try {
   await until('document.querySelectorAll(".dss-price-nav-btn").length === 3');
   await until('document.querySelector(".dss-price-model-row")');
   await layout('pricing-en-320'); await assertTextFloor('pricing-en-320');
-  const navText = await evaluate('[...document.querySelectorAll(".dss-price-nav-btn")].map(node => node.textContent)');
+  const navText = await evaluate('[...document.querySelectorAll(".dss-price-nav-btn")].map(node => node.firstChild.textContent)');
   assert.deepEqual(navText, ['Models', 'Custom', 'Updates'], 'English section labels stay short');
+  const navBadges = await evaluate('[...document.querySelectorAll(".dss-price-nav-badge")].map(node => [node.parentElement.dataset.action, node.textContent, node.getAttribute("aria-hidden")])');
+  assert.deepEqual(navBadges, [['price-section-models', '1', 'true']], 'the models section counts the unpriced model without changing its name');
   const navFits = () => evaluate('(() => { const nav = document.querySelector(".dss-price-nav"); return nav.scrollWidth <= nav.clientWidth + 1 && [...nav.querySelectorAll("button")].every(node => node.getClientRects().length && node.getBoundingClientRect().right <= nav.getBoundingClientRect().right + 1 && node.scrollWidth <= node.clientWidth + 1); })()');
   assert(await navFits(), 'English sections are all visible at 320px');
   for (const name of ['custom', 'updates', 'models']) {
@@ -2410,13 +2412,14 @@ try {
   assert(!legend.some(item => item.text.startsWith('输入')), 'input total is not repeated in the token legend: ' + JSON.stringify(legend));
   const tokenAria = await evaluate('document.querySelector(".dss-tokbar").getAttribute("aria-label")');
   assert(tokenAria.startsWith('缓存命中输入 ') && tokenAria.includes('，未命中输入 ') && tokenAria.includes('，输出 '), 'token bar aria-label names cache/uncached/output: ' + tokenAria);
-  assert(await evaluate('!document.querySelector(".dss-strip").hasAttribute("aria-label")'), 'strip must not carry an aria-label');
-  const strip = await evaluate('document.querySelector(".dss-strip").textContent');
-  assert(!strip.startsWith('项目') && !strip.includes('项目 '), 'strip must not repeat the project count: ' + strip);
-  assert(/^开发时长(\d|—)/.test(strip), 'strip shows only the development time, flush with its label: ' + strip);
-  assert(!strip.includes('轮 / 步') && !strip.includes('首 token') && !strip.includes('输出速度'), 'performance metrics stay in the project detail head: ' + strip);
-  const stripGap = await evaluate('parseFloat(getComputedStyle(document.querySelector(".dss-strip b")).marginLeft)');
-  assert.equal(stripGap, 5, 'strip value keeps a 5px gap from its label');
+  // Development time is the fourth KPI card; the strip that used to hold it is gone.
+  assert(await evaluate('!document.querySelector(".dss-strip")'), 'the old development time strip is gone');
+  const devCard = await evaluate(`(() => {
+    const card = document.querySelectorAll('.dss-kpis .dss-kpi')[3];
+    return card ? { label: card.querySelector('.dss-kpi-k').textContent, value: card.querySelector('.dss-kpi-v').textContent, sub: card.querySelector('.dss-kpi-s').textContent } : null;
+  })()`);
+  assert(devCard && devCard.label === '开发时长' && /^(\d|—)/.test(devCard.value), 'the fourth card shows the development time: ' + JSON.stringify(devCard));
+  assert(!devCard.sub.includes('轮 / 步') && !devCard.sub.includes('首 token') && !devCard.sub.includes('输出速度'), 'performance metrics stay in the project detail head: ' + JSON.stringify(devCard));
   await evaluate('document.querySelector(".dss-body").scrollTop = 400');
   await delay(80);
   const sticky = await evaluate(`(() => {
@@ -2459,14 +2462,15 @@ try {
 
   const firstProjectId = await evaluate('document.querySelector(".dss-prow")?.dataset.projectId');
   const kpiBeforeHide = await evaluate('document.querySelector(".dss-kpis").innerText');
-  const stripBeforeHide = await evaluate('document.querySelector(".dss-strip").innerText');
+  const devTimeText = () => evaluate('document.querySelectorAll(".dss-kpis .dss-kpi-v")[3].textContent');
+  const devTimeBeforeHide = await devTimeText();
   await openFilter();
   await click(`.dss-filter-item[data-project-id="${firstProjectId}"] input`);
   await closeFilter();
   assert(await evaluate('document.querySelector(".dss-filter-badge")?.textContent.includes("1")'), 'hidden badge shows one');
   assert(await evaluate(`!document.querySelector('[data-project-id="${firstProjectId}"]')`), 'hidden project leaves the table');
   assert.notEqual(await evaluate('document.querySelector(".dss-kpis").innerText'), kpiBeforeHide, 'hidden project changes KPIs');
-  assert.notEqual(await evaluate('document.querySelector(".dss-strip").innerText'), stripBeforeHide, 'hidden project changes the strip');
+  assert.notEqual(await devTimeText(), devTimeBeforeHide, 'hidden project changes the development time');
   await click('[data-action=close]');
   await until('!document.querySelector(".dss-panel")');
   await click('.dss-trigger');
@@ -2485,7 +2489,7 @@ try {
   assert(await evaluate("(() => { const button = document.querySelector('[data-pages=legend] button'); return !button || button.disabled; })()"), 'filter search returns to page one');
   await evaluate(`(() => { const input = document.querySelector('.dss-filter-search'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ''); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await closeFilter();
-  report.checks.push('filter Escape/focus, hide/show, persistence, show-all, KPI/strip sync and search page reset');
+  report.checks.push('filter Escape/focus, hide/show, persistence, show-all, KPI and development time sync and search page reset');
 
   await click('[data-action=mode-all]');
   await until('document.querySelector(".dss-kpis")');
