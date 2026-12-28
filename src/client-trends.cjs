@@ -338,8 +338,11 @@ function DailyChart(props) {
 			const isCurrent = today && point.month === today.slice(0, 7);
 			if (!isLast && !isCurrent && index !== 0 && index % step !== 0) return;
 			if (!isLast && count - 1 - index < step && step > 1) return;
+			// Few months make wide columns: every label sits under its bar. Many
+			// months keep the outer labels inside the chart, like the daily axis.
 			const classes = ["dss-tr-xlabel"];
-			if (index === 0) classes.push("is-start");
+			if (step === 1) classes.push("is-mid");
+			else if (index === 0) classes.push("is-start");
 			if (isCurrent) classes.push("is-today");
 			labels.push(e("span", { key: point.month, className: classes.join(" "), style: { gridColumn: index + 1 } },
 				monthShortLabel(point.month, today, multiYear, t)));

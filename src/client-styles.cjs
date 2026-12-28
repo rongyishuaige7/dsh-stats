@@ -1011,6 +1011,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt, .dss-wra
 .dss-tr-x .dss-tr-xlabel{grid-row:1;justify-self:center;white-space:nowrap;line-height:1}
 .dss-tr-x .dss-tr-xlabel.is-start{justify-self:start}
 .dss-tr-x .dss-tr-xlabel.is-today{justify-self:end;color:var(--dss-text);font-weight:600}
+.dss-tr-x .dss-tr-xlabel.is-mid{justify-self:center}
 .dss-tr-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:var(--dss-fs-xs);color:var(--dss-text-3);margin-top:10px}
 .dss-tr-legend-grp{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .dss-tr-legend-grp.is-hint{margin-left:auto}

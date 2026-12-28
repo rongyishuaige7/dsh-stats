@@ -166,6 +166,25 @@ test('donutArcs calculates clean SVG dash lengths with and without gaps', () => 
 	expect(parseFloat(arcs[0].dashArray.split(' ')[0])).toBeCloseTo(0.6 * 2 * Math.PI * 55 - 2.5, 1);
 });
 
+test('monthly axis labels sit under their bars unless many months share the axis', () => {
+	const labels = (firstDay) => {
+		const projects = [{
+			id: 'p1', name: 'dsh-stats', path: '/p1', stats: { inputTokens: 100, outputTokens: 10, cacheRead: 0 },
+			sessions: [firstDay, '2026-09-05'].map((day, index) => sessionOn('m' + index, day, 'deepseek-v4-flash', 'deepseek', { usage: { cost: { status: 'exact', currency: 'CNY', amount: 6, unpricedTokens: 0 } } })),
+		}];
+		const html = renderToStaticMarkup(React.createElement(TrendsView, {
+			projects, rangeProjects: projects, hidden: {}, hiddenKey: '', today: '2026-09-08', prefs: { range: RANGE_MONTH, metric: 'cost' },
+			setPrefs() {}, colorIndexes: new Map([['p1', 0]]), onToggle() {}, onShowAll() {}, onOpenDay() {}, onOpenMonth() {}, onOpenPricing() {}, t,
+		}));
+		return html.match(/dss-tr-xlabel[^"]*/g);
+	};
+	expect(labels('2026-07-15')).toEqual(['dss-tr-xlabel is-mid', 'dss-tr-xlabel is-mid', 'dss-tr-xlabel is-mid is-today']);
+	const year = labels('2025-10-15');
+	expect(year[0]).toBe('dss-tr-xlabel is-start');
+	expect(year.at(-1)).toBe('dss-tr-xlabel is-today');
+	expect(year.join()).not.toContain('is-mid');
+});
+
 test('TrendsView renders monthly mode, SVG donut, average badge and distribution switcher', () => {
 	const projects = [
 		{
