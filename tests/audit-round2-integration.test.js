@@ -916,13 +916,15 @@ describe('Startup pre-warm (host late-mount + client closed-panel preload)', () 
 			let resolveAgg;
 			const agg = vi.fn(() => new Promise((res) => { resolveAgg = res; }));
 			const prov = vi.fn(async () => ({ generatedAt: now, hostScope: 'host-pre', providers: [] }));
+			const balance = vi.fn(() => new Promise(() => {}));
 			const panel = mountComponent(StatsPanel, {
 				useStatsOpen: makeOpenHook(openStore),
 				useSessions: () => ({}),
-				useWorkspaces: () => [{ id: 'ws-pre' }],
+				useWorkspaces: () => ({ items: [{ workspaceId: 'ws-pre' }] }),
 				onClose: () => openStore.close(),
 				aggregate: agg,
 				providers: prov,
+				balance,
 				prewarmDelayMs: 15,
 				t: (k) => zh[k] || k,
 			});
@@ -949,6 +951,11 @@ describe('Startup pre-warm (host late-mount + client closed-panel preload)', () 
 			await panel.flush();
 			const exportAfterLive = findInTree(panel.tree(), (n) => Array.isArray(n.props?.projects) && typeof n.props?.onExportJSON === 'function');
 			expect(exportAfterLive.props.projects.map((p) => p.name)).toEqual(['Live-Pre']);
+			// Balances ask the providers: neither the pre-warm nor another tab reads them.
+			expect(balance).toHaveBeenCalledTimes(0);
+			findInTree(panel.tree(), (n) => n.props?.id === 'dss-tab-balance').props.onClick();
+			await panel.flush();
+			expect(balance).toHaveBeenCalledTimes(1);
 			panel.unmount();
 		} finally {
 			if (hadIdb) globalThis.indexedDB = prevIdb;
