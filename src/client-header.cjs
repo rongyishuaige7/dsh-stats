@@ -90,19 +90,24 @@ function WrappedBubble({ year, onLaunch, onDismiss, t }) {
 function ExportMenu({ projects, t, onExportCSV, onExportJSON, onCopySummary, wrappedYear, onWrapped }) {
 	var count = Array.isArray(projects) ? projects.length : 0;
 	var csvHint = String(t("export.csvHint")).replace("%d", String(count));
-	var [copied, setCopied] = react.useState(false);
+	var [copyNote, setCopyNote] = react.useState(null);
 	var timerRef = react.useRef(null);
 	react.useEffect(function() {
 		return function() { if (timerRef.current) clearTimeout(timerRef.current); };
 	}, []);
 	var handleCopy = function() {
 		if (typeof onCopySummary !== "function") return;
-		Promise.resolve(onCopySummary()).then(function(ok) {
-			if (ok === false) return;
-			setCopied(true);
+		var note = function(key) {
+			setCopyNote(key);
 			if (timerRef.current) clearTimeout(timerRef.current);
-			timerRef.current = setTimeout(function() { setCopied(false); }, 1800);
-		}).catch(function() {});
+			timerRef.current = setTimeout(function() { setCopyNote(null); }, 1800);
+		};
+		var result;
+		// Called inside the click, which the clipboard may require.
+		try { result = onCopySummary(); } catch { result = false; }
+		Promise.resolve(result).then(function(ok) {
+			note(ok === false ? "export.copyFailed" : "export.copied");
+		}, function() { note("export.copyFailed"); });
 	};
 	return e(MenuButton, {
 		label: t("action.export"),
@@ -110,7 +115,7 @@ function ExportMenu({ projects, t, onExportCSV, onExportJSON, onCopySummary, wra
 		buttonClassName: "dss-export-btn",
 		trigger: e(react.Fragment, null,
 			e(IconDownload, { size: 16 }),
-			e("span", { className: "dss-export-label" }, copied ? t("export.copied") : t("action.export")),
+			e("span", { className: "dss-export-label" }, t(copyNote || "action.export")),
 			e(IconChevronDown, { size: 12, className: "dss-export-caret" })
 		)
 	},

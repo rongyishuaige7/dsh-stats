@@ -11,7 +11,7 @@ const {
 } = require('../src/client-overview-model.cjs');
 const { ProjectSessions, ProjectTable, ProjectDetailMeta } = require('../src/client-overview.cjs');
 const { ExportMenu } = require('../src/client-header.cjs');
-const { zh } = require('../src/client-locale.cjs');
+const { en, zh } = require('../src/client-locale.cjs');
 
 const t = key => zh[key] ?? key;
 const MIN = 60000;
@@ -177,6 +177,21 @@ test('formatMarkdownSummary outputs concise scope, cost, top projects and models
 
 	const allMd = formatMarkdownSummary({ projects: [p1], scope: {}, t });
 	expect(allMd).toContain('**DSH 用量 · 全部历史**');
+});
+
+test('the English Markdown summary uses English punctuation only', () => {
+	const md = formatMarkdownSummary({
+		projects: [
+			project('p1', 'dsh-stats', [pricedSession('s1', { amount: 12.5 })]),
+			project('p2', 'notes', [pricedSession('s2', { amount: 2.5, model: 'MiniMax-M3', providerId: 'minimax' })]),
+		],
+		scope: { date: '2026-10-21' },
+		saving: { amount: 3 },
+		t: key => en[key] ?? key,
+	});
+	expect(md).not.toMatch(/[\u3000-\u303f\uff00-\uffef]/);
+	expect(md).toContain('Top projects: dsh-stats ¥12.50 (83.3%); notes ¥2.50 (16.7%)');
+	expect(md).toMatch(/Token: 210K \(Cache hit 80%, Saved ¥3\.00\) · /);
 });
 
 test('ProjectTable renders search box; ProjectDetailMeta renders subagent share; ProjectSessions renders inspect button & multi-model badge', () => {

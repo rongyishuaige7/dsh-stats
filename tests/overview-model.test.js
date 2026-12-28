@@ -84,6 +84,20 @@ test('costShares uses visible project CNY totals and maps unpriced projects to n
 	expect([...costShares([c]).values()]).toEqual([null]);
 });
 
+test('costShares keeps the priced part of a project that still has unpriced usage', () => {
+	const partial = { id: 's', subagent: false, cost: { status: 'partial', totals: [{ currency: 'CNY', amount: 6 }], unpricedTokens: 500 } };
+	const shares = costShares([
+		project('a', 'Alpha', stats(1, 0, 0), [partial]),
+		project('b', 'Beta', stats(1, 0, 0), [session(2)]),
+		project('c', 'Charlie', stats(1, 0, 0), [session(null)]),
+	]);
+	expect(shares.get('a')).toBe(0.75);
+	expect(shares.get('b')).toBe(0.25);
+	expect(shares.get('c')).toBeNull();
+	// A comparison between days still needs complete amounts.
+	expect(cnyAmount(partial.cost)).toBeNull();
+});
+
 test('activeDayCount counts days with at least one visible project block', () => {
 	const timeline = { days: [
 		{ date: '2026-09-01', slotBlocks: [{ projectId: 'b' }] },

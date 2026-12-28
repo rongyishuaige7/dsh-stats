@@ -1007,3 +1007,24 @@ describe('stats/providers is asked once per panel mount', () => {
 		} finally { panel.unmount(); }
 	});
 });
+
+describe('export menu feedback', () => {
+	const { ExportMenu } = require('../src/client-header.cjs');
+	const mountMenu = (onCopySummary) => mountComponent(ExportMenu, { projects: [], onCopySummary, onExportCSV() {}, onExportJSON() {}, t: (k) => zh[k] || k });
+	const label = (menu) => findInTree(menu.tree().props.trigger, (n) => n.props?.className === 'dss-export-label').props.children;
+
+	test.each([
+		['a copied summary', () => Promise.resolve(true), '已复制'],
+		['a refused clipboard', () => Promise.resolve(false), '复制失败'],
+		['a rejected copy', () => Promise.reject(new Error('denied')), '复制失败'],
+		['a summary that throws', () => { throw new Error('broken'); }, '复制失败'],
+	])('%s changes the button label', async (_name, onCopySummary, expected) => {
+		const menu = mountMenu(onCopySummary);
+		try {
+			expect(label(menu)).toBe('导出');
+			findInTree(menu.tree(), (n) => n.props?.action === 'export-copy-summary').props.onSelect();
+			await menu.flush();
+			expect(label(menu)).toBe(expected);
+		} finally { menu.unmount(); }
+	});
+});

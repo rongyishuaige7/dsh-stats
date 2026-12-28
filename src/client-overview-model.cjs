@@ -108,6 +108,13 @@ function cnyAmount(summary) {
 	return total && total.currency === "CNY" && Number.isFinite(total.amount) ? total.amount : null;
 }
 
+// The priced part of a summary: like cnyAmount, but usage that still awaits a
+// price does not hide the amount already known.
+function knownCnyAmount(summary) {
+	if (!summary || summary.status !== "partial") return cnyAmount(summary);
+	return cnyAmount({ status: "estimated", totals: summary.totals });
+}
+
 function costDelta(current, previous) {
 	var currentAmount = cnyAmount(current);
 	var previousAmount = cnyAmount(previous);
@@ -119,7 +126,7 @@ function costDelta(current, previous) {
 
 function costShares(projects) {
 	var list = Array.isArray(projects) ? projects : [];
-	var amounts = list.map(function(project) { return project ? cnyAmount(projectCostSummary(project)) : null; });
+	var amounts = list.map(function(project) { return project ? knownCnyAmount(projectCostSummary(project)) : null; });
 	var total = amounts.reduce(function(sum, amount) { return amount == null ? sum : sum + amount; }, 0);
 	var shares = new Map();
 	list.forEach(function(project, index) {
@@ -374,36 +381,37 @@ function formatMarkdownSummary(options) {
 		return acc;
 	}, []);
 	var saving = opts.saving || cacheSavings(allSessions);
-	var savedPart = saving && saving.amount > 0 ? "，" + String(t("kpi.saved")).replace("%s", fmtCost(saving.amount)) : "";
-	var tokenDetail = hitPart ? "（" + hitPart + savedPart + "）" : "";
+	var savedPart = saving && saving.amount > 0 ? t("tr.listSep") + String(t("kpi.saved")).replace("%s", fmtCost(saving.amount)) : "";
+	var tokenDetail = hitPart ? String(t("summary.detail")).replace("%s", hitPart + savedPart) : "";
+	var colon = t("summary.colon"), listSep = t("summary.listSep");
 	var lines = [
 		"**" + String(t("summary.title")).replace("%s", scopeLabel) + "**",
-		"- " + t("card.cost") + "：" + fmtCostSummary(totals.cost, t)
-			+ " · " + t("kpi.tokens") + "：" + fmtTokens(tokenTotal) + tokenDetail
-			+ " · " + t("card.sessions") + "：" + fmtSessionCounts({ main: totals.main || 0, subagent: totals.subagent || 0 })
-			+ (opts.devMs != null && opts.devMs > 0 ? " · " + t("w.duration") + "：" + fmtDuration(opts.devMs) : "")
+		"- " + t("card.cost") + colon + fmtCostSummary(totals.cost, t)
+			+ " · " + t("kpi.tokens") + colon + fmtTokens(tokenTotal) + tokenDetail
+			+ " · " + t("card.sessions") + colon + fmtSessionCounts({ main: totals.main || 0, subagent: totals.subagent || 0 })
+			+ (opts.devMs != null && opts.devMs > 0 ? " · " + t("w.duration") + colon + fmtDuration(opts.devMs) : "")
 	];
 	var rankedProjects = sortProjects(projects, "cost", -1).slice(0, 3);
 	if (rankedProjects.length) {
 		var shares = costShares(projects);
-		lines.push("- " + t("summary.topProjects") + "：" + rankedProjects.map(function(p) {
+		lines.push("- " + t("summary.topProjects") + colon + rankedProjects.map(function(p) {
 			var share = shares.get(p.id);
 			var shareText = share != null ? " (" + fmtSharePct(share * 100) + ")" : "";
 			return p.name + " " + fmtCostSummary(projectCostSummary(p), t) + shareText;
-		}).join("；"));
+		}).join(listSep));
 	}
 	var models = modelAgg(allSessions).slice().sort(function(a, b) {
-		var ca = cnyAmount(a.costSummary), cb = cnyAmount(b.costSummary);
+		var ca = knownCnyAmount(a.costSummary), cb = knownCnyAmount(b.costSummary);
 		var va = ca == null ? -1 : ca, vb = cb == null ? -1 : cb;
 		if (vb !== va) return vb - va;
 		return ((b.input || 0) + (b.output || 0)) - ((a.input || 0) + (a.output || 0));
 	}).slice(0, 3);
 	if (models.length) {
-		lines.push("- " + t("summary.topModels") + "：" + models.map(function(m) {
+		lines.push("- " + t("summary.topModels") + colon + models.map(function(m) {
 			var name = modelNameOnly(m);
 			var tokens = (m.input || 0) + (m.output || 0);
 			return name + " " + fmtCostSummary(m.costSummary, t) + " (" + fmtTokens(tokens) + ")";
-		}).join("；"));
+		}).join(listSep));
 	}
 	return lines.join("\n");
 }
