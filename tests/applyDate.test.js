@@ -1,6 +1,7 @@
 // applyDate 跨日会话回归测试：修复「lastPromptAt 在前一天、token 消耗跨入当天」
 // 的会话被整段丢弃、导致当天成本漏算的问题。
 const { applyDate } = require('../src/client.cjs').__test;
+const { buildGlobals } = require('../src/client-data.cjs');
 
 const SLOT_MS = 1800000;
 
@@ -36,6 +37,32 @@ function makeProject(sessions) {
 		sessions,
 	};
 }
+
+test('日期筛选不把真实活动时间推到半小时结束，缺少时间时不虚构秒数', () => {
+	const time = Date.parse('2026-12-20T10:01:23+08:00');
+	const slot = Math.floor(time / SLOT_MS);
+	const session = makeSession(time, [{ slot, time, uncached: 1000 }]);
+	session.slots = [{ slot, ms: 60000 }];
+	session.slotStats = [{ slot, steps: 1 }];
+	const clipped = () => applyDate([makeProject([session])], '2026-12-20')[0];
+	expect(clipped().lastActiveAt).toBe(time);
+	session.updatedAt = time + 86400000;
+	expect(clipped().sessions[0].updatedAt).toBe(time);
+	delete session.slotUsage[0].time;
+	expect(clipped().lastActiveAt).toBeNull();
+	expect(clipped().sessions[0].updatedAt).toBeNull();
+});
+
+test('只有工具活动的跨日会话不会把创建日带进当天统计', () => {
+	const time = Date.parse('2026-12-20T00:10:00+08:00');
+	const session = makeSession(time + 86400000, []);
+	session.createdAt = time - 3600000;
+	session.slots = [{ slot: Math.floor(time / SLOT_MS), ms: 60000 }];
+	session.slotStats = [{ slot: Math.floor(time / SLOT_MS), toolMs: 60000 }];
+	const day = applyDate([makeProject([session])], '2026-12-20');
+	expect(day[0].sessions[0].updatedAt).toBeNull();
+	expect([...buildGlobals(day).byDay.keys()]).toEqual(['2026-12-20']);
+});
 
 test('applyDate 保留跨日会话并只统计当天 slot（核心回归）', () => {
 	const dayKey = '2026-08-17';
