@@ -1261,11 +1261,21 @@ function projectionRecordWatermark(projectionCache, header) {
 	if (!h || typeof h.id !== "string" || !Number.isFinite(h.createdAt)) return null;
 	let record;
 	try {
-		record = projectionCache.recordFor(h.id, { createdAt: h.createdAt, ...(h.cwd !== undefined ? { cwd: h.cwd } : {}) });
+		// DSH 0.3+ matches the full checkpoint identity; older hosts read only
+		// createdAt and cwd. A header does not carry a fork's inherited cut, so a
+		// seeded session simply misses here.
+		record = projectionCache.recordFor(h.id, {
+			formatVersion: h.version,
+			createdAt: h.createdAt,
+			...(h.cwd !== undefined ? { cwd: h.cwd } : {}),
+			isSeeded: h.isSeeded === true,
+			inheritedEventCount: Number.isSafeInteger(h.inheritedEventCount) ? h.inheritedEventCount : 0
+		});
 	} catch {
 		return null;
 	}
-	if (!record || !objectRecord(record.rows)) return "R:none";
+	// A miss says nothing about the rows, so it must not become a signature.
+	if (!record || !objectRecord(record.rows)) return null;
 	const parts = ["R"];
 	for (const key of STATS_PROJECTION_KEYS) {
 		const row = objectRecord(record.rows[key]);
@@ -1319,7 +1329,11 @@ function cutSignatureFromCut(cut) {
 function projectionCacheCutSignature(projections, header, projectionCache = null) {
 	const fast = projectionRecordWatermark(projectionCache, header);
 	if (fast !== null) return fast;
-	if (typeof projections?.getProjectionsFromCache !== "function") return null;
+	if (typeof projections?.getProjectionsFromCache !== "function") {
+		// Hosts with only the cold ladder replay the log to its end, so the log
+		// revision already covers a session that has no matching record.
+		return typeof projectionCache?.recordFor === "function" ? "R:none" : null;
+	}
 	const h = objectRecord(header);
 	if (!h || typeof h.id !== "string" || !Number.isSafeInteger(h.version) || !Number.isFinite(h.createdAt) || h.isSeeded !== false) return null;
 	const headerSeeded = (Number.isSafeInteger(h.seedLength) && h.seedLength > 0)

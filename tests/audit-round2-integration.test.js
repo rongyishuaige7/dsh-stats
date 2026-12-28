@@ -477,14 +477,17 @@ describe('P1-3, P1-4, v4 timing parity and O(1) watermark performance', () => {
 			},
 			meta: { statsRoute: { seq: rowSeq, stateVersion: 3, registered: true, error: false } },
 		}));
-		const recordFor = vi.fn(() => ({
+		// Match the lifecycle checks in DSH 0.3/0.4, including the inherited cut.
+		const recordFor = vi.fn((id, expected) => id === header.id && expected.formatVersion === header.version &&
+			expected.isSeeded === false && expected.inheritedEventCount === 0 &&
+			expected.createdAt === header.createdAt && expected.cwd === header.cwd ? ({
 			identity: { createdAt: now, cwd: '/tmp/o1' },
 			rows: {
 				statsRoute: { ver: 3, seq: rowSeq, val: {} },
 				tokenUsage: { ver: 2, seq: rowSeq, val: {} },
 				sessionStats: { ver: 1, seq: rowSeq, val: {} },
 			},
-		}));
+		}) : undefined);
 		const ownerA = {
 			ctx: {
 				workspaceRegistry: { list: () => [{ id: 'w1', title: 'O1', path: '/tmp/o1', sessionIds: ['s-o1'] }] },
@@ -510,6 +513,17 @@ describe('P1-3, P1-4, v4 timing parity and O(1) watermark performance', () => {
 		const a3 = await StatsService.prototype.aggregate.call(ownerA);
 		expect(a3.projects[0].sessions[0].stats.uncached).toBe(2000);
 		expect(getProjectionsFromCache).toHaveBeenCalledTimes(2);
+
+		// A cache miss must not become a stable "no record" signature for a
+		// non-empty cut returned by the projection service.
+		recordFor.mockReturnValue(undefined);
+		rowSeq = 6;
+		tokCount = 3000;
+		await StatsService.prototype.aggregate.call(ownerA);
+		rowSeq = 7;
+		tokCount = 4000;
+		const recovered = await StatsService.prototype.aggregate.call(ownerA);
+		expect(recovered.projects[0].sessions[0].stats.uncached).toBe(4000);
 
 		// Part B: Without recordFor, fallback cutSignature catches model change (same total tokens) & metadata blank change.
 		let modelName = 'deepseek-v4-flash';
