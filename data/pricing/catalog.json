@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101922,
-  "publishedAt": "2026-12-28T00:22:59.148Z",
+  "version": 2026101923,
+  "publishedAt": "2026-12-28T07:05:17.952Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -28910,7 +28910,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-21T23:52:55.035Z"
+      "effectiveFrom": "2026-12-21T23:52:55.035Z",
+      "effectiveTo": "2026-12-28T07:05:17.952Z"
     },
     {
       "id": "openrouter/amazon/ergo-1.0:batch@2026-12-22T04:40:02.788Z",
@@ -30227,7 +30228,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-25T21:44:23.087Z"
+      "effectiveFrom": "2026-12-25T21:44:23.087Z",
+      "effectiveTo": "2026-12-28T07:05:17.952Z"
     },
     {
       "id": "openrouter/deepseek/deepseek-v4.1-flash-1214@2026-12-26T01:54:18.344Z",
@@ -30923,6 +30925,48 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-28T00:22:59.148Z"
+    },
+    {
+      "id": "openrouter/google/gemma-4-26b-a4b-it@2026-12-28T07:05:17.952Z",
+      "family": "openrouter",
+      "canonical": "google/gemma-4-26b-a4b-it",
+      "aliases": [
+        "google/gemma-4-26b-a4b-it"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-28",
+      "observedFrom": "2026-12-28T07:05:17.952Z",
+      "rates": {
+        "uncached": 0.075,
+        "output": 0.22499999999999998,
+        "cacheRead": 0.0375,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-28T07:05:17.952Z"
+    },
+    {
+      "id": "openrouter/cognitivecomputations/dolphin-mistral-24b-venice-edition@2026-12-28T07:05:17.952Z",
+      "family": "openrouter",
+      "canonical": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+      "aliases": [
+        "cognitivecomputations/dolphin-mistral-24b-venice-edition"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-28",
+      "observedFrom": "2026-12-28T07:05:17.952Z",
+      "rates": {
+        "uncached": 0.19999999999999998,
+        "output": 0.8999999999999999,
+        "cacheRead": null,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-28T07:05:17.952Z"
     }
   ],
   "fx": [
