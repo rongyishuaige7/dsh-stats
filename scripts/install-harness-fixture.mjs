@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 
 // npm's prerelease peer ranges can select the next RC and mix incompatible
 // Harness modules. Pin the complete upstream module closure to one release.
@@ -19,12 +20,31 @@ const optional = new Set(scoped(['dsh-session-store', 'dsh-session-data-persiste
 let pending = [...scoped(['dsh-session-projection', 'dsh-session-projection-cache', 'dsh-session-persistence-jsonl',
   'dsh-token-meter', 'dsh-session-stats', 'dsh-storage-json', 'dsh-typert-protocol', 'dsh-typert-loader']), ...optional];
 const skipped = new Set();
+// The registry answers 502 or drops a connection now and then; one bad answer
+// must not fail the job. A missing version (404) is an answer, not a fault.
+async function fetchManifest(name, attempts = 4) {
+  const url = 'https://registry.npmjs.org/' + encodeURIComponent(name) + '/' + version;
+  for (let attempt = 1; ; attempt++) {
+    let fault;
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+      if (response.status !== 429 && response.status < 500) return response;
+      fault = 'HTTP ' + response.status;
+      if (attempt === attempts) return response;
+    } catch (error) {
+      if (attempt === attempts) throw error;
+      fault = error.cause?.code || error.name;
+    }
+    console.warn(`${name}@${version}: ${fault}, trying again (${attempt}/${attempts - 1})`);
+    await delay(1000 * 2 ** (attempt - 1));
+  }
+}
 while (pending.length) {
   const batch = [...new Set(pending)].filter(name => !dependencies[name] && !skipped.has(name));
   pending = [];
   for (let i = 0; i < batch.length; i += 8) {
     const manifests = await Promise.all(batch.slice(i, i + 8).map(async name => {
-      const response = await fetch('https://registry.npmjs.org/' + encodeURIComponent(name) + '/' + version, { signal: AbortSignal.timeout(30000) });
+      const response = await fetchManifest(name);
       if (response.status === 404 && optional.has(name)) {
         skipped.add(name);
         return null;
