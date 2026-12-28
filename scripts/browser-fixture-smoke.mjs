@@ -604,11 +604,27 @@ try {
       assert.equal(ring.color, ring.accent, theme + ' focus ring uses the accent token: ' + JSON.stringify(ring));
       assert(ring.size >= 11, theme + ' repository link keeps the text floor: ' + ring.size);
       await capture('repo-link-focus-' + theme);
+      await press('Escape');
+      await until('!document.querySelector(".dss-drawer")');
+      // Two containers clip their content, so the ring must sit where it can be seen.
+      await click('#dss-tab-trends');
+      await click('[data-action=tr-range-month]'); // the fixture's usage is from September
+      await until('document.querySelector(".dss-tr-mscroll")');
+      await focus('#dss-tab-trends');
+      const tabRing = await evaluate(`(() => { const s = getComputedStyle(document.activeElement); return { style: s.outlineStyle, offset: s.outlineOffset }; })()`);
+      assert.deepEqual(tabRing, { style: 'solid', offset: '-2px' }, theme + ' tab focus ring stays inside the scrolling tab strip');
+      await capture('tab-focus-' + theme);
+      await focus('.dss-tr-mscroll');
+      const cardRing = await evaluate(`(() => { const s = getComputedStyle(document.activeElement.closest('.dss-tr-mcard')); return { style: s.outlineStyle, width: s.outlineWidth }; })()`);
+      assert.deepEqual(cardRing, { style: 'solid', width: '2px' }, theme + ' model table card shows the focus ring of its scroll area');
+      await capture('model-table-focus-' + theme);
+      await click('[data-action=tr-range-30]');
     }
   } finally {
     await command('Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
   }
   report.checks.push('repository link: light and dark focus rings use the accent token at 2px and keep the 11px floor');
+  report.checks.push('tab strip and model table: the focus ring is not cut off by the scrolling container');
 
   // Seven widths in Chinese and English: the plain title fits the header and the repository line fits the drawer.
   for (const width of [320, 390, 641, 700, 768, 1024, 1440]) {

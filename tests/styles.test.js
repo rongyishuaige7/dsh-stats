@@ -282,3 +282,13 @@ test('overlay and panel opt out of Electron window drag and respect desktop top 
 	expect(panelRules).toContain('app-region:no-drag');
 	expect(panelRules).toContain('calc(100dvh - var(--dss-overlay-top) - 4vh)');
 });
+
+test('focus rings stay visible where the container clips its content', () => {
+	const declarations = selector => parsed.filter(rule => rule.selector.replace(/\/\*[\s\S]*?\*\//g, '').trim() === selector).map(rule => rule.declarations).join(';');
+	// The tab strip scrolls sideways, so a ring outside the button is cut off.
+	expect(declarations('.dss-tabs')).toContain('overflow-x:auto');
+	expect(declarations('.dss-tabs button:focus-visible')).toContain('outline-offset:-2px');
+	// The model table scrolls inside a card that hides its overflow; the card shows the ring.
+	expect(declarations('.dss-tr-mcard')).toContain('overflow:hidden');
+	expect(declarations('.dss-tr-mcard:has(>.dss-tr-mscroll:focus-visible)')).toContain('outline:2px solid var(--dss-accent)');
+});

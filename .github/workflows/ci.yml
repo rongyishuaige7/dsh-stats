@@ -59,7 +59,15 @@ jobs:
         run: npm pack --dry-run
 
       - name: Install CJK fonts
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+        # The runner's mirror sometimes stalls; give up on a try and start again.
+        run: |
+          for try in 1 2 3 4; do
+            sudo timeout -k 10 90 apt-get -o Acquire::http::Timeout=15 -o Acquire::Retries=2 update &&
+              sudo timeout -k 10 90 apt-get -o Acquire::http::Timeout=15 install -y --no-install-recommends fonts-noto-cjk && exit 0
+            echo "::warning::CJK fonts: try $try failed"
+            sudo dpkg --configure -a || true
+          done
+          exit 1
 
       - name: Browser fixture
         run: |

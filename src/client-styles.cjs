@@ -311,6 +311,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt, .dss-wra
 .dss-tabs::-webkit-scrollbar{display:none}
 .dss-tabs button{position:relative;white-space:nowrap;border-radius:0;padding:13px 10px 12px;background:none;color:var(--dss-text-2);font-weight:500;transition:color .14s}
 .dss-tabs button:hover{color:var(--dss-text)}
+.dss-tabs button:focus-visible{outline-offset:-2px;border-radius:6px}
 .dss-tabs button.on{background:none;color:var(--dss-text);font-weight:600}
 .dss-tabs button.on::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:2px;border-radius:2px 2px 0 0;background:var(--dss-accent)}
 .dss-tab-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-left:5px;vertical-align:2px;background:var(--dss-warn-fill)}
@@ -1097,6 +1098,7 @@ button.dss-tr-cell{cursor:pointer}
 .dss-tr-ring-note{margin:0;font-size:var(--dss-fs-xs);color:var(--dss-text-3);display:inline-flex;align-items:center;gap:5px;text-align:center}
 .dss-tr-mtable-wrap{min-width:0}
 .dss-tr-mcard{position:relative;border:1px solid var(--dss-line);border-radius:12px;background:var(--dss-panel);overflow:hidden}
+.dss-tr-mcard:has(>.dss-tr-mscroll:focus-visible){outline:2px solid var(--dss-accent);outline-offset:2px}
 .dss-tr-mscroll{max-height:var(--dss-tr-mscroll-max);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--dss-scroll) transparent;container-type:scroll-state;position:relative}
 @supports not (scrollbar-color:auto){
   .dss-tr-mscroll{scrollbar-width:auto}
