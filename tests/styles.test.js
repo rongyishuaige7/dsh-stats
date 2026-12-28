@@ -292,3 +292,10 @@ test('focus rings stay visible where the container clips its content', () => {
 	expect(declarations('.dss-tr-mcard')).toContain('overflow:hidden');
 	expect(declarations('.dss-tr-mcard:has(>.dss-tr-mscroll:focus-visible)')).toContain('outline:2px solid var(--dss-accent)');
 });
+
+test('only heatmap days with usage light up on hover', () => {
+	// Brightening an empty cell's light grey turns it white, and the day seems to vanish.
+	const hover = parsed.filter(rule => /\.dss-tr-cell:hover/.test(rule.selector));
+	expect(hover).toHaveLength(1);
+	expect(hover[0].selector).toContain('button.dss-tr-cell:hover');
+});

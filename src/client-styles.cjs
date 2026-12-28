@@ -667,7 +667,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt, .dss-wra
 .dss-tl-bar{position:absolute;bottom:0;border:0;padding:0;border-radius:2px 2px 0 0;background:var(--dss-tl-bar-cost);min-height:2px;cursor:pointer}
 .dss-tl-bar.is-token{background:var(--dss-tl-bar-token)}
 .dss-tl-bar.is-partial{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.3) 0 3px,transparent 3px 6px)}
-.dss-tl-bar:hover,.dss-tr-cell:hover{filter:brightness(1.1);z-index:2}
+.dss-tl-bar:hover,button.dss-tr-cell:hover{filter:brightness(1.1);z-index:2}
 .dss-tl-bar:focus-visible,.dss-tr-cell:focus-visible{filter:brightness(1.12);outline:2px solid var(--dss-accent);outline-offset:1px;z-index:2}
 .dss-tl-lane{min-height:36px;border-bottom:1px solid var(--dss-line-soft)}
 .dss-tl-lane.is-open{border-bottom-color:transparent}
