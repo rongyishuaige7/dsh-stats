@@ -290,6 +290,9 @@ With both releases verified:
 - The packed 0.8.2 candidate then went through the same job on both releases
   ([52115532583](https://github.com/rongyishuaige7/dsh-stats/actions/runs/52115532583)),
   again with every step passed in both languages.
+- The packed 0.8.3 candidate went through it on 2026-12-28
+  ([52245223602](https://github.com/rongyishuaige7/dsh-stats/actions/runs/52245223602)),
+  with the same amounts on both releases and every step passed in both languages.
 - Scope: no provider account, and no desktop app on `0.4.0`.
 
 With this release verified:
