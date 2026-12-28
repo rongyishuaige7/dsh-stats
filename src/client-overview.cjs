@@ -803,6 +803,9 @@ function ProjectTable(props) {
 	var projectPage = projectPagePair[0], setProjectPage = projectPagePair[1];
 	var expandedPair = useState(null);
 	var expandedId = expandedPair[0], setExpandedId = expandedPair[1];
+	// A search opens every project with a matching session; the ones closed by
+	// hand stay closed until the search text changes.
+	var [closedMatches, setClosedMatches] = useState({ query: "", ids: [] });
 	var sessionPagePair = useState({ id: null, page: 0 });
 	var sessionPage = sessionPagePair[0], setSessionPage = sessionPagePair[1];
 	var hiddenKey = props.hiddenKey || "";
@@ -830,7 +833,13 @@ function ProjectTable(props) {
 		setSort(function(current) { return current.key === key ? { key: key, dir: -current.dir } : { key: key, dir: defaultSortDir(key) }; });
 		setProjectPage(0);
 	};
-	var toggle = function(id) {
+	var closedIds = closedMatches.query === query ? closedMatches.ids : [];
+	var toggle = function(entry) {
+		var id = entry.project.id;
+		if (entry.forceOpen) {
+			setClosedMatches({ query: query, ids: closedIds.indexOf(id) >= 0 ? closedIds.filter(function(other) { return other !== id; }) : closedIds.concat(id) });
+			return;
+		}
 		setExpandedId(function(current) {
 			if (current === id) { setSessionPage({ id: null, page: 0 }); return null; }
 			setSessionPage({ id: id, page: 0 });
@@ -897,7 +906,7 @@ function ProjectTable(props) {
 	var body = [];
 	window.rows.forEach(function(entry) {
 		var project = entry.project;
-		var isOpen = entry.forceOpen || expandedId === project.id;
+		var isOpen = entry.forceOpen ? closedIds.indexOf(project.id) < 0 : expandedId === project.id;
 		var stats = project.stats || {};
 		var summary = projectCostSummary(project);
 		var share = shares.get(project.id);
@@ -921,7 +930,7 @@ function ProjectTable(props) {
 			className: "dss-prow" + (isOpen ? " open" : ""),
 			"data-project-id": project.id,
 			"aria-expanded": isOpen,
-			onClick: function() { toggle(project.id); }
+			onClick: function() { toggle(entry); }
 		},
 			e("td", { className: "c-proj" },
 				e("div", { className: "dss-proj" },
@@ -931,8 +940,8 @@ function ProjectTable(props) {
 						"data-action": "expand",
 						"aria-expanded": isOpen,
 						"aria-label": (isOpen ? t("table.collapse") : t("table.expand")) + " " + project.name,
-						onClick: function(ev) { ev.stopPropagation(); toggle(project.id); },
-						onKeyDown: function(ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ev.stopPropagation(); toggle(project.id); } }
+						onClick: function(ev) { ev.stopPropagation(); toggle(entry); },
+						onKeyDown: function(ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ev.stopPropagation(); toggle(entry); } }
 					}, e(IconChevronDown, { size: 14 })),
 					e("i", { className: "dss-pdot", "data-color": String(colorIndex(project, props.colorIndexes)) }),
 					e("span", { className: "dss-ptxt" },

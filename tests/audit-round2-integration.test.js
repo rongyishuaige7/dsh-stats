@@ -1035,3 +1035,39 @@ describe('export menu feedback', () => {
 		} finally { menu.unmount(); }
 	});
 });
+
+test('a project opened by a search match can be closed again until the search changes', async () => {
+	const { ProjectTable } = require('../src/client-overview.cjs');
+	const session = (id, title) => ({ id, title, updatedAt: 1, stats: {}, cost: { status: 'exact', totals: [{ currency: 'CNY', amount: 1 }], unpricedTokens: 0 } });
+	const project = (id, title) => ({ id, name: id, path: '/' + id, stats: {}, sessionCount: 1, lastActiveAt: 1, sessions: [session('s-' + id, title)] });
+	const table = mountComponent(ProjectTable, {
+		projects: [project('alpha', 'fix the parser'), project('beta', 'fix the docs')],
+		shares: new Map(), colorIndexes: new Map(), onOpenPricing() {}, onShowAll() {}, t: (k) => zh[k] || k,
+	});
+	const row = (id) => findInTree(table.tree(), (n) => n.props?.['data-project-id'] === id);
+	const isOpen = (id) => row(id).props['aria-expanded'];
+	const search = async (value) => {
+		findInTree(table.tree(), (n) => n.props?.['data-action'] === 'project-search').props.onChange({ target: { value } });
+		await table.flush();
+	};
+	try {
+		await search('fix');
+		expect([isOpen('alpha'), isOpen('beta')]).toEqual([true, true]);
+		row('alpha').props.onClick();
+		await table.flush();
+		expect([isOpen('alpha'), isOpen('beta')]).toEqual([false, true]);
+		row('alpha').props.onClick();
+		await table.flush();
+		expect(isOpen('alpha')).toBe(true);
+		row('alpha').props.onClick();
+		await table.flush();
+		await search('fix the');
+		expect(isOpen('alpha')).toBe(true);
+		// Without a search the row opens and closes as before.
+		await search('');
+		expect(isOpen('alpha')).toBe(false);
+		row('alpha').props.onClick();
+		await table.flush();
+		expect(isOpen('alpha')).toBe(true);
+	} finally { table.unmount(); }
+});
