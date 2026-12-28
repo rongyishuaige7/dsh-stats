@@ -5,7 +5,15 @@ stale figures, a cost share and several faults of the panel. No RPC method,
 schema or stored file changes, and `engines.dsh` and the peer ranges are those
 of `0.8.2`.
 
-**Status: prepared; not published yet.**
+**Status: published 2026-12-28 as `v0.8.3` (tag on `dc8ad60`) through npm
+trusted publishing, with SLSA v1 provenance; npm `latest` points at it.**
+
+The publish run succeeded on its first attempt. All 10 files in the tarball
+(shasum `1b9d0755`) match `dc8ad60`, and it is the same tarball that passed the
+real Web runs. Its provenance is in the Sigstore transparency log at index
+`4611186808`.
+
+CI at `dc8ad60` passed all 17 jobs before the tag was pushed.
 
 ## What changed
 
