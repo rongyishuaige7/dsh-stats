@@ -87,7 +87,9 @@ function snapshotMatchesWorkspaces(data, workspacesSnap) {
 	var liveIds = new Set();
 	for (var i = 0; i < rawList.length; i++) {
 		var ws = rawList[i];
-		if (ws && typeof ws.id === "string" && ws.id) liveIds.add(ws.id);
+		// The DSH client names the field workspaceId; the host uses it as project id.
+		var liveId = ws && (ws.workspaceId || ws.id);
+		if (typeof liveId === "string" && liveId) liveIds.add(liveId);
 	}
 	if (!liveIds.size) return true;
 	var cachedIds = [];

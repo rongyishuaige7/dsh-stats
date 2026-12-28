@@ -269,6 +269,9 @@ describe('P1-3: account switch balance isolation and client IndexedDB host scopi
 
 		expect(snapshotMatchesWorkspaces(snapA, [{ id: 'ws-other' }])).toBe(false);
 		expect(snapshotMatchesWorkspaces(snapA, [{ id: 'ws-a' }])).toBe(true);
+		// The shape the DSH client really hands over.
+		expect(snapshotMatchesWorkspaces(snapA, { items: [{ workspaceId: 'ws-other', path: '/path/other' }] })).toBe(false);
+		expect(snapshotMatchesWorkspaces(snapA, { items: [{ workspaceId: 'ws-other' }, { workspaceId: 'ws-a' }] })).toBe(true);
 
 		const snapPathChanged = makeSnap('host-a', 'ws-a', '/path/renamed', 1000);
 		const snapDurChanged = makeSnap('host-a', 'ws-a', '/path/a', 2500);
