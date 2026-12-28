@@ -1038,8 +1038,11 @@ async function collectAccounts(owner, ctx, options = {}) {
 		const settled = hit?.account?.status === "ok" || hit?.account?.status === "unsupported";
 		const successTtl = deps.cacheMs ?? CACHE_MS;
 		const ttl = settled ? successTtl : Math.min(successTtl, deps.errorCacheMs ?? ERROR_CACHE_MS);
+		// While a manual refresh is running, a regular read waits for its result
+		// instead of putting the balance from before the refresh back on screen.
+		const refreshing = state.inflight.get(spec.id)?.signature === signature;
 		let account;
-		if (!options.force && hit?.signature === signature && age >= 0 && age < ttl) {
+		if (!options.force && !refreshing && hit?.signature === signature && age >= 0 && age < ttl) {
 			account = hit.account;
 		} else {
 			account = await refreshOne(state, spec, credentials, queryDeps, signature);

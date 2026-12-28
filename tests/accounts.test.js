@@ -323,6 +323,32 @@ test('account collection deduplicates concurrent refreshes and serves the TTL ca
 	expect(forced.accounts[0]).not.toBe(first.accounts[0]);
 });
 
+test('a regular read during a manual refresh returns the refreshed balance, not the cached one', async () => {
+	const owner = {}, ctx = context();
+	let calls = 0, release, markStarted;
+	const started = new Promise((resolve) => { markStarted = resolve; });
+	const deps = {
+		now: () => 15_000,
+		cacheMs: 5000,
+		fetch: async () => {
+			calls++;
+			if (calls === 1) return jsonResponse({ is_available: true, balance_infos: [{ currency: 'CNY', total_balance: '18.64' }] });
+			markStarted();
+			return new Promise((resolve) => { release = () => resolve(jsonResponse({ is_available: true, balance_infos: [{ currency: 'CNY', total_balance: '68.64' }] })); });
+		},
+	};
+	await collectAccounts(owner, ctx, { deps });
+	const manual = collectAccounts(owner, ctx, { deps, force: true });
+	await started;
+	const tick = collectAccounts(owner, ctx, { deps });
+	// Let the regular read reach the cache check before the refresh settles.
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	release();
+	expect((await manual).accounts[0].balance.remaining).toBe(68.64);
+	expect((await tick).accounts[0].balance.remaining).toBe(68.64);
+	expect(calls).toBe(2);
+});
+
 test('failed refresh preserves the last successful account snapshot as stale', async () => {
 	let now = 20_000;
 	let failing = false;
