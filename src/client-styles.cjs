@@ -488,7 +488,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt, .dss-wra
 .dss-proj-head h3{margin:0;font-size:var(--dss-fs-lg);font-weight:650;display:inline-flex;align-items:center}
 .dss-proj-search-box{position:relative;margin-left:auto;display:inline-flex;align-items:center;min-width:0}
 .dss-proj-search-icon{position:absolute;left:9px;color:var(--dss-text-3);pointer-events:none}
-.dss-proj-search{box-sizing:border-box;width:196px;height:28px;padding:0 24px 0 28px;border:1px solid var(--dss-line);border-radius:8px;background:var(--dss-input);color:var(--dss-text);font:inherit;font-size:var(--dss-fs-sm);outline:none;transition:width .15s,border-color .14s}
+.dss-proj-search{box-sizing:border-box;text-overflow:ellipsis;width:196px;height:28px;padding:0 24px 0 28px;border:1px solid var(--dss-line);border-radius:8px;background:var(--dss-input);color:var(--dss-text);font:inherit;font-size:var(--dss-fs-sm);outline:none;transition:width .15s,border-color .14s}
 .dss-proj-search:focus{width:244px;border-color:var(--dss-accent)}
 .dss-proj-search::placeholder{color:var(--dss-text-3)}
 .dss-proj-search-clear{position:absolute;right:4px;width:18px;height:18px;border:0;border-radius:4px;background:none;color:var(--dss-text-3);font:inherit;cursor:pointer;display:inline-grid;place-items:center}
@@ -529,7 +529,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt, .dss-wra
 .dss-prow td.c-last{color:var(--dss-text-2)}
 .dss-prow td.c-meta{display:none}
 .dss-pdetail td{padding:0 10px 14px 34px;text-align:left;white-space:normal;border-bottom:1px solid var(--dss-line)}
-.dss-pdetail-meta{display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 0 2px 10px;border-bottom:1px dashed var(--dss-line);margin-bottom:4px;font-size:var(--dss-fs-xs);color:var(--dss-text-3);font-variant-numeric:tabular-nums}
+.dss-pdetail-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:8px 0 2px 10px;border-bottom:1px dashed var(--dss-line);margin-bottom:4px;font-size:var(--dss-fs-xs);color:var(--dss-text-3);font-variant-numeric:tabular-nums}
 .dss-pdetail-meta b{color:var(--dss-text-2);font-weight:600}
 .dss-sessions{display:flex;flex-direction:column;min-width:0}
 .dss-ptable .dss-sess{--dss-data-shift:0;grid-template-columns:minmax(0,1fr) 74px 62px 62px 92px;gap:6px;padding:6px 8px;border-top:1px solid var(--dss-line-soft);border-bottom:0;font-size:var(--dss-fs-sm);align-items:center;width:100%;box-sizing:border-box;min-width:0}
@@ -545,7 +545,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt, .dss-wra
 .dss-sess:hover .dss-sess-inspect,.dss-sess-inspect[aria-expanded="true"]{opacity:1;color:var(--dss-text)}
 .dss-sess-inspect:hover{background:var(--dss-hover)}
 .dss-sess-drawer{margin:2px 8px 8px 26px;padding:9px 12px;border-radius:9px;background:var(--dss-panel);border:1px solid var(--dss-line-soft);font-size:var(--dss-fs-xs);color:var(--dss-text-2);display:flex;flex-direction:column;gap:7px}
-.dss-sess-kv{display:flex;flex-wrap:wrap;gap:4px 16px;font-variant-numeric:tabular-nums}
+.dss-sess-kv{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;font-variant-numeric:tabular-nums}
 .dss-sess-kv b{color:var(--dss-text);font-weight:600}
 .dss-sess-models{display:flex;flex-direction:column;gap:4px;padding-top:6px;border-top:1px dashed var(--dss-line)}
 .dss-sess-mrow{display:grid;grid-template-columns:minmax(0,1.4fr) 82px 72px 74px;gap:8px;align-items:center;font-variant-numeric:tabular-nums}
@@ -562,7 +562,7 @@ body:not([data-ds-dark-theme]) :is(.dss-overlay, .dss-trigger, .dss-tt, .dss-wra
 .dss-ptable .dss-sess>.dss-sess-meta{display:none;grid-column:1/-1;text-align:left;color:var(--dss-text-3);font-size:var(--dss-fs-xs);white-space:normal;overflow-wrap:anywhere}
 .dss-ptable .dss-sess.sub>.dss-sess-title{padding-left:16px}
 .dss-ptable .dss-sess.sub>.dss-sess-meta{padding-left:16px}
-.dss-ptable .dss-sess-h{font-size:var(--dss-fs-xs);color:var(--dss-text-3);padding-top:2px;border-top:1px dashed var(--dss-line);border-bottom:0;white-space:nowrap}
+.dss-ptable .dss-sess-h{font-size:var(--dss-fs-xs);color:var(--dss-text-3);padding-top:2px;border-top:0;border-bottom:0;white-space:nowrap}
 .dss-ptable .dss-sess-h>span{text-align:right;white-space:nowrap;overflow:visible}
 .dss-ptable .dss-sess-h>span:first-child{text-align:left}
 .dss-ptable .dss-sess-h>.dss-sess-model{text-align:left}
