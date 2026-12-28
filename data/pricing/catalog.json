@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101923,
-  "publishedAt": "2026-12-28T07:05:17.952Z",
+  "version": 2026101924,
+  "publishedAt": "2026-12-28T17:58:50.712Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -24639,7 +24639,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-10T13:11:57.512Z"
+      "effectiveFrom": "2026-12-10T13:11:57.512Z",
+      "effectiveTo": "2026-12-28T17:58:50.712Z"
     },
     {
       "id": "openrouter/z-ai/glm-4.5-air@2026-12-10T13:11:57.512Z",
@@ -30673,7 +30674,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-27T09:04:27.760Z"
+      "effectiveFrom": "2026-12-27T09:04:27.760Z",
+      "effectiveTo": "2026-12-28T17:58:50.712Z"
     },
     {
       "id": "openrouter/meta/muse-glimmer-1.5:tee@2026-12-27T09:04:27.760Z",
@@ -30967,6 +30969,48 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-28T07:05:17.952Z"
+    },
+    {
+      "id": "openrouter/meta/muse-glimmer-1.5@2026-12-28T17:58:50.712Z",
+      "family": "openrouter",
+      "canonical": "meta/muse-glimmer-1.5",
+      "aliases": [
+        "meta/muse-glimmer-1.5"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-28",
+      "observedFrom": "2026-12-28T17:58:50.712Z",
+      "rates": {
+        "uncached": 0.3,
+        "output": 1.2,
+        "cacheRead": 0.04,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-28T17:58:50.712Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3-coder-30b-a3b-instruct@2026-12-28T17:58:50.712Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3-coder-30b-a3b-instruct",
+      "aliases": [
+        "qwen/qwen3-coder-30b-a3b-instruct"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-28",
+      "observedFrom": "2026-12-28T17:58:50.712Z",
+      "rates": {
+        "uncached": 0.07,
+        "output": 0.28,
+        "cacheRead": null,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-28T17:58:50.712Z"
     }
   ],
   "fx": [
