@@ -619,6 +619,7 @@ try {
       assert.deepEqual(cardRing, { style: 'solid', width: '2px' }, theme + ' model table card shows the focus ring of its scroll area');
       await capture('model-table-focus-' + theme);
       await click('[data-action=tr-range-30]');
+      await tab(1); // the panel remembers the last tab
     }
   } finally {
     await command('Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
