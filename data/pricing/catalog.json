@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101925,
-  "publishedAt": "2026-12-29T01:28:59.868Z",
+  "version": 2026101926,
+  "publishedAt": "2026-12-29T08:40:30.865Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -31033,7 +31033,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-29T01:28:59.868Z"
+      "effectiveFrom": "2026-12-29T01:28:59.868Z",
+      "effectiveTo": "2026-12-29T08:40:30.865Z"
     },
     {
       "id": "openrouter/cognitivecomputations/dolphin-mistral-24b-venice-edition@2026-12-29T01:28:59.868Z",
@@ -31055,6 +31056,27 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-29T01:28:59.868Z"
+    },
+    {
+      "id": "openrouter/google/gemma-4-26b-a4b-it@2026-12-29T08:40:30.865Z",
+      "family": "openrouter",
+      "canonical": "google/gemma-4-26b-a4b-it",
+      "aliases": [
+        "google/gemma-4-26b-a4b-it"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2026-12-29",
+      "observedFrom": "2026-12-29T08:40:30.865Z",
+      "rates": {
+        "uncached": 0.075,
+        "output": 0.22499999999999998,
+        "cacheRead": 0.0375,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2026-12-29T08:40:30.865Z"
     }
   ],
   "fx": [
