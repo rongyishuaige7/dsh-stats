@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101937,
-  "publishedAt": "2027-01-01T16:58:34.532Z",
+  "version": 2026101938,
+  "publishedAt": "2027-01-01T22:31:46.609Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -26915,7 +26915,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2027-01-01T22:31:46.609Z"
     },
     {
       "id": "openrouter/mistralai/mistral-5-nano@2026-12-19T03:18:12.029Z",
@@ -26935,7 +26936,8 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2027-01-01T22:31:46.609Z"
     },
     {
       "id": "openrouter/nex-agi/nex-ic@2026-12-19T03:18:12.029Z",
@@ -31688,7 +31690,71 @@
         "cacheWrite": null
       },
       "confidence": "estimated",
-      "reasoningIncludedInOutput": true
+      "reasoningIncludedInOutput": true,
+      "effectiveTo": "2027-01-01T22:31:46.609Z"
+    },
+    {
+      "id": "openrouter/river/river-1-base@2027-01-01T22:31:46.609Z",
+      "family": "openrouter",
+      "canonical": "river/river-1-base",
+      "aliases": [
+        "river/river-1-base"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2027-01-01",
+      "observedFrom": "2027-01-01T22:31:46.609Z",
+      "rates": {
+        "uncached": 0.5,
+        "output": 2.5,
+        "cacheRead": 0.049999999999999996,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2027-01-01T22:31:46.609Z"
+    },
+    {
+      "id": "openrouter/mistralai/mistral-5-flash@2027-01-01T22:31:46.609Z",
+      "family": "openrouter",
+      "canonical": "mistralai/mistral-5-flash",
+      "aliases": [
+        "mistralai/mistral-5-flash"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2027-01-01",
+      "observedFrom": "2027-01-01T22:31:46.609Z",
+      "rates": {
+        "uncached": 0.16799999999999998,
+        "output": 0.48,
+        "cacheRead": 0.02,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2027-01-01T22:31:46.609Z"
+    },
+    {
+      "id": "openrouter/mistralai/mistral-5-nano@2027-01-01T22:31:46.609Z",
+      "family": "openrouter",
+      "canonical": "mistralai/mistral-5-nano",
+      "aliases": [
+        "mistralai/mistral-5-nano"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2027-01-01",
+      "observedFrom": "2027-01-01T22:31:46.609Z",
+      "rates": {
+        "uncached": 0.08399999999999999,
+        "output": 0.24,
+        "cacheRead": 0.01,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2027-01-01T22:31:46.609Z"
     }
   ],
   "fx": [
