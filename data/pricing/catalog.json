@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "version": 2026101934,
-  "publishedAt": "2026-12-31T20:17:32.639Z",
+  "version": 2026101935,
+  "publishedAt": "2027-01-01T01:28:49.866Z",
   "rules": [
     {
       "id": "openai/gpt-6-astra@2026-09-17",
@@ -21167,7 +21167,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-10-27T00:58:37.756Z"
+      "effectiveFrom": "2026-10-27T00:58:37.756Z",
+      "effectiveTo": "2027-01-01T01:28:49.866Z"
     },
     {
       "id": "openrouter/deepseek/deepseek-v4-flash-0731@2026-10-27T05:58:38.159Z",
@@ -31497,7 +31498,8 @@
       },
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
-      "effectiveFrom": "2026-12-31T12:33:32.172Z"
+      "effectiveFrom": "2026-12-31T12:33:32.172Z",
+      "effectiveTo": "2027-01-01T01:28:49.866Z"
     },
     {
       "id": "openrouter/z-ai/glm-5.4:tee@2026-12-31T20:17:32.639Z",
@@ -31581,6 +31583,48 @@
       "confidence": "estimated",
       "reasoningIncludedInOutput": true,
       "effectiveFrom": "2026-12-31T20:17:32.639Z"
+    },
+    {
+      "id": "openrouter/google/gemma-4-26b-a4b-it@2027-01-01T01:28:49.866Z",
+      "family": "openrouter",
+      "canonical": "google/gemma-4-26b-a4b-it",
+      "aliases": [
+        "google/gemma-4-26b-a4b-it"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2027-01-01",
+      "observedFrom": "2027-01-01T01:28:49.866Z",
+      "rates": {
+        "uncached": 0.032878,
+        "output": 0.12055300000000001,
+        "cacheRead": 0.009225,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2027-01-01T01:28:49.866Z"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.5-27b@2027-01-01T01:28:49.866Z",
+      "family": "openrouter",
+      "canonical": "qwen/qwen3.5-27b",
+      "aliases": [
+        "qwen/qwen3.5-27b"
+      ],
+      "currency": "USD",
+      "sourceUrl": "https://openrouter.ai/api/v1/models",
+      "retrievedAt": "2027-01-01",
+      "observedFrom": "2027-01-01T01:28:49.866Z",
+      "rates": {
+        "uncached": 0.195,
+        "output": 1.56,
+        "cacheRead": null,
+        "cacheWrite": null
+      },
+      "confidence": "estimated",
+      "reasoningIncludedInOutput": true,
+      "effectiveFrom": "2027-01-01T01:28:49.866Z"
     }
   ],
   "fx": [
